@@ -1,0 +1,230 @@
+import { useState, type ReactNode } from 'react';
+import { PageShell } from '@/design/PageShell';
+import { Alert } from '@/components/ui/Alert';
+import { Button } from '@/components/ui/Button';
+import EmptyState from '@/components/ui/EmptyState';
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
+import { AppIcon } from '@/design/Icons';
+import type { SpendingCategory, SpendingSource, SpendingSummary } from '@/features/spending/contract';
+import { CardBreakdown, CategoryBars, DailyBarChart } from '@/features/spending/SpendingCharts';
+import { RecentTransactions } from '@/features/spending/RecentTransactions';
+import { ConnectCardButton } from '@/features/spending/ConnectCardButton';
+import { WidgetLinksPanel } from '@/features/spending/WidgetLinksPanel';
+import { formatAgo, formatMonthDelta, formatMoney } from '@/features/spending/format';
+import { hasSpendingData } from '@/features/spending/freshness';
+import { useSpendingSummary } from '@/features/spending/useSpendingSummary';
+import { spendingService } from '@/services/spending';
+
+function sourceLine(source: SpendingSource, now: number): string {
+  const via = source.source === 'plaid' ? 'Plaid' : 'alert emails';
+  if (source.status === 'login_required') return `${source.institution} (${via}): reconnect needed`;
+  if (source.status === 'error') return `${source.institution} (${via}): last sync failed`;
+  return `${source.institution} (${via}): synced ${formatAgo(source.lastSyncAt, now)}`;
+}
+
+function Panel({ title, children, className = '' }: { title: string; children: ReactNode; className?: string }) {
+  return (
+    <section className={`bg-cp-card border border-cp-border rounded-cp-md p-5 md:p-6 ${className}`}>
+      <h2 className="text-base font-medium text-cp-text tracking-tight mb-4">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Totals({ summary }: { summary: SpendingSummary }) {
+  const { currency } = summary;
+  const delta = formatMonthDelta(summary.month.total, summary.month.previousMonthToDateTotal, currency);
+  return (
+    <section
+      className="bg-cp-card border border-cp-border rounded-cp-md p-5 md:p-6 grid gap-6 md:grid-cols-[2fr_1fr_1fr]"
+      aria-label="Spending totals"
+    >
+      <div>
+        <div className="text-[13px] font-medium text-cp-muted">{summary.month.label} so far</div>
+        <div className="mt-1 text-[40px] md:text-[48px] font-medium text-cp-text tracking-tight tabular-nums" data-testid="month-total">
+          {formatMoney(summary.month.total, currency)}
+        </div>
+        {delta ? (
+          <div
+            className={`text-sm tabular-nums ${delta.direction === 'more' ? 'text-cp-loss' : 'text-cp-muted'}`}
+            data-testid="month-delta"
+          >
+            {delta.text}
+          </div>
+        ) : null}
+      </div>
+      <div>
+        <div className="text-[13px] font-medium text-cp-muted">Today</div>
+        <div className="mt-1 text-2xl font-medium text-cp-text tabular-nums" data-testid="today-total">
+          {formatMoney(summary.today.total, currency)}
+        </div>
+        <div className="text-xs text-cp-muted">
+          {summary.today.count} {summary.today.count === 1 ? 'purchase' : 'purchases'}
+        </div>
+      </div>
+      <div>
+        <div className="text-[13px] font-medium text-cp-muted">Last 7 days</div>
+        <div className="mt-1 text-2xl font-medium text-cp-text tabular-nums" data-testid="week-total">
+          {formatMoney(summary.week.total, currency)}
+        </div>
+        <div className="text-xs text-cp-muted">
+          {summary.week.count} {summary.week.count === 1 ? 'purchase' : 'purchases'}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Card spending dashboard: where the money is going this month, by category and card.
+ * Data comes from Plaid card transactions (a few times a day) with alert emails as fallback.
+ */
+export default function SpendingPage() {
+  const { summary, loading, error, refetch } = useSpendingSummary();
+  const [syncing, setSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [now] = useState(() => Date.now());
+
+  const handleSync = async () => {
+    setSyncing(true);
+    setSyncMessage(null);
+    try {
+      const res = await spendingService.syncSpendingTransactions();
+      setSyncMessage(`Synced: ${res.added} new, ${res.modified} updated, ${res.removed} removed.`);
+      await refetch();
+    } catch {
+      setSyncMessage("Sync didn't finish. Your bank may be slow; try again later.");
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const handleCategoryChange = async (merchant: string, category: SpendingCategory) => {
+    await spendingService.setMerchantCategory(merchant, category);
+    await refetch();
+  };
+
+  const actions = (
+    <>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        loading={syncing}
+        icon={<AppIcon name="sync" size={16} />}
+        onClick={() => void handleSync()}
+      >
+        Sync now
+      </Button>
+      <ConnectCardButton onConnected={() => void refetch()} />
+    </>
+  );
+
+  return (
+    <PageShell
+      title="Spending"
+      description="Where your credit card money is going this month. Card data can be a few hours behind your bank."
+      actions={actions}
+    >
+      <div className="space-y-6">
+        {syncMessage ? (
+          <p className="text-sm text-cp-muted" role="status">
+            {syncMessage}
+          </p>
+        ) : null}
+
+        {error ? (
+          <Alert
+            muted
+            withIcon
+            action={
+              <button
+                type="button"
+                onClick={() => void refetch()}
+                className="text-sm text-cp-accent hover:opacity-80 font-medium mt-1"
+              >
+                Try again
+              </button>
+            }
+          >
+            {error}
+          </Alert>
+        ) : null}
+
+        {loading && !summary ? (
+          <div className="flex justify-center py-16">
+            <LoadingSpinner />
+          </div>
+        ) : null}
+
+        {summary && !hasSpendingData(summary) ? (
+          <div className="bg-cp-card border border-cp-border rounded-cp-md" data-testid="spending-empty">
+            <EmptyState
+              iconName="receipt"
+              title="No card spending yet"
+              description="Connect a credit card through Plaid to see today's, this week's and this month's spending by category. Alert emails from a connected Gmail fill gaps."
+            />
+          </div>
+        ) : null}
+
+        {summary && hasSpendingData(summary) ? (
+          <>
+            {summary.sources.length > 0 ? (
+              <ul className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-cp-muted" aria-label="Data sources">
+                {summary.sources.map((s) => (
+                  <li key={`${s.source}-${s.institution}`} className="flex items-center gap-1.5">
+                    <span
+                      aria-hidden
+                      className={`inline-block w-1.5 h-1.5 rounded-full ${
+                        s.status === 'ok' ? 'bg-cp-gain' : 'bg-cp-loss'
+                      }`}
+                    />
+                    {sourceLine(s, now)}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+
+            <Totals summary={summary} />
+
+            <div className="grid gap-6 lg:grid-cols-2">
+              <Panel title="By category">
+                <CategoryBars items={summary.byCategory} currency={summary.currency} />
+              </Panel>
+              <Panel title="By card">
+                <CardBreakdown cards={summary.byCard} currency={summary.currency} />
+              </Panel>
+            </div>
+
+            <Panel title="Last 30 days">
+              <DailyBarChart days={summary.daily} currency={summary.currency} />
+            </Panel>
+
+            <Panel title="Recent purchases">
+              <p className="-mt-2 mb-3 text-xs text-cp-muted">
+                Changing a category applies to every purchase from that merchant.
+              </p>
+              <RecentTransactions
+                transactions={summary.recent}
+                currency={summary.currency}
+                onCategoryChange={handleCategoryChange}
+              />
+            </Panel>
+
+            {summary.otherCurrencies.length > 0 ? (
+              <p className="text-xs text-cp-muted" data-testid="other-currencies">
+                Not included above:{' '}
+                {summary.otherCurrencies
+                  .map((o) => `${formatMoney(o.monthTotal, o.currency)} ${o.currency}`)
+                  .join(', ')}{' '}
+                this month in other currencies.
+              </p>
+            ) : null}
+          </>
+        ) : null}
+
+        <WidgetLinksPanel />
+      </div>
+    </PageShell>
+  );
+}

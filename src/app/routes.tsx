@@ -8,6 +8,8 @@ import BrokersPage from '@/features/brokers/BrokersPage';
 import { ChatPage } from '@/features/chat/ChatPage';
 import SettingsPage from '@/features/settings/SettingsPage';
 import BankAccountsPage from '@/features/bank/BankAccountsPage';
+import SpendingPage from '@/features/spending/SpendingPage';
+import KioskPage from '@/features/spending/KioskPage';
 import GmailOAuthCallback from '@/features/bank/GmailOAuthCallback';
 import LandingPage from '@/features/marketing/LandingPage';
 import WaitlistPage from '@/features/marketing/WaitlistPage';
@@ -48,7 +50,11 @@ export function AppRoutes() {
         <Route path="/chat" element={<ChatPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/bank-accounts" element={<BankAccountsPage />} />
+        <Route path="/spending" element={<SpendingPage />} />
       </Route>
+
+      {/* Public, no Clerk: read-only spending display authenticated by a widget token. */}
+      <Route path="/kiosk" element={<KioskPage />} />
 
       <Route path="/dashboard" element={<Navigate to="/overview" replace />} />
       <Route path="/analytics" element={<Navigate to="/overview" replace />} />

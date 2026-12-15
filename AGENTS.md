@@ -39,6 +39,7 @@ src/
     portfolio/  Holdings CRUD
     brokers/    Plaid + Kite connection cards
     bank/       Gmail connection, transactions, cash
+    spending/   Card spending dashboard (/spending) + public token-auth kiosk (/kiosk)
     chat/       AI assistant: streaming transport, tool trace, chart cards, confirm cards, conversations
     family/     Family view (UI only — backend not built yet)
     settings/   Settings (saves are TODO)
@@ -81,4 +82,4 @@ docs/           Config, data formats, design-system guide, agent-build-log.md, m
 
 ## More docs
 
-`design_system.md`, `docs/DESIGN_SYSTEM_GUIDE.md`, `docs/CONFIGURATION.md`, `docs/DATA_FORMATS.md`, `docs/e2e-checklist.md`, `docs/KITE_INTEGRATION.md`.
+`design_system.md`, `docs/DESIGN_SYSTEM_GUIDE.md`, `docs/CONFIGURATION.md`, `docs/DATA_FORMATS.md`, `docs/e2e-checklist.md`, `docs/KITE_INTEGRATION.md`, `docs/SPENDING_DASHBOARD.md`.

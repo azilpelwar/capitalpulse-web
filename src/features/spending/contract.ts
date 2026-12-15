@@ -1,0 +1,138 @@
+/**
+ * Spending dashboard contract. Keep in sync with the backend's spending contract.
+ * All money values are in `SpendingSummary.currency` unless stated otherwise.
+ */
+
+export type SpendingCategory =
+  | 'groceries'
+  | 'dining'
+  | 'transport'
+  | 'shopping'
+  | 'bills'
+  | 'subscriptions'
+  | 'travel'
+  | 'health'
+  | 'entertainment'
+  | 'home'
+  | 'personal'
+  | 'fees'
+  | 'other';
+
+export type SpendingSourceKind = 'plaid' | 'email';
+export type SpendingSourceStatus = 'ok' | 'error' | 'login_required';
+
+export interface SpendingSource {
+  source: SpendingSourceKind;
+  institution: string;
+  lastSyncAt: string | null;
+  status: SpendingSourceStatus;
+}
+
+export interface SpendingTotal {
+  total: number;
+  count: number;
+}
+
+export interface SpendingCategoryTotal {
+  category: SpendingCategory;
+  total: number;
+  count: number;
+}
+
+export interface SpendingCardTotal {
+  cardId: string;
+  label: string;
+  institution: string;
+  last4: string | null;
+  total: number;
+  count: number;
+}
+
+export interface SpendingDay {
+  /** YYYY-MM-DD in `SpendingSummary.timezone`. */
+  date: string;
+  total: number;
+}
+
+export interface SpendingTransaction {
+  id: string;
+  date: string;
+  merchant: string;
+  /** > 0 is spend, < 0 is a refund. */
+  amount: number;
+  category: SpendingCategory;
+  cardLabel: string;
+  pending: boolean;
+  source: SpendingSourceKind;
+}
+
+export interface SpendingSummary {
+  /** Primary currency of all totals, e.g. 'CAD'. */
+  currency: string;
+  /** ISO timestamp. */
+  generatedAt: string;
+  /** IANA tz used for "today"/"month", e.g. 'America/Toronto'. */
+  timezone: string;
+  lastTransactionAt: string | null;
+  sources: SpendingSource[];
+  today: SpendingTotal;
+  /** Last 7 days including today. */
+  week: SpendingTotal;
+  month: SpendingTotal & { label: string; previousMonthToDateTotal: number | null };
+  /** Month to date, sorted by total descending. */
+  byCategory: SpendingCategoryTotal[];
+  /** Month to date. */
+  byCard: SpendingCardTotal[];
+  /** Last 30 days, oldest first, zero-filled. */
+  daily: SpendingDay[];
+  /** Newest first, up to 20. */
+  recent: SpendingTransaction[];
+  /** Never added into the primary totals. */
+  otherCurrencies: { currency: string; monthTotal: number }[];
+}
+
+export interface MerchantCategoryRequest {
+  merchant: string;
+  category: SpendingCategory;
+}
+
+export interface MerchantCategoryResponse {
+  updated: number;
+}
+
+export interface CreatedWidgetToken {
+  id: string;
+  /** Shown once only. */
+  token: string;
+  label: string;
+  createdAt: string;
+}
+
+export interface WidgetTokenInfo {
+  id: string;
+  label: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+export interface WidgetTokenListResponse {
+  tokens: WidgetTokenInfo[];
+}
+
+export interface RevokeWidgetTokenResponse {
+  revoked: true;
+}
+
+export interface SpendingLinkTokenResponse {
+  link_token: string;
+  expiration: string;
+}
+
+export interface SpendingSyncResponse {
+  added: number;
+  modified: number;
+  removed: number;
+}
+
+/** Header that carries a widget token on the public widget endpoint. */
+export const WIDGET_TOKEN_HEADER = 'X-Widget-Token';
