@@ -12,6 +12,7 @@ The API and AI agent live in [`portfolio-ai-backend`](https://github.com/azilpel
 - **AI assistant**: streaming answers with a tool trace and interactive chart cards (currency and range switch without another model call).
   - Confirm cards: nothing is saved without the user's approval.
   - Conversation sidebar, follow-up suggestions, and saved memories.
+- **Spending** (`/spending`): credit card spending by category and card (today, last 7 days, month to date vs last month, 30-day chart, recent purchases with re-categorise), from Plaid card transactions. A read-only **kiosk** view (`/kiosk`) turns a wall tablet or a phone home screen into an always-on display. See [docs/SPENDING_DASHBOARD.md](docs/SPENDING_DASHBOARD.md).
 - **Onboarding**: empty states that explain each page for new users.
 - **Theme**: one dark/light toggle shared by the landing page and the dashboard.
 - **Landing page**: a 90-second narrated product tour recorded from the live app (`public/media/`), sign in / sign up, and a roadmap that only claims what is live.
@@ -78,7 +79,7 @@ src/
   design/              # tokens, BrandMark, Icons, chart theme, PageShell
   components/ui/       # shared primitives (Button, Card, Modal, EmptyState, …)
   features/            # auth, marketing, overview, portfolio, brokers,
-                       # bank, family, chat, settings
+                       # bank, spending (+ kiosk), family, chat, settings
   styles/index.css
 ```
 
@@ -129,6 +130,7 @@ Only the repo owner deploys.
 | [docs/KITE_INTEGRATION.md](docs/KITE_INTEGRATION.md) | Kite OAuth + sync |
 | [docs/MULTI_BROKER_SUPPORT.md](docs/MULTI_BROKER_SUPPORT.md) | Broker config / Plaid + Kite |
 | [docs/DATA_FORMATS.md](docs/DATA_FORMATS.md) | API payload shapes |
+| [docs/SPENDING_DASHBOARD.md](docs/SPENDING_DASHBOARD.md) | Spending dashboard, kiosk / fridge tablet setup |
 | [docs/e2e-checklist.md](docs/e2e-checklist.md) | Manual end-to-end checklist |
 | [docs/agent-build-log.md](docs/agent-build-log.md) | AI chat build log |
 

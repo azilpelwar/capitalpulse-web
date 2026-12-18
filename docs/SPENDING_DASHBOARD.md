@@ -1,0 +1,41 @@
+# Spending dashboard and kiosk mode
+
+A personal "where is my money going" view of credit card spending, by category and card.
+
+- **Signed-in page:** `/spending` (nav item **Spending**).
+- **Wall tablet / phone widget:** `/kiosk` — public, read-only, no Clerk sign-in. Authenticates with a widget token.
+
+## Where the data comes from
+
+The backend reads card transactions from **Plaid** a few times a day (Plaid is the only source; there is no Gmail fallback), categorises them, and serves one summary (`SpendingSummary` in `src/features/spending/contract.ts`). Totals are in the summary's primary currency; other currencies are listed separately and never added in. Card data can be a few hours behind the bank; the page shows when each source last synced.
+
+| Endpoint | Auth | Used by |
+| --- | --- | --- |
+| `GET /spending/summary?tz=` | Clerk | Spending page |
+| `PUT /spending/merchant-category` | Clerk | Category dropdown on a purchase (applies to every purchase from that merchant) |
+| `POST/GET /spending/widget-tokens`, `DELETE /spending/widget-tokens/{id}` | Clerk | Fridge tablet & phone widget panel |
+| `POST /plaid` with `purpose: 'spending'` / `sync_transactions` | Clerk | Connect a card, Sync now |
+| `GET /spending/widget?tz=` + `X-Widget-Token` header | widget token | Kiosk page |
+
+## Setting up a fridge tablet
+
+1. On **Spending**, under **Fridge tablet & phone widget**, name the link (e.g. "Fridge tablet") and click **Create link**. Copy it now: it is shown once.
+2. Open the link on the tablet. The token is in the URL hash (`/kiosk#t=…`), so it is not sent to the server or CDN logs. The page saves it on the device and removes it from the address bar; reloading `/kiosk` keeps working.
+3. Lock the tablet to the page:
+   - **Android:** [Fully Kiosk Browser](https://www.fully-kiosk.com/) — set the start URL to the link, turn on *Keep screen on*, and optionally *Screen off / on schedule* for the night.
+   - **iPad:** open the link in Safari, *Share › Add to Home Screen*, open it from the home screen, then turn on *Settings › Accessibility › Guided Access* and triple-click to lock. Set *Settings › Display & Brightness › Auto-Lock* to *Never* while docked.
+4. Keep it powered. The page asks for a Screen Wake Lock (re-acquired when the tab comes back) and hides the cursor after a few seconds; kiosk apps are the reliable way to keep the screen on.
+
+The kiosk refreshes every 5 minutes and whenever the tab becomes visible. It is dark by default (`?theme=light` for light), adapts to portrait and landscape, and shows:
+
+- today's total, month-to-date total, top 5 categories, last 5 purchases, "Updated N min ago";
+- a warning banner when the newest card sync is older than 6 hours (or a card needs reconnecting);
+- an error banner that keeps the last good numbers on screen when a refresh fails.
+
+## Phone home-screen widget
+
+Use the **compact** link from the same panel (`/kiosk?compact=1#t=…`): today, month to date and top 3 categories on one small card. Open it on the phone and *Add to Home Screen*.
+
+## Security
+
+Anyone holding a link can read your totals, merchant names and categories (read-only; it can't change anything). Only open it on your own devices. Revoke a link from the panel if a device is lost; the kiosk then shows that the link no longer works.

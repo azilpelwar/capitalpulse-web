@@ -32,6 +32,14 @@ export interface ApiRequestOptions {
   fallbackMessage: string;
   /** When true (default), parse JSON error body for message/details. */
   parseErrorBody?: boolean;
+  /**
+   * Public, token-authenticated endpoints (e.g. the spending widget): send no
+   * Clerk `Authorization` header and skip the 401/403 refresh-and-retry, which
+   * would otherwise redirect a signed-out kiosk to /login.
+   */
+  skipAuth?: boolean;
+  /** Extra request headers, merged over the auth headers (e.g. `X-Widget-Token`). */
+  extraHeaders?: Record<string, string>;
 }
 
 function buildUrl(
@@ -64,9 +72,12 @@ export async function apiRequest<T>(
     signal,
     fallbackMessage,
     parseErrorBody = true,
+    skipAuth = false,
+    extraHeaders,
   } = options;
 
-  const execute = async (headers: AuthHeaders): Promise<T> => {
+  const execute = async (baseHeaders: Record<string, string>): Promise<T> => {
+    const headers = extraHeaders ? { ...baseHeaders, ...extraHeaders } : baseHeaders;
     const response = await fetch(buildUrl(path, query), {
       method,
       headers,
@@ -104,8 +115,14 @@ export async function apiRequest<T>(
     return readJson<T>(response);
   };
 
+  if (skipAuth) {
+    const publicHeaders: Record<string, string> =
+      body !== undefined ? { 'Content-Type': 'application/json' } : {};
+    return execute(publicHeaders);
+  }
+
   try {
-    const headers = options.headers ?? (await getAuthHeaders());
+    const headers: AuthHeaders = options.headers ?? (await getAuthHeaders());
     return await execute(headers);
   } catch (error: unknown) {
     if (isAbortError(error)) {

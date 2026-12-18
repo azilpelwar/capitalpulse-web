@@ -8,9 +8,14 @@ describe('navItems (launch)', () => {
       'portfolio',
       'brokers',
       'bank-accounts',
+      'spending',
       'chat',
       'settings',
     ]);
+  });
+
+  it('maps /spending to the Spending nav item', () => {
+    expect(navIdFromPathname('/spending')).toBe('spending');
   });
 
   it('maps the old /family path to overview', () => {
