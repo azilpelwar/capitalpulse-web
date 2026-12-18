@@ -107,7 +107,7 @@ describe('KioskPage', () => {
         freshSummary({
           sources: [
             { source: 'plaid', institution: 'Example Bank', lastSyncAt: old, status: 'login_required' },
-            { source: 'email', institution: 'Sample Card Co', lastSyncAt: null, status: 'ok' },
+            { source: 'plaid', institution: 'Sample Card Co', lastSyncAt: null, status: 'ok' },
           ],
         }),
       ),

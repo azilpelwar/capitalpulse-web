@@ -17,7 +17,7 @@ export function makeSummary(overrides: Partial<SpendingSummary> = {}): SpendingS
     lastTransactionAt: '2026-12-14T13:00:00.000Z',
     sources: [
       { source: 'plaid', institution: 'Example Bank', lastSyncAt: '2026-12-14T13:00:00.000Z', status: 'ok' },
-      { source: 'email', institution: 'Sample Card Co', lastSyncAt: '2026-12-14T12:00:00.000Z', status: 'ok' },
+      { source: 'plaid', institution: 'Sample Card Co', lastSyncAt: '2026-12-14T12:00:00.000Z', status: 'ok' },
     ],
     today: { total: 42.5, count: 2 },
     week: { total: 310.25, count: 11 },
@@ -42,10 +42,10 @@ export function makeSummary(overrides: Partial<SpendingSummary> = {}): SpendingS
     daily,
     recent: [
       { id: 't1', date: '2026-12-14', merchant: 'Example Grocer', amount: 30, category: 'groceries', cardLabel: 'Example Visa ••0000', pending: true, source: 'plaid' },
-      { id: 't2', date: '2026-12-14', merchant: 'Sample Cafe', amount: 12.5, category: 'dining', cardLabel: 'Sample Mastercard ••1111', pending: false, source: 'email' },
+      { id: 't2', date: '2026-12-14', merchant: 'Sample Cafe', amount: 12.5, category: 'dining', cardLabel: 'Sample Mastercard ••1111', pending: false, source: 'plaid' },
       { id: 't3', date: '2026-12-13', merchant: 'Demo Transit', amount: 3.3, category: 'transport', cardLabel: 'Example Visa ••0000', pending: false, source: 'plaid' },
       { id: 't4', date: '2026-12-12', merchant: 'Test Store', amount: -20, category: 'shopping', cardLabel: 'Example Visa ••0000', pending: false, source: 'plaid' },
-      { id: 't5', date: '2026-12-11', merchant: 'Placeholder Streaming', amount: 9.99, category: 'subscriptions', cardLabel: 'Sample Mastercard ••1111', pending: false, source: 'email' },
+      { id: 't5', date: '2026-12-11', merchant: 'Placeholder Streaming', amount: 9.99, category: 'subscriptions', cardLabel: 'Sample Mastercard ••1111', pending: false, source: 'plaid' },
       { id: 't6', date: '2026-12-10', merchant: 'Fake Pharmacy', amount: 15, category: 'health', cardLabel: 'Example Visa ••0000', pending: false, source: 'plaid' },
     ],
     otherCurrencies: [{ currency: 'USD', monthTotal: 45 }],

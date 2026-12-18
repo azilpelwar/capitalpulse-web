@@ -18,7 +18,7 @@ export type SpendingCategory =
   | 'fees'
   | 'other';
 
-export type SpendingSourceKind = 'plaid' | 'email';
+export type SpendingSourceKind = 'plaid';
 export type SpendingSourceStatus = 'ok' | 'error' | 'login_required';
 
 export interface SpendingSource {

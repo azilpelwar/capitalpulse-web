@@ -54,7 +54,6 @@ export function RecentTransactions({ transactions, currency, onCategoryChange }:
                 </div>
                 <div className="text-xs text-cp-muted">
                   {formatShortDate(tx.date)} · {tx.cardLabel}
-                  {tx.source === 'email' ? ' · from alert email' : ''}
                 </div>
               </div>
               <label className="sr-only" htmlFor={`cat-${tx.id}`}>

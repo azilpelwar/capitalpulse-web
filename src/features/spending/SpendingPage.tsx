@@ -16,10 +16,9 @@ import { useSpendingSummary } from '@/features/spending/useSpendingSummary';
 import { spendingService } from '@/services/spending';
 
 function sourceLine(source: SpendingSource, now: number): string {
-  const via = source.source === 'plaid' ? 'Plaid' : 'alert emails';
-  if (source.status === 'login_required') return `${source.institution} (${via}): reconnect needed`;
-  if (source.status === 'error') return `${source.institution} (${via}): last sync failed`;
-  return `${source.institution} (${via}): synced ${formatAgo(source.lastSyncAt, now)}`;
+  if (source.status === 'login_required') return `${source.institution} (Plaid): reconnect needed`;
+  if (source.status === 'error') return `${source.institution} (Plaid): last sync failed`;
+  return `${source.institution} (Plaid): synced ${formatAgo(source.lastSyncAt, now)}`;
 }
 
 function Panel({ title, children, className = '' }: { title: string; children: ReactNode; className?: string }) {
@@ -77,7 +76,7 @@ function Totals({ summary }: { summary: SpendingSummary }) {
 
 /**
  * Card spending dashboard: where the money is going this month, by category and card.
- * Data comes from Plaid card transactions (a few times a day) with alert emails as fallback.
+ * Data comes from Plaid card transactions, refreshed a few times a day.
  */
 export default function SpendingPage() {
   const { summary, loading, error, refetch } = useSpendingSummary();
@@ -162,7 +161,7 @@ export default function SpendingPage() {
             <EmptyState
               iconName="receipt"
               title="No card spending yet"
-              description="Connect a credit card through Plaid to see today's, this week's and this month's spending by category. Alert emails from a connected Gmail fill gaps."
+              description="Connect a credit card through Plaid to see today's, this week's and this month's spending by category."
             />
           </div>
         ) : null}
