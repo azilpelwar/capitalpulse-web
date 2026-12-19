@@ -125,7 +125,7 @@ interface CardBreakdownProps {
 
 export function CardBreakdown({ cards, currency }: CardBreakdownProps) {
   if (cards.length === 0) {
-    return <p className="text-sm text-cp-muted">No card spending this month yet.</p>;
+    return <p className="text-sm text-cp-muted">No spending this month yet.</p>;
   }
   return (
     <ul className="divide-y divide-cp-border" aria-label="Spending by card">

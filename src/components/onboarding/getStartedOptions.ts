@@ -27,10 +27,10 @@ export const GET_STARTED_OPTIONS: GetStartedOption[] = [
   },
   {
     icon: 'receipt',
-    title: 'Track card spending',
+    title: 'Track spending',
     description:
-      'Link your credit cards (read-only, via Plaid) to see where your money goes each month.',
-    cta: 'Connect a card',
+      'Link your bank accounts and credit cards (read-only, via Plaid) to see where your money goes each month.',
+    cta: 'Connect an account',
     to: '/connections?add=1',
   },
 ];

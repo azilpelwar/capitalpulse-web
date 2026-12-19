@@ -55,7 +55,7 @@ describe('SpendingPage', () => {
     expect(screen.getByText('Example Grocer')).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Data sources' })).toHaveTextContent('Example Bank (Plaid)');
     expect(screen.getByTestId('other-currencies')).toHaveTextContent('USD');
-    expect(screen.getByRole('link', { name: /Manage cards/ })).toHaveAttribute('href', '/connections');
+    expect(screen.getByRole('link', { name: /Manage accounts/ })).toHaveAttribute('href', '/connections');
     // Widget links moved to Settings; cards are added on Connections.
     expect(screen.queryByText(/Fridge tablet & phone widget/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Connect a card/ })).not.toBeInTheDocument();
@@ -91,7 +91,7 @@ describe('SpendingPage', () => {
   it('shows the empty state when nothing is connected', async () => {
     getSpendingSummary.mockResolvedValue(makeEmptySummary());
     renderPage();
-    expect(await screen.findByTestId('spending-empty')).toHaveTextContent('No card spending yet');
+    expect(await screen.findByTestId('spending-empty')).toHaveTextContent('No spending yet');
     expect(screen.queryByTestId('month-total')).not.toBeInTheDocument();
   });
 

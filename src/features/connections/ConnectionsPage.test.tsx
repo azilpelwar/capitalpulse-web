@@ -43,7 +43,15 @@ function renderAt(path = '/connections') {
 
 const institutions = [
   { item_id: '1', institution_name: 'Wealthsimple', purpose: 'investments', accounts: [] },
-  { item_id: '2', institution_name: 'MBNA', purpose: 'spending', accounts: [{ account_name: 'MBNA Mastercard', mask: '1234' }] },
+  {
+    item_id: '2',
+    institution_name: 'MBNA',
+    purpose: 'spending',
+    accounts: [
+      { account_name: 'MBNA Mastercard', account_type: 'credit_card', mask: '1234' },
+      { account_name: 'Everyday', account_type: 'checking', mask: '5678' },
+    ],
+  },
   // Older backend: no purpose = investments.
   { item_id: '3', institution_name: 'Questrade', accounts: [] },
 ];
@@ -64,6 +72,8 @@ describe('ConnectionsPage', () => {
 
     expect(await within(spending).findByText('MBNA')).toBeInTheDocument();
     expect(within(spending).queryByText('Wealthsimple')).not.toBeInTheDocument();
+    expect(within(spending).getByText('MBNA Mastercard (credit card)')).toBeInTheDocument();
+    expect(within(spending).getByText('Everyday (chequing)')).toBeInTheDocument();
     // Card links have no holdings to sync.
     expect(within(spending).queryByRole('button', { name: /^Sync$/ })).not.toBeInTheDocument();
     expect(within(spending).getByRole('link', { name: 'Spending dashboard' })).toHaveAttribute('href', '/spending');
@@ -77,7 +87,7 @@ describe('ConnectionsPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Add connection/ }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Investment account')).toBeInTheDocument();
-    expect(within(dialog).getByText('Credit card')).toBeInTheDocument();
+    expect(within(dialog).getByText('Bank account or credit card')).toBeInTheDocument();
     expect(within(dialog).getByText('Zerodha (India)')).toBeInTheDocument();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
@@ -97,7 +107,7 @@ describe('ConnectionsPage', () => {
     syncSpendingTransactions.mockResolvedValue({ added: 2, modified: 0, removed: 0 });
     renderAt();
 
-    fireEvent.click(screen.getByRole('button', { name: /Sync cards/ }));
-    expect(await screen.findByText('Cards synced: 2 new, 0 updated, 0 removed.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Sync transactions/ }));
+    expect(await screen.findByText('Transactions synced: 2 new, 0 updated, 0 removed.')).toBeInTheDocument();
   });
 });

@@ -60,7 +60,7 @@ function PlaidListCard({ title, children }: { title: string; children: ReactNode
 
 /**
  * Every account CapitalPulse reads from, in one place. A link is bucketed by
- * what it is: investment accounts feed Holdings, credit cards feed Spending.
+ * what it is: investment accounts feed Holdings; bank accounts and cards feed Spending.
  */
 export default function ConnectionsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -122,9 +122,9 @@ export default function ConnectionsPage() {
     setNotice(null);
     try {
       const res = await spendingService.syncSpendingTransactions();
-      setNotice(`Cards synced: ${res.added} new, ${res.modified} updated, ${res.removed} removed.`);
+      setNotice(`Transactions synced: ${res.added} new, ${res.modified} updated, ${res.removed} removed.`);
     } catch {
-      setNotice("Card sync didn't finish. Your bank may be slow; try again later.");
+      setNotice("The sync didn't finish. Your bank may be slow; try again later.");
     } finally {
       setSyncingCards(false);
     }
@@ -133,7 +133,7 @@ export default function ConnectionsPage() {
   return (
     <PageShell
       title="Connections"
-      description="Every brokerage, bank and card you've linked. Investment accounts feed Holdings; credit cards feed Spending."
+      description="Every brokerage, bank and card you've linked. Investment accounts feed Holdings; bank accounts and credit cards feed Spending."
       actions={
         <>
           {env.plaidEnv === 'sandbox' && (
@@ -223,7 +223,7 @@ export default function ConnectionsPage() {
             <Link to="/spending" className="text-cp-accent underline underline-offset-2">
               Spending dashboard
             </Link>
-            . Card data can be a few hours behind your bank.
+            . Transfers and card payments are left out of the totals. Data can be a few hours behind your bank.
           </>
         }
         actions={
@@ -235,16 +235,16 @@ export default function ConnectionsPage() {
             icon={<AppIcon name="sync" size={16} />}
             onClick={() => void syncCards()}
           >
-            Sync cards
+            Sync transactions
           </Button>
         }
       >
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <PlaidListCard title="Credit cards">
+          <PlaidListCard title="Bank accounts & credit cards">
             <PlaidInstitutions
               purpose="spending"
               refreshTrigger={refreshKey}
-              emptyHint='Use "Add connection" and pick Credit card.'
+              emptyHint='Use "Add connection" and pick Bank account or credit card.'
             />
           </PlaidListCard>
         </div>

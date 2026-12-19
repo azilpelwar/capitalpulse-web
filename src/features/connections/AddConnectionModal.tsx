@@ -47,7 +47,7 @@ function Option({
 
 /**
  * One place to add any connection. What you pick decides the bucket:
- * investment accounts feed Holdings, credit cards feed Spending.
+ * investment accounts feed Holdings; bank accounts and credit cards feed Spending.
  */
 export function AddConnectionModal({ open, onClose, onConnected }: AddConnectionModalProps) {
   const [linkingInvestments, setLinkingInvestments] = useState(false);
@@ -131,9 +131,9 @@ export function AddConnectionModal({ open, onClose, onConnected }: AddConnection
             />
             <Option
               icon="receipt"
-              title="Credit card"
+              title="Bank account or credit card"
               bucket="Spending"
-              description="Canadian and US credit cards through Plaid. Purchases show on the Spending dashboard."
+              description="Chequing, savings and credit cards through Plaid. Purchases show on the Spending dashboard; transfers and card payments are left out so nothing is counted twice."
               action={<ConnectCardButton label="Connect" onConnected={done} />}
             />
             <Option
