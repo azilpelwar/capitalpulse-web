@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { PageShell } from '@/design/PageShell';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
@@ -8,8 +9,6 @@ import { AppIcon } from '@/design/Icons';
 import type { SpendingCategory, SpendingSource, SpendingSummary } from '@/features/spending/contract';
 import { CardBreakdown, CategoryBars, DailyBarChart } from '@/features/spending/SpendingCharts';
 import { RecentTransactions } from '@/features/spending/RecentTransactions';
-import { ConnectCardButton } from '@/features/spending/ConnectCardButton';
-import { WidgetLinksPanel } from '@/features/spending/WidgetLinksPanel';
 import { formatAgo, formatMonthDelta, formatMoney } from '@/features/spending/format';
 import { hasSpendingData } from '@/features/spending/freshness';
 import { useSpendingSummary } from '@/features/spending/useSpendingSummary';
@@ -115,7 +114,13 @@ export default function SpendingPage() {
       >
         Sync now
       </Button>
-      <ConnectCardButton onConnected={() => void refetch()} />
+      <Link
+        to="/connections"
+        className="inline-flex items-center gap-2 rounded-cp border border-cp-border px-3 py-1.5 text-sm font-medium text-cp-text transition-colors hover:bg-cp-canvas"
+      >
+        <AppIcon name="brokers" size={16} />
+        Manage cards
+      </Link>
     </>
   );
 
@@ -161,8 +166,13 @@ export default function SpendingPage() {
             <EmptyState
               iconName="receipt"
               title="No card spending yet"
-              description="Connect a credit card through Plaid to see today's, this week's and this month's spending by category."
+              description="Link a credit card on Connections to see today's, this week's and this month's spending by category."
             />
+            <div className="pb-8 text-center">
+              <Link to="/connections?add=1" className="text-sm font-medium text-cp-accent hover:opacity-80">
+                Add a credit card
+              </Link>
+            </div>
           </div>
         ) : null}
 
@@ -221,8 +231,6 @@ export default function SpendingPage() {
             ) : null}
           </>
         ) : null}
-
-        <WidgetLinksPanel />
       </div>
     </PageShell>
   );

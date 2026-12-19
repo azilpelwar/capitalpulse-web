@@ -9,9 +9,9 @@ export interface NavItem {
 export const navItems: NavItem[] = [
   { id: 'overview', label: 'Overview', icon: 'overview' },
   { id: 'portfolio', label: 'Holdings', icon: 'holdings' },
-  { id: 'brokers', label: 'Brokers', icon: 'brokers' },
-  { id: 'bank-accounts', label: 'Bank Accounts', icon: 'bank' },
   { id: 'spending', label: 'Spending', icon: 'receipt' },
+  // One place for every linked account (brokers, banks, cards); replaces Brokers and Bank Accounts.
+  { id: 'connections', label: 'Connections', icon: 'brokers' },
   // LAUNCH-HIDDEN: Family view is UI-only (data fetch + add member are TODOs, no backend). Restore with the /family route in routes.tsx.
   // { id: 'family', label: 'Family', icon: 'family' },
   { id: 'chat', label: 'AI Chat', icon: 'chat' },
@@ -24,8 +24,9 @@ export function navIdFromPathname(pathname: string): string {
     return 'overview';
   }
   if (pathname === '/portfolio') return 'portfolio';
-  if (pathname === '/brokers') return 'brokers';
-  if (pathname === '/bank-accounts') return 'bank-accounts';
+  if (pathname === '/connections' || pathname === '/brokers' || pathname === '/bank-accounts') {
+    return 'connections';
+  }
   if (pathname === '/spending') return 'spending';
   // LAUNCH-HIDDEN: Family view (see navItems above).
   // if (pathname === '/family') return 'family';

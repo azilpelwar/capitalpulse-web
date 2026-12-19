@@ -6,9 +6,8 @@ describe('navItems (launch)', () => {
     expect(navItems.map((item) => item.id)).toEqual([
       'overview',
       'portfolio',
-      'brokers',
-      'bank-accounts',
       'spending',
+      'connections',
       'chat',
       'settings',
     ]);
@@ -16,6 +15,12 @@ describe('navItems (launch)', () => {
 
   it('maps /spending to the Spending nav item', () => {
     expect(navIdFromPathname('/spending')).toBe('spending');
+  });
+
+  it('maps /connections and the old /brokers and /bank-accounts paths to Connections', () => {
+    expect(navIdFromPathname('/connections')).toBe('connections');
+    expect(navIdFromPathname('/brokers')).toBe('connections');
+    expect(navIdFromPathname('/bank-accounts')).toBe('connections');
   });
 
   it('maps the old /family path to overview', () => {

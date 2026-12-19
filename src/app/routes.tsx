@@ -2,12 +2,11 @@ import { useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import OverviewPage from '@/features/overview/OverviewPage';
 import PortfolioPage from '@/features/portfolio/PortfolioPage';
-import BrokersPage from '@/features/brokers/BrokersPage';
+import ConnectionsPage from '@/features/connections/ConnectionsPage';
 // LAUNCH-HIDDEN: Family view is UI-only (no backend). Restore this import and the /family route.
 // import FamilyPage from '@/features/family/FamilyPage';
 import { ChatPage } from '@/features/chat/ChatPage';
 import SettingsPage from '@/features/settings/SettingsPage';
-import BankAccountsPage from '@/features/bank/BankAccountsPage';
 import SpendingPage from '@/features/spending/SpendingPage';
 import KioskPage from '@/features/spending/KioskPage';
 import GmailOAuthCallback from '@/features/bank/GmailOAuthCallback';
@@ -44,12 +43,11 @@ export function AppRoutes() {
       <Route element={<AppLayout />}>
         <Route path="/overview" element={<OverviewPage />} />
         <Route path="/portfolio" element={<PortfolioPage />} />
-        <Route path="/brokers" element={<BrokersPage />} />
+        <Route path="/connections" element={<ConnectionsPage />} />
         {/* LAUNCH-HIDDEN: Family view is UI-only (no backend); /family redirects to /overview below. */}
         {/* <Route path="/family" element={<FamilyPage />} /> */}
         <Route path="/chat" element={<ChatPage />} />
         <Route path="/settings" element={<SettingsPage />} />
-        <Route path="/bank-accounts" element={<BankAccountsPage />} />
         <Route path="/spending" element={<SpendingPage />} />
       </Route>
 
@@ -58,6 +56,9 @@ export function AppRoutes() {
 
       <Route path="/dashboard" element={<Navigate to="/overview" replace />} />
       <Route path="/analytics" element={<Navigate to="/overview" replace />} />
+      {/* Brokers and Bank Accounts were merged into Connections. */}
+      <Route path="/brokers" element={<Navigate to="/connections" replace />} />
+      <Route path="/bank-accounts" element={<Navigate to="/connections" replace />} />
       {/* LAUNCH-HIDDEN: old /family links land on Overview until the family backend exists. */}
       <Route path="/family" element={<Navigate to="/overview" replace />} />
 

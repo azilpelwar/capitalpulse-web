@@ -26,7 +26,7 @@ describe('GetStarted', () => {
     expect(screen.getByRole('heading', { name: 'Welcome to CapitalPulse' })).toBeInTheDocument();
     expect(screen.getByText('Add holdings yourself')).toBeInTheDocument();
     expect(screen.getByText('Connect a broker', { selector: 'h3' })).toBeInTheDocument();
-    expect(screen.getByText('Track bank spending')).toBeInTheDocument();
+    expect(screen.getByText('Track card spending')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'AI Chat' })).toHaveAttribute('href', '/chat');
   });
 
@@ -36,9 +36,9 @@ describe('GetStarted', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/portfolio?add=1');
   });
 
-  it('routes to brokers and bank accounts', async () => {
+  it('routes brokers and cards to Connections with the add dialog open', async () => {
     renderAt();
-    await userEvent.click(screen.getByRole('button', { name: 'Connect Gmail' }));
-    expect(screen.getByTestId('where')).toHaveTextContent('/bank-accounts');
+    await userEvent.click(screen.getByRole('button', { name: 'Connect a card' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/connections?add=1');
   });
 });

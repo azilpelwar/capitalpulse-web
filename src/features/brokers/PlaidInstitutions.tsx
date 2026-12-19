@@ -3,23 +3,35 @@ import { brokerService } from '@/services/broker';
 import { AppIcon } from '@/design/Icons';
 import { getErrorMessage } from '@/lib/api/errors';
 import type {
+  ConnectionPurpose,
   OnHoldingsSynced,
   PlaidInstitution,
   SyncResult,
 } from '@/types/broker';
 import { normalizePlaidAccount } from '@/features/brokers/normalizePlaidAccount';
+import { institutionPurpose } from '@/features/brokers/institutionPurpose';
 
 interface PlaidInstitutionsProps {
   refreshTrigger: number;
   onHoldingsSynced?: OnHoldingsSynced;
+  /** Show only links that feed this part of the app. Omit to show every link. */
+  purpose?: ConnectionPurpose;
+  /** Empty-state hint, e.g. where to add one. */
+  emptyHint?: string;
 }
+
 
 /**
  * PlaidInstitutions Component - Displays connected Plaid institutions
  * @param refreshTrigger - Toggle to trigger refresh of institutions list
  * @param onHoldingsSynced - Callback when holdings are synced
  */
-const PlaidInstitutions = ({ refreshTrigger, onHoldingsSynced }: PlaidInstitutionsProps) => {
+const PlaidInstitutions = ({
+  refreshTrigger,
+  onHoldingsSynced,
+  purpose,
+  emptyHint = 'Use "Add connection" above to link one.',
+}: PlaidInstitutionsProps) => {
   const [institutions, setInstitutions] = useState<PlaidInstitution[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +55,11 @@ const PlaidInstitutions = ({ refreshTrigger, onHoldingsSynced }: PlaidInstitutio
       const response = await brokerService.getPlaidInstitutions();
 
       if (response?.institutions) {
-        setInstitutions(response.institutions);
+        setInstitutions(
+          purpose
+            ? response.institutions.filter((inst) => institutionPurpose(inst) === purpose)
+            : response.institutions,
+        );
       } else {
         setInstitutions([]);
       }
@@ -64,6 +80,7 @@ const PlaidInstitutions = ({ refreshTrigger, onHoldingsSynced }: PlaidInstitutio
       lastRefreshTrigger.current = refreshTrigger;
       fetchInstitutions();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch only when the trigger changes
   }, [refreshTrigger]);
 
   // Handle sync holdings for specific institution
@@ -166,6 +183,9 @@ const PlaidInstitutions = ({ refreshTrigger, onHoldingsSynced }: PlaidInstitutio
     }
   };
 
+  // Card links have no holdings; their transactions sync from the Spending section.
+  const canSyncHoldings = purpose !== 'spending';
+
   if (isLoading) {
     return (
       <div className="relative flex flex-col gap-3" role="status">
@@ -197,10 +217,8 @@ const PlaidInstitutions = ({ refreshTrigger, onHoldingsSynced }: PlaidInstitutio
     return (
       <div className="text-center p-6 bg-cp-canvas rounded-cp border border-cp-border">
         <AppIcon name="bank" size={28} className="text-cp-muted mx-auto mb-2" />
-        <p className="text-sm text-cp-muted">No institutions connected</p>
-        <p className="text-xs text-cp-muted mt-1">
-          Click "Connect US/Canadian Broker" above to get started
-        </p>
+        <p className="text-sm text-cp-muted">Nothing connected yet</p>
+        <p className="text-xs text-cp-muted mt-1">{emptyHint}</p>
       </div>
     );
   }
@@ -217,7 +235,7 @@ const PlaidInstitutions = ({ refreshTrigger, onHoldingsSynced }: PlaidInstitutio
       )}
 
       {/* Sync All Button */}
-      {institutions.length > 1 && (
+      {canSyncHoldings && institutions.length > 1 && (
         <button
           onClick={handleSyncAll}
           disabled={syncingItemId !== null}
@@ -295,6 +313,7 @@ const PlaidInstitutions = ({ refreshTrigger, onHoldingsSynced }: PlaidInstitutio
 
             {/* Action Buttons */}
             <div className="flex gap-2">
+              {canSyncHoldings && (
               <button
                 onClick={() => handleSync(institution.item_id, institution.institution_name)}
                 disabled={syncingItemId !== null || disconnectingItemId !== null}
@@ -312,6 +331,7 @@ const PlaidInstitutions = ({ refreshTrigger, onHoldingsSynced }: PlaidInstitutio
                   </>
                 )}
               </button>
+              )}
 
               <button
                 onClick={() => handleDisconnect(institution.item_id, institution.institution_name)}

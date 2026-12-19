@@ -16,7 +16,7 @@ Vite also loads `.env`, `.env.local`, `.env.[mode]`, `.env.[mode].local`. Prefer
 |----------|----------|---------|-------------|
 | `REACT_APP_CLERK_PUBLISHABLE_KEY` | yes | `src/main.tsx` via `env.clerkPublishableKey` | Clerk publishable key |
 | `REACT_APP_API_BASE_URL` | yes | `src/lib/api/client.ts` (`API_CONFIG.BASE_URL`) | Backend API Gateway **base** URL (e.g. `…/dev`). Resource paths are appended (`/portfolio`, `/broker/…`, `/chat`, `/chart`, `/chat/confirm`, `/conversations`, `/memories`, etc.) |
-| `REACT_APP_PLAID_ENV` | no | Brokers page (`env.plaidEnv`) | `sandbox` \| `development` \| `production`. When `sandbox`, UI shows a sandbox badge |
+| `REACT_APP_PLAID_ENV` | no | Connections page (`env.plaidEnv`) | `sandbox` \| `development` \| `production`. When `sandbox`, UI shows a sandbox badge |
 
 **Single reader:** only [`src/config/env.ts`](../src/config/env.ts) reads `import.meta.env`. Everything else imports `env` or `API_CONFIG`.
 

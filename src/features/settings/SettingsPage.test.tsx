@@ -4,6 +4,14 @@ import { MemoryRouter } from 'react-router-dom';
 import SettingsPage from '@/features/settings/SettingsPage';
 import { AuthContext, type AuthContextValue } from '@/contexts/useAuth';
 
+vi.mock('@/services/spending', () => ({
+  spendingService: {
+    listWidgetTokens: vi.fn().mockResolvedValue({ tokens: [] }),
+    createWidgetToken: vi.fn(),
+    revokeWidgetToken: vi.fn(),
+  },
+}));
+
 vi.mock('@/features/settings/MemoriesSection', () => ({
   MemoriesSection: () => <section>What the assistant remembers</section>,
 }));
@@ -31,6 +39,11 @@ describe('SettingsPage (launch)', () => {
     expect(screen.getByText('Test User')).toBeInTheDocument();
     expect(screen.getByText('test@example.com')).toBeInTheDocument();
     expect(screen.getByText('What the assistant remembers')).toBeInTheDocument();
+  });
+
+  it('has the fridge tablet and phone widget links section', async () => {
+    renderPage();
+    expect(await screen.findByRole('heading', { name: /Fridge tablet & phone widget/ })).toBeInTheDocument();
   });
 
   // LAUNCH-HIDDEN: these assert the controls whose saves are still TODO stay off screen.

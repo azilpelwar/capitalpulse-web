@@ -13,13 +13,13 @@ The backend reads card transactions from **Plaid** a few times a day (Plaid is t
 | --- | --- | --- |
 | `GET /spending/summary?tz=` | Clerk | Spending page |
 | `PUT /spending/merchant-category` | Clerk | Category dropdown on a purchase (applies to every purchase from that merchant) |
-| `POST/GET /spending/widget-tokens`, `DELETE /spending/widget-tokens/{id}` | Clerk | Fridge tablet & phone widget panel |
+| `POST/GET /spending/widget-tokens`, `DELETE /spending/widget-tokens/{id}` | Clerk | Fridge tablet & phone widget section (Settings) |
 | `POST /plaid` with `purpose: 'spending'` / `sync_transactions` | Clerk | Connect a card, Sync now |
 | `GET /spending/widget?tz=` + `X-Widget-Token` header | widget token | Kiosk page |
 
 ## Setting up a fridge tablet
 
-1. On **Spending**, under **Fridge tablet & phone widget**, name the link (e.g. "Fridge tablet") and click **Create link**. Copy it now: it is shown once.
+1. On **Settings**, under **Fridge tablet & phone widget**, name the link (e.g. "Fridge tablet") and click **Create link**. Copy it now: it is shown once.
 2. Open the link on the tablet. The token is in the URL hash (`/kiosk#t=…`), so it is not sent to the server or CDN logs. The page saves it on the device and removes it from the address bar; reloading `/kiosk` keeps working.
 3. Lock the tablet to the page:
    - **Android:** [Fully Kiosk Browser](https://www.fully-kiosk.com/) — set the start URL to the link, turn on *Keep screen on*, and optionally *Screen off / on schedule* for the night.

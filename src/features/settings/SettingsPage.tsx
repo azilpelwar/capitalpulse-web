@@ -4,6 +4,7 @@ import ProfileSection from '@/features/settings/ProfileSection';
 import PreferencesSection from '@/features/settings/PreferencesSection';
 import NotificationsSection from '@/features/settings/NotificationsSection';
 import { MemoriesSection } from '@/features/settings/MemoriesSection';
+import { WidgetLinksPanel } from '@/features/spending/WidgetLinksPanel';
 import type { ChatTransportValue } from '@/features/chat/useChatTransport';
 import { PageShell } from '@/design/PageShell';
 import { AppIcon } from '@/design/Icons';
@@ -69,13 +70,15 @@ const SettingsPage = () => {
   return (
     <PageShell
       title="Settings"
-      description="Your profile and what the assistant remembers"
+      description="Your profile, what the assistant remembers, and your spending display links"
     >
       <div className="max-w-3xl mx-auto space-y-6">
         <ProfileSection />
         {SHOW_PREFERENCES && <PreferencesSection />}
         {SHOW_NOTIFICATIONS && <NotificationsSection />}
         {memoriesReady ? <MemoriesSection transport={memoryTransport} /> : null}
+        {/* Read-only spending links for the fridge tablet (/kiosk) and the iPhone widget. */}
+        <WidgetLinksPanel />
 
         {SHOW_DATA_PRIVACY && (
           <div className="bg-cp-card border border-cp-border rounded-cp-md p-6">
