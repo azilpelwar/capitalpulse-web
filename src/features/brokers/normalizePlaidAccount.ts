@@ -1,5 +1,12 @@
 import type { PlaidAccount } from '@/types/broker';
 
+/** Friendly names for the bank account types the backend stores. */
+const TYPE_LABELS: Record<string, string> = {
+  credit_card: 'credit card',
+  checking: 'chequing',
+  savings: 'savings',
+};
+
 /** Normalize Plaid account display fields (extracted from PlaidInstitutions). */
 export function normalizePlaidAccount(account: PlaidAccount): {
   name: string;
@@ -15,12 +22,13 @@ export function normalizePlaidAccount(account: PlaidAccount): {
     'Account';
 
   // Don't show "Unknown" — omit if not available (pre-R3 behaviour)
-  const type =
+  const rawType =
     account.type ||
     account.account_type ||
     account.accountType ||
     account.subtype ||
     null;
+  const type = rawType ? (TYPE_LABELS[rawType] ?? rawType) : null;
 
   return { name, type, mask: account.mask };
 }

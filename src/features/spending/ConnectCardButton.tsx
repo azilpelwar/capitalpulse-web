@@ -8,6 +8,7 @@ interface ConnectCardButtonProps {
   /** Called after the card is linked and the public token exchanged. */
   onConnected: () => void;
   variant?: 'primary' | 'secondary';
+  label?: string;
 }
 
 /**
@@ -16,7 +17,11 @@ interface ConnectCardButtonProps {
  * backend asks Plaid for card transactions instead of investments. The token is
  * only fetched when the user clicks, so the page doesn't call Plaid on every visit.
  */
-export function ConnectCardButton({ onConnected, variant = 'primary' }: ConnectCardButtonProps) {
+export function ConnectCardButton({
+  onConnected,
+  variant = 'primary',
+  label = 'Connect a card',
+}: ConnectCardButtonProps) {
   const [linkToken, setLinkToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +81,7 @@ export function ConnectCardButton({ onConnected, variant = 'primary' }: ConnectC
         icon={<AppIcon name="plus" size={16} />}
         onClick={() => void start()}
       >
-        Connect a card
+        {label}
       </Button>
       {error ? (
         <p role="alert" className="text-sm text-cp-loss">

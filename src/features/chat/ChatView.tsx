@@ -609,7 +609,7 @@ export function ChatView({
                   Add a holding
                 </Link>{' '}
                 or{' '}
-                <Link to="/brokers" className="text-cp-accent underline underline-offset-2">
+                <Link to="/connections" className="text-cp-accent underline underline-offset-2">
                   connect a broker
                 </Link>{' '}
                 to ask about your portfolio. General questions work now.

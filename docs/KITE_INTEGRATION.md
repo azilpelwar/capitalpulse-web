@@ -8,9 +8,9 @@ OAuth-based Zerodha Kite Connect flow and holdings sync for CapitalPulse.
 |-------|------|
 | Kite API calls | `src/services/broker/kite.ts` (facade: `src/services/broker/index.ts`) |
 | Status | `src/services/broker/status.ts` |
-| Connection UI | `src/features/brokers/KiteConnectionCard.tsx`, `BrokerConnection.tsx` |
+| Connection UI | `src/features/brokers/KiteConnectionCard.tsx` |
 | OAuth callback | `src/features/brokers/KiteOAuthCallback.tsx` |
-| Brokers page | `src/features/brokers/BrokersPage.tsx` |
+| Connections page | `src/features/connections/ConnectionsPage.tsx` (Investments bucket) |
 | Routes | `src/app/routes.tsx` — `/auth/broker/callback` |
 | Config | `src/config/brokers.ts` (`kite` entry) |
 | HTTP + auth | `src/lib/api/client.ts`, `src/lib/api/auth.ts` |
@@ -34,7 +34,7 @@ There is **no** `X-User-ID` header.
 
 ## OAuth user journey
 
-1. User opens **Brokers** (`/brokers`) → Connect Kite.
+1. User opens **Connections** (`/connections`) → Add connection → Zerodha (India), or Connect on the Kite card.
 2. Frontend calls `POST /broker/kite/auth` → redirects to Kite `auth_url`.
 3. Kite redirects to `/auth/broker/callback?request_token=…&state=…`.
 4. `KiteOAuthCallback` posts the callback to the backend, may auto-sync, then navigates to `/portfolio` (or shows error actions).

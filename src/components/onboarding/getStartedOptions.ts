@@ -23,14 +23,14 @@ export const GET_STARTED_OPTIONS: GetStartedOption[] = [
     description:
       'Read-only sync from Zerodha (Kite) or US and Canadian brokerages (via Plaid). We never see your password and cannot trade.',
     cta: 'Connect a broker',
-    to: '/brokers',
+    to: '/connections?add=1',
   },
   {
-    icon: 'bank',
-    title: 'Track bank spending',
+    icon: 'receipt',
+    title: 'Track spending',
     description:
-      "Connect Gmail (read-only) and we'll pick up transactions from your bank's alert emails.",
-    cta: 'Connect Gmail',
-    to: '/bank-accounts',
+      'Link your bank accounts and credit cards (read-only, via Plaid) to see where your money goes each month.',
+    cta: 'Connect an account',
+    to: '/connections?add=1',
   },
 ];

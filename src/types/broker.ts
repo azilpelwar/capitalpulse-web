@@ -67,9 +67,14 @@ export interface PlaidAccount {
   subtype?: string;
   mask?: string;
 }
+/** What a Plaid link feeds: Holdings ('investments') or the Spending dashboard ('spending'). */
+export type ConnectionPurpose = 'investments' | 'spending';
+
 export interface PlaidInstitution {
   item_id: string;
   institution_name: string;
+  /** Sent by the backend from Dec 2026; older responses omit it (= investments). */
+  purpose?: ConnectionPurpose;
   last_sync?: string;
   accounts?: PlaidAccount[];
 }

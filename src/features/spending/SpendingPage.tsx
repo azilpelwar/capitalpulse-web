@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { PageShell } from '@/design/PageShell';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
@@ -8,8 +9,6 @@ import { AppIcon } from '@/design/Icons';
 import type { SpendingCategory, SpendingSource, SpendingSummary } from '@/features/spending/contract';
 import { CardBreakdown, CategoryBars, DailyBarChart } from '@/features/spending/SpendingCharts';
 import { RecentTransactions } from '@/features/spending/RecentTransactions';
-import { ConnectCardButton } from '@/features/spending/ConnectCardButton';
-import { WidgetLinksPanel } from '@/features/spending/WidgetLinksPanel';
 import { formatAgo, formatMonthDelta, formatMoney } from '@/features/spending/format';
 import { hasSpendingData } from '@/features/spending/freshness';
 import { useSpendingSummary } from '@/features/spending/useSpendingSummary';
@@ -75,8 +74,8 @@ function Totals({ summary }: { summary: SpendingSummary }) {
 }
 
 /**
- * Card spending dashboard: where the money is going this month, by category and card.
- * Data comes from Plaid card transactions, refreshed a few times a day.
+ * Spending dashboard: where the money is going this month, by category and account.
+ * Data comes from Plaid transactions on cards and chequing/savings accounts, refreshed a few times a day.
  */
 export default function SpendingPage() {
   const { summary, loading, error, refetch } = useSpendingSummary();
@@ -115,14 +114,20 @@ export default function SpendingPage() {
       >
         Sync now
       </Button>
-      <ConnectCardButton onConnected={() => void refetch()} />
+      <Link
+        to="/connections"
+        className="inline-flex items-center gap-2 rounded-cp border border-cp-border px-3 py-1.5 text-sm font-medium text-cp-text transition-colors hover:bg-cp-canvas"
+      >
+        <AppIcon name="brokers" size={16} />
+        Manage accounts
+      </Link>
     </>
   );
 
   return (
     <PageShell
       title="Spending"
-      description="Where your credit card money is going this month. Card data can be a few hours behind your bank."
+      description="Where your money is going this month, across your cards and bank accounts. Transfers and card payments aren't counted. Data can be a few hours behind your bank."
       actions={actions}
     >
       <div className="space-y-6">
@@ -160,9 +165,14 @@ export default function SpendingPage() {
           <div className="bg-cp-card border border-cp-border rounded-cp-md" data-testid="spending-empty">
             <EmptyState
               iconName="receipt"
-              title="No card spending yet"
-              description="Connect a credit card through Plaid to see today's, this week's and this month's spending by category."
+              title="No spending yet"
+              description="Link a bank account or credit card on Connections to see today's, this week's and this month's spending by category."
             />
+            <div className="pb-8 text-center">
+              <Link to="/connections?add=1" className="text-sm font-medium text-cp-accent hover:opacity-80">
+                Add an account
+              </Link>
+            </div>
           </div>
         ) : null}
 
@@ -190,7 +200,7 @@ export default function SpendingPage() {
               <Panel title="By category">
                 <CategoryBars items={summary.byCategory} currency={summary.currency} />
               </Panel>
-              <Panel title="By card">
+              <Panel title="By account">
                 <CardBreakdown cards={summary.byCard} currency={summary.currency} />
               </Panel>
             </div>
@@ -221,8 +231,6 @@ export default function SpendingPage() {
             ) : null}
           </>
         ) : null}
-
-        <WidgetLinksPanel />
       </div>
     </PageShell>
   );

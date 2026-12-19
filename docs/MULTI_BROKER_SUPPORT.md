@@ -26,9 +26,8 @@ Entries today: `kite`, `plaid` (`satisfies Record<BrokerId, BrokerConfig>`).
 
 | File | Role |
 |------|------|
-| `BrokersPage.tsx` | Page shell, Plaid env badge, sync settings |
-| `KiteConnectionCard.tsx` / `PlaidConnectionCard.tsx` | Provider cards |
-| `BrokerConnection.tsx` | Shared card wiring |
+| `src/features/connections/ConnectionsPage.tsx` | Connections page: Add connection dialog, Investments and Spending buckets, Plaid env badge |
+| `KiteConnectionCard.tsx` / `PlaidInstitutions.tsx` | Kite card; Plaid links filtered by `purpose` |
 | `PlaidLink.tsx` / `PlaidInstitutions.tsx` | Plaid Link + institutions |
 | `KiteOAuthCallback.tsx` | `/auth/broker/callback` |
 | `SyncSettings.tsx` | Stub save (D3) |
@@ -57,7 +56,7 @@ HTTP goes through `apiRequest` + Clerk JWT (`src/lib/api/*`). No `X-User-ID`.
 1. **Types** — extend `BrokerId` / `BrokerConfig` in `src/types/broker.ts` if needed.
 2. **Config** — add an entry in `src/config/brokers.ts`.
 3. **Service** — add `src/services/broker/<name>.ts` and export from `index.ts` (follow kite/plaid patterns: thin `apiRequest` wrappers, preserve user-facing error strings).
-4. **UI** — card under `src/features/brokers/`; wire into `BrokersPage.tsx`.
+4. **UI** — card under `src/features/brokers/`; add an option to `AddConnectionModal.tsx` and a card in the right bucket on `ConnectionsPage.tsx`.
 5. **Callback route** — only if the provider needs a dedicated redirect; register in `src/app/routes.tsx`.
 6. Flip `status: 'active'` when backend is ready.
 

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { makeEmptySummary, makeSummary } from '@/features/spending/testFixtures';
 
 const getSpendingSummary = vi.fn();
@@ -26,6 +27,14 @@ vi.mock('react-plaid-link', () => ({
 
 import SpendingPage from '@/features/spending/SpendingPage';
 
+function renderPage() {
+  return render(
+    <MemoryRouter>
+      <SpendingPage />
+    </MemoryRouter>,
+  );
+}
+
 describe('SpendingPage', () => {
   afterEach(() => {
     vi.clearAllMocks();
@@ -34,7 +43,7 @@ describe('SpendingPage', () => {
 
   it('shows totals, breakdowns, the daily chart, recent purchases and freshness', async () => {
     getSpendingSummary.mockResolvedValue(makeSummary());
-    render(<SpendingPage />);
+    renderPage();
 
     expect(await screen.findByTestId('month-total')).toHaveTextContent('$1,234.56');
     expect(screen.getByTestId('today-total')).toHaveTextContent('$42.50');
@@ -46,8 +55,10 @@ describe('SpendingPage', () => {
     expect(screen.getByText('Example Grocer')).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Data sources' })).toHaveTextContent('Example Bank (Plaid)');
     expect(screen.getByTestId('other-currencies')).toHaveTextContent('USD');
-    expect(screen.getByRole('button', { name: /Connect a card/ })).toBeInTheDocument();
-    expect(screen.getByText(/Fridge tablet & phone widget/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Manage accounts/ })).toHaveAttribute('href', '/connections');
+    // Widget links moved to Settings; cards are added on Connections.
+    expect(screen.queryByText(/Fridge tablet & phone widget/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Connect a card/ })).not.toBeInTheDocument();
 
     const tz = getSpendingSummary.mock.calls[0]?.[0];
     expect(typeof tz).toBe('string');
@@ -57,7 +68,7 @@ describe('SpendingPage', () => {
   it('re-categorises a merchant and refetches', async () => {
     getSpendingSummary.mockResolvedValue(makeSummary());
     setMerchantCategory.mockResolvedValue({ updated: 3 });
-    render(<SpendingPage />);
+    renderPage();
 
     fireEvent.change(await screen.findByLabelText('Category for Sample Cafe'), {
       target: { value: 'groceries' },
@@ -69,7 +80,7 @@ describe('SpendingPage', () => {
   it('syncs now and refetches', async () => {
     getSpendingSummary.mockResolvedValue(makeSummary());
     syncSpendingTransactions.mockResolvedValue({ added: 3, modified: 1, removed: 0 });
-    render(<SpendingPage />);
+    renderPage();
     await screen.findByTestId('month-total');
 
     fireEvent.click(screen.getByRole('button', { name: /Sync now/ }));
@@ -79,15 +90,15 @@ describe('SpendingPage', () => {
 
   it('shows the empty state when nothing is connected', async () => {
     getSpendingSummary.mockResolvedValue(makeEmptySummary());
-    render(<SpendingPage />);
-    expect(await screen.findByTestId('spending-empty')).toHaveTextContent('No card spending yet');
+    renderPage();
+    expect(await screen.findByTestId('spending-empty')).toHaveTextContent('No spending yet');
     expect(screen.queryByTestId('month-total')).not.toBeInTheDocument();
   });
 
   it('shows a friendly error with retry', async () => {
     getSpendingSummary.mockRejectedValueOnce(new Error('502 Bad Gateway <html>'));
     getSpendingSummary.mockResolvedValueOnce(makeSummary());
-    render(<SpendingPage />);
+    renderPage();
     expect(await screen.findByText(/Couldn't load your spending/)).toBeInTheDocument();
     expect(screen.queryByText(/Bad Gateway/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));

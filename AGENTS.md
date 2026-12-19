@@ -37,9 +37,10 @@ src/
     auth/       Login / signup (Clerk)
     overview/   Dashboard: net worth, allocation, performance, exports
     portfolio/  Holdings CRUD
-    brokers/    Plaid + Kite connection cards
-    bank/       Gmail connection, transactions, cash
-    spending/   Card spending dashboard (/spending) + public token-auth kiosk (/kiosk)
+    connections/ Connections page: one Add connection dialog; links bucketed as Investments or Spending
+    brokers/    Kite card + Plaid link list used by Connections
+    bank/       Gmail pieces (not in the nav; Gmail is off for now)
+    spending/   Card spending dashboard (/spending) + public token-auth kiosk (/kiosk); widget links live on Settings
     chat/       AI assistant: streaming transport, tool trace, chart cards, confirm cards, conversations
     family/     Family view (UI only — backend not built yet)
     settings/   Settings (saves are TODO)

@@ -135,7 +135,7 @@ const PortfolioPage = () => {
                   >
                     Add your first holding
                   </Button>
-                  <Button size="sm" variant="secondary" onClick={() => navigate('/brokers')}>
+                  <Button size="sm" variant="secondary" onClick={() => navigate('/connections')}>
                     Connect a broker
                   </Button>
                 </div>
