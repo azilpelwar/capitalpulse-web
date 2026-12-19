@@ -39,7 +39,7 @@ src/
     portfolio/  Holdings CRUD
     connections/ Connections page: one Add connection dialog; links bucketed as Investments or Spending
     brokers/    Kite card + Plaid link list used by Connections
-    bank/       Gmail pieces (not in the nav; Gmail is off for now)
+    bank/       PARKED, not routed or imported: Gmail pieces (see its README.md)
     spending/   Card spending dashboard (/spending) + public token-auth kiosk (/kiosk); widget links live on Settings
     chat/       AI assistant: streaming transport, tool trace, chart cards, confirm cards, conversations
     family/     Family view (UI only — backend not built yet)

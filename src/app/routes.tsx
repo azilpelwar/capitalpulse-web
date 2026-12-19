@@ -9,7 +9,6 @@ import { ChatPage } from '@/features/chat/ChatPage';
 import SettingsPage from '@/features/settings/SettingsPage';
 import SpendingPage from '@/features/spending/SpendingPage';
 import KioskPage from '@/features/spending/KioskPage';
-import GmailOAuthCallback from '@/features/bank/GmailOAuthCallback';
 import LandingPage from '@/features/marketing/LandingPage';
 import WaitlistPage from '@/features/marketing/WaitlistPage';
 import LoginPage from '@/features/auth/LoginPage';
@@ -63,7 +62,8 @@ export function AppRoutes() {
       <Route path="/family" element={<Navigate to="/overview" replace />} />
 
       <Route path="/auth/broker/callback" element={<OAuthCallback />} />
-      <Route path="/auth/gmail/callback" element={<GmailOAuthCallback />} />
+      {/* PARKED: Gmail is not deployed (src/features/bank/README.md). Old callback links land on Connections. */}
+      <Route path="/auth/gmail/callback" element={<Navigate to="/connections" replace />} />
     </Routes>
   );
 }
