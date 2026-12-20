@@ -11,7 +11,7 @@ const LoginPage = () => {
   return (
     <AuthLayout
       title="Sign in"
-      subtitle="Access your portfolio across currencies and brokers."
+      subtitle="Your net worth and spending across every currency, in one place."
     >
       <SignIn
         appearance={getClerkAppearance(p)}

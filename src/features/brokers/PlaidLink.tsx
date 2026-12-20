@@ -105,7 +105,7 @@ const PlaidLink = ({ onSuccess, onExit }: PlaidLinkProps) => {
     return (
       <div className="flex flex-col items-center justify-center p-8 space-y-4">
         <AppIcon name="spinner" size={28} className="text-cp-accent animate-spin" />
-        <p className="text-sm text-cp-muted">Initializing Plaid connection...</p>
+        <p className="text-sm text-cp-muted">Opening Plaid…</p>
       </div>
     );
   }
@@ -118,7 +118,7 @@ const PlaidLink = ({ onSuccess, onExit }: PlaidLinkProps) => {
           onClick={() => window.location.reload()}
           className="mt-3 text-sm text-cp-accent hover:opacity-80 font-medium"
         >
-          Try Again
+          Try again
         </button>
       </div>
     );
@@ -128,9 +128,9 @@ const PlaidLink = ({ onSuccess, onExit }: PlaidLinkProps) => {
     <div className="flex flex-col items-center justify-center p-8 space-y-4">
       <AppIcon name="bank" size={40} className="text-cp-muted" />
       <div className="text-center">
-        <h3 className="text-lg font-medium text-cp-text tracking-tight">Connect Your Broker</h3>
+        <h3 className="text-lg font-medium text-cp-text tracking-tight">Connect an investment account</h3>
         <p className="text-sm text-cp-muted mt-2">
-          Click the button below to connect your US/Canadian investment account
+          Sign in to your US or Canadian brokerage through Plaid. We only get read access.
         </p>
       </div>
       <button
@@ -139,7 +139,7 @@ const PlaidLink = ({ onSuccess, onExit }: PlaidLinkProps) => {
         className="bg-cp-accent hover:opacity-90 disabled:opacity-50 text-white font-medium py-2.5 px-6 rounded-cp transition-opacity duration-200 flex items-center gap-2"
       >
         <AppIcon name="bank" size={16} />
-        <span>Connect Account</span>
+        <span>Continue to Plaid</span>
       </button>
     </div>
   );

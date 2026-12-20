@@ -14,11 +14,11 @@ interface GetStartedProps {
 
 /**
  * First-run panel for a user with no holdings: what CapitalPulse does and the
- * three ways to get data in. Used on Overview and other empty pages.
+ * three ways to get data in. Shown on Overview until the user has holdings.
  */
 export function GetStarted({
   title = 'Welcome to CapitalPulse',
-  description = 'CapitalPulse adds up everything you own across USD, CAD and INR into one net worth. Start by adding your investments in any of these ways:',
+  description = 'CapitalPulse adds up everything you own across USD, CAD and INR into one net worth, and shows where your money goes each month. Get started in any of these ways:',
 }: GetStartedProps) {
   const navigate = useNavigate();
   const palette = usePalette();
@@ -37,7 +37,7 @@ export function GetStarted({
       <ol className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
         {GET_STARTED_OPTIONS.map((option) => (
           <li
-            key={option.to}
+            key={option.title}
             className="flex flex-col rounded-cp border border-cp-border bg-cp-canvas p-5"
           >
             <IconWell palette={palette} tone="accent" size={40} radius={10}>
