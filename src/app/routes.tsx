@@ -11,6 +11,7 @@ import SpendingPage from '@/features/spending/SpendingPage';
 import KioskPage from '@/features/spending/KioskPage';
 import LandingPage from '@/features/marketing/LandingPage';
 import WaitlistPage from '@/features/marketing/WaitlistPage';
+import PrivacyPage from '@/features/marketing/PrivacyPage';
 import LoginPage from '@/features/auth/LoginPage';
 import SignupPage from '@/features/auth/SignupPage';
 import OAuthCallback from '@/features/brokers/KiteOAuthCallback';
@@ -36,6 +37,8 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<PublicApp />} />
+      {/* Public, no Clerk: privacy policy (linked from the footer and the Google OAuth consent screen). */}
+      <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
 

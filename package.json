@@ -5,8 +5,8 @@
   "type": "module",
   "dependencies": {
     "@clerk/clerk-react": "^5.53.2",
-    "jspdf": "^3.0.4",
-    "jspdf-autotable": "^5.0.2",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "lightweight-charts": "^5.2.1",
     "papaparse": "^5.5.3",
     "react": "^19.1.1",
