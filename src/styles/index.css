@@ -18,6 +18,8 @@
   --cp-accent-soft: #eff6ff;
   --cp-accent-soft-strong: #dbeafe;
   --cp-accent-border: #bfdbfe;
+  /* Company logos are drawn for light backgrounds: keep the tile white in both themes. */
+  --cp-logo-tile: #ffffff;
   --cp-loss-soft: #fef2f2;
   --cp-loss-border: #fecaca;
   --cp-radius-sm: 6px;

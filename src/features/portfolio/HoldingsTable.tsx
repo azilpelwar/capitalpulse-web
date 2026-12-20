@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { maskAmount } from '@/design/amountVisibility';
 import { formatCurrency as formatCurrencyUtil } from '@/utils/formatters';
 import { AppIcon } from '@/design/Icons';
+import SecurityAvatar from '@/components/ui/SecurityAvatar';
 import { lightPalette } from '@/design/tokens';
 import type { Holding, HoldingsSortKey } from '@/types/portfolio';
 import { holdingMetrics } from '@/features/portfolio/holdingMetrics';
@@ -101,11 +102,6 @@ const HoldingsTable = ({
     );
   }
 
-  // Get first letter of symbol for avatar
-  const getSymbolAvatar = (symbol: string | undefined) => {
-    return symbol ? symbol.charAt(0).toUpperCase() : '?';
-  };
-
   return (
     <div className="overflow-hidden rounded-cp-md border border-cp-border bg-cp-card animate-fade-in">
       <div className="px-6 py-4 border-b border-cp-border">
@@ -190,9 +186,7 @@ const HoldingsTable = ({
                 >
                   <td className="sticky left-0 z-20 min-w-[7.5rem] whitespace-nowrap bg-cp-card px-3 py-4 group-hover:bg-cp-canvas md:static xl:px-4">
                     <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 shrink-0 rounded-[9px] bg-cp-canvas border border-cp-border flex items-center justify-center">
-                        <span className="text-sm font-medium text-cp-muted">{getSymbolAvatar(holding.symbol)}</span>
-                      </div>
+                      <SecurityAvatar symbol={holding.symbol} logoUrl={holding.logoUrl} />
                       <div>
                         <span className="block whitespace-nowrap text-sm font-medium text-cp-text">
                           {holding.symbol}
@@ -274,6 +268,13 @@ const HoldingsTable = ({
           </tbody>
         </table>
       </div>
+      {holdings.some((h) => h.logoUrl) && (
+        <p className="border-t border-cp-border px-6 py-2 text-right text-xs text-cp-muted">
+          <a href="https://logo.dev" target="_blank" rel="noopener noreferrer" className="hover:text-cp-text">
+            Logos provided by Logo.dev
+          </a>
+        </p>
+      )}
     </div>
   );
 };
