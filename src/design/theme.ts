@@ -42,6 +42,15 @@ export function readStoredTheme(): ThemeName | null {
   }
 }
 
+/** Forget the explicit choice so the app follows the OS again. */
+export function clearStoredTheme(): void {
+  try {
+    window.localStorage.removeItem(THEME_STORAGE_KEY);
+  } catch {
+    // Blocked storage: nothing was persisted.
+  }
+}
+
 export function writeStoredTheme(theme: ThemeName): void {
   try {
     window.localStorage.setItem(THEME_STORAGE_KEY, theme);

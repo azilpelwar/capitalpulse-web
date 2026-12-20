@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { cloneElement, useState, type ReactElement } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import OverviewPage from '@/features/overview/OverviewPage';
 import PortfolioPage from '@/features/portfolio/PortfolioPage';
@@ -16,6 +16,7 @@ import LoginPage from '@/features/auth/LoginPage';
 import SignupPage from '@/features/auth/SignupPage';
 import OAuthCallback from '@/features/brokers/KiteOAuthCallback';
 import { AppLayout } from '@/app/AppLayout';
+import { useAmountsHidden } from '@/contexts/useAmountsHidden';
 
 function PublicApp() {
   const [currentPage, setCurrentPage] = useState('landing');
@@ -33,6 +34,16 @@ function PublicApp() {
   return <LandingPage onNavigate={handleNavigate} />;
 }
 
+/**
+ * Re-renders a page when "hide amounts" flips. The money formatters read the
+ * flag directly, so a fresh render is all a page needs; cloning gives the page
+ * a new props object so React does not bail out on the stable route element.
+ */
+function AmountsAware({ children }: { children: ReactElement }) {
+  useAmountsHidden();
+  return cloneElement(children);
+}
+
 export function AppRoutes() {
   return (
     <Routes>
@@ -43,18 +54,18 @@ export function AppRoutes() {
       <Route path="/signup" element={<SignupPage />} />
 
       <Route element={<AppLayout />}>
-        <Route path="/overview" element={<OverviewPage />} />
-        <Route path="/portfolio" element={<PortfolioPage />} />
-        <Route path="/connections" element={<ConnectionsPage />} />
+        <Route path="/overview" element={<AmountsAware><OverviewPage /></AmountsAware>} />
+        <Route path="/portfolio" element={<AmountsAware><PortfolioPage /></AmountsAware>} />
+        <Route path="/connections" element={<AmountsAware><ConnectionsPage /></AmountsAware>} />
         {/* LAUNCH-HIDDEN: Family view is UI-only (no backend); /family redirects to /overview below. */}
         {/* <Route path="/family" element={<FamilyPage />} /> */}
-        <Route path="/chat" element={<ChatPage />} />
+        <Route path="/chat" element={<AmountsAware><ChatPage /></AmountsAware>} />
         <Route path="/settings" element={<SettingsPage />} />
-        <Route path="/spending" element={<SpendingPage />} />
+        <Route path="/spending" element={<AmountsAware><SpendingPage /></AmountsAware>} />
       </Route>
 
       {/* Public, no Clerk: read-only spending display authenticated by a widget token. */}
-      <Route path="/kiosk" element={<KioskPage />} />
+      <Route path="/kiosk" element={<AmountsAware><KioskPage /></AmountsAware>} />
 
       <Route path="/dashboard" element={<Navigate to="/overview" replace />} />
       <Route path="/analytics" element={<Navigate to="/overview" replace />} />

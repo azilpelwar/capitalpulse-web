@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { maskAmount } from '@/design/amountVisibility';
 import { formatCurrency as formatCurrencyUtil } from '@/utils/formatters';
 import { AppIcon } from '@/design/Icons';
 import { lightPalette } from '@/design/tokens';
@@ -213,7 +214,7 @@ const HoldingsTable = ({
                     </div>
                   </td>
                   <td className="px-3 py-4 xl:px-4 whitespace-nowrap">
-                    <div className="text-sm text-cp-text font-medium tabular-nums">{holding.shares.toLocaleString()}</div>
+                    <div className="text-sm text-cp-text font-medium tabular-nums">{maskAmount(holding.shares.toLocaleString())}</div>
                   </td>
                   <td className="px-3 py-4 xl:px-4 whitespace-nowrap">
                     <div className="text-sm text-cp-text font-medium tabular-nums">

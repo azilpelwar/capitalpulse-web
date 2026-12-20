@@ -7,7 +7,14 @@ import { isSummaryStale, newestSyncAt, sourcesNeedingAttention } from '@/feature
 import { takeKioskToken } from '@/features/spending/kioskToken';
 import { useIdleCursor, useWakeLock } from '@/features/spending/kioskHooks';
 import { spendingService } from '@/services/spending';
-import { applyThemeToDocument, getAppliedTheme } from '@/design/theme';
+import {
+  applyThemeToDocument,
+  getAppliedTheme,
+  getSystemThemePreference,
+  subscribeToSystemTheme,
+} from '@/design/theme';
+import { HideAmountsToggle } from '@/design/HideAmountsToggle';
+import { useHideAmountsShortcut } from '@/hooks/useHideAmountsShortcut';
 import { isApiError } from '@/lib/api/errors';
 
 /** Refresh cadence. The backend syncs cards a few times a day, so this is plenty. */
@@ -16,11 +23,13 @@ const CLOCK_TICK_MS = 30 * 1000;
 
 type KioskError = 'revoked' | 'failed' | null;
 
-function readQuery(): { compact: boolean; theme: 'light' | 'dark' } {
+/** `?theme=light|dark` pins the theme; without it the kiosk follows the device's OS setting. */
+function readQuery(): { compact: boolean; pinnedTheme: 'light' | 'dark' | null } {
   const params = new URLSearchParams(window.location.search);
+  const theme = params.get('theme');
   return {
     compact: params.get('compact') === '1',
-    theme: params.get('theme') === 'light' ? 'light' : 'dark',
+    pinnedTheme: theme === 'light' || theme === 'dark' ? theme : null,
   };
 }
 
@@ -146,7 +155,9 @@ function FullView({ summary, now }: { summary: SpendingSummary; now: number }) {
  */
 export default function KioskPage() {
   const [token] = useState(() => takeKioskToken());
-  const [{ compact, theme }] = useState(readQuery);
+  const [{ compact, pinnedTheme }] = useState(readQuery);
+  const [systemTheme, setSystemTheme] = useState(getSystemThemePreference);
+  const theme = pinnedTheme ?? systemTheme;
   const [summary, setSummary] = useState<SpendingSummary | null>(null);
   const [error, setError] = useState<KioskError>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -154,8 +165,14 @@ export default function KioskPage() {
 
   useWakeLock(true);
   const cursorHidden = useIdleCursor(3000);
+  useHideAmountsShortcut();
 
-  // Kiosk defaults to dark (?theme=light to override). Restore the app theme on leave.
+  useEffect(() => {
+    if (pinnedTheme) return undefined;
+    return subscribeToSystemTheme(setSystemTheme);
+  }, [pinnedTheme]);
+
+  // Follows the OS (or ?theme=). Restore the app theme on leave.
   useEffect(() => {
     const previous = getAppliedTheme();
     applyThemeToDocument(theme);
@@ -239,6 +256,9 @@ export default function KioskPage() {
       className="fixed inset-0 flex flex-col bg-cp-canvas text-cp-text select-none"
       style={cursorHidden ? { cursor: 'none' } : undefined}
     >
+      <div className="absolute top-[1.5vmin] right-[1.5vmin] z-10 opacity-60 hover:opacity-100">
+        <HideAmountsToggle variant="inline" />
+      </div>
       {summary && stale ? (
         <div data-testid="kiosk-stale">
           <Banner tone="warn">{staleText(summary, now)}</Banner>

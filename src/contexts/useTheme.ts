@@ -2,10 +2,16 @@ import { createContext, useContext, type SetStateAction } from 'react';
 import { getPalette, type Palette, type ThemeName } from '@/design/tokens';
 import { getAppliedTheme } from '@/design/theme';
 
+/** What the user picked: a fixed theme, or follow the OS. */
+export type ThemePreference = ThemeName | 'system';
+
 export interface ThemeContextValue {
   theme: ThemeName;
   /** True once the user has picked a theme (persisted); false while following the OS. */
   isExplicit: boolean;
+  /** `system` while following the OS, else the pinned theme. */
+  preference: ThemePreference;
+  setPreference: (next: ThemePreference) => void;
   setTheme: (next: SetStateAction<ThemeName>) => void;
   toggleTheme: () => void;
 }
@@ -22,6 +28,8 @@ export function useTheme(): ThemeContextValue {
   return {
     theme: getAppliedTheme(),
     isExplicit: false,
+    preference: 'system',
+    setPreference: () => {},
     setTheme: () => {},
     toggleTheme: () => {},
   };

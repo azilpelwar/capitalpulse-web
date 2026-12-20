@@ -4,6 +4,7 @@ import ProfileSection from '@/features/settings/ProfileSection';
 import PreferencesSection from '@/features/settings/PreferencesSection';
 import NotificationsSection from '@/features/settings/NotificationsSection';
 import { MemoriesSection } from '@/features/settings/MemoriesSection';
+import { AppearanceSection } from '@/features/settings/AppearanceSection';
 import { WidgetLinksPanel } from '@/features/spending/WidgetLinksPanel';
 import type { ChatTransportValue } from '@/features/chat/useChatTransport';
 import { PageShell } from '@/design/PageShell';
@@ -70,10 +71,11 @@ const SettingsPage = () => {
   return (
     <PageShell
       title="Settings"
-      description="Your profile, what the assistant remembers, and your spending display links"
+      description="Your profile, appearance, what the assistant remembers, and your spending display links"
     >
       <div className="max-w-3xl mx-auto space-y-6">
         <ProfileSection />
+        <AppearanceSection />
         {SHOW_PREFERENCES && <PreferencesSection />}
         {SHOW_NOTIFICATIONS && <NotificationsSection />}
         {memoriesReady ? <MemoriesSection transport={memoryTransport} /> : null}

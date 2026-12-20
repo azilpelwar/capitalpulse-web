@@ -1,4 +1,5 @@
 import type { CurrencyCode } from '@/types/currency';
+import { maskAmount } from '@/design/amountVisibility';
 
 export const SUPPORTED_CURRENCIES = ['USD', 'CAD', 'INR'] as const satisfies readonly CurrencyCode[];
 
@@ -27,8 +28,10 @@ export const SUPPORTED_CURRENCY_OPTIONS: {
 
 /** Bank UI amounts use en-IN grouping (pre-R2 behaviour). */
 export function formatBankAmount(amount: number | string | undefined): string {
-  return new Intl.NumberFormat('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(Number(amount) || 0);
+  return maskAmount(
+    new Intl.NumberFormat('en-IN', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(Number(amount) || 0),
+  );
 }

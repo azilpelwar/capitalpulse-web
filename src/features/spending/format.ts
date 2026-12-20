@@ -3,6 +3,8 @@
  * Money always uses the summary's own currency; never mixes currencies.
  */
 
+import { maskAmount } from '@/design/amountVisibility';
+
 export interface MoneyFormatOptions {
   /** Drop cents (kiosk / big numbers). */
   whole?: boolean;
@@ -38,12 +40,12 @@ export function formatMoney(
   const { whole = false, signed = false, locale } = options;
   const value = Number.isFinite(amount) ? amount : 0;
   try {
-    return moneyFormatter(currency, whole, signed, locale).format(value);
+    return maskAmount(moneyFormatter(currency, whole, signed, locale).format(value));
   } catch {
     // Unknown currency code: fall back to a plain number + code.
     const digits = whole ? 0 : 2;
     const sign = signed && value > 0 ? '+' : '';
-    return `${sign}${value.toFixed(digits)} ${currency}`;
+    return maskAmount(`${sign}${value.toFixed(digits)} ${currency}`);
   }
 }
 

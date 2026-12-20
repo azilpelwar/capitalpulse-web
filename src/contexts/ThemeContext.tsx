@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type
 import type { ThemeName } from '@/design/tokens';
 import {
   applyThemeToDocument,
+  clearStoredTheme,
+  getSystemThemePreference,
   readStoredTheme,
   resolveInitialTheme,
   subscribeToSystemTheme,
   writeStoredTheme,
 } from '@/design/theme';
-import { ThemeContext, type ThemeContextValue } from '@/contexts/useTheme';
+import { ThemeContext, type ThemeContextValue, type ThemePreference } from '@/contexts/useTheme';
 
 interface ThemeProviderProps {
   children: ReactNode;
@@ -50,13 +52,38 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     setIsExplicit(true);
   }, []);
 
+  const setPreference = useCallback(
+    (next: ThemePreference) => {
+      if (next !== 'system') {
+        setTheme(next);
+        return;
+      }
+      // Back to the OS: drop the stored choice and adopt the current OS theme;
+      // the effect above then tracks further OS changes live.
+      clearStoredTheme();
+      const system = getSystemThemePreference();
+      themeRef.current = system;
+      applyThemeToDocument(system);
+      setThemeState(system);
+      setIsExplicit(false);
+    },
+    [setTheme],
+  );
+
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, [setTheme]);
 
   const value = useMemo<ThemeContextValue>(
-    () => ({ theme, isExplicit, setTheme, toggleTheme }),
-    [theme, isExplicit, setTheme, toggleTheme],
+    () => ({
+      theme,
+      isExplicit,
+      preference: isExplicit ? theme : 'system',
+      setPreference,
+      setTheme,
+      toggleTheme,
+    }),
+    [theme, isExplicit, setPreference, setTheme, toggleTheme],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

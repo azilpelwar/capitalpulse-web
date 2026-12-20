@@ -4,6 +4,7 @@ import type {
   ValueFormat,
 } from '@/features/chat/contract';
 import type { NetWorthPoint } from '@/types/analytics';
+import { maskAmount } from '@/design/amountVisibility';
 
 export type FormatChartValueOpts = {
   currency: string;
@@ -103,7 +104,7 @@ export function formatChartValue(
   if (format === 'number') {
     return value.toFixed(4);
   }
-  return formatCurrencyAmount(value, opts.currency);
+  return maskAmount(formatCurrencyAmount(value, opts.currency));
 }
 
 export function formatChartDelta(
