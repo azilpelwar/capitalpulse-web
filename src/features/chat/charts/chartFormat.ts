@@ -5,6 +5,7 @@ import type {
 } from '@/features/chat/contract';
 import type { NetWorthPoint } from '@/types/analytics';
 import { maskAmount } from '@/design/amountVisibility';
+import { fixAcronymCasing } from '@/utils/labels';
 
 export type FormatChartValueOpts = {
   currency: string;
@@ -220,7 +221,7 @@ export function groupPieSlices(
 ): Array<{ name: string; value: number }> {
   const rows = (points ?? [])
     .filter((p) => Number.isFinite(p.y) && p.y > 0)
-    .map((p) => ({ name: p.x, value: p.y }));
+    .map((p) => ({ name: fixAcronymCasing(p.x), value: p.y }));
 
   if (rows.length <= 8) {
     return rows;

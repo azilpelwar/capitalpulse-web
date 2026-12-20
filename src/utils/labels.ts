@@ -1,6 +1,7 @@
 /**
- * Display names for allocation slices (currency, broker, account type).
+ * Display casing for currency codes, broker names and account types.
  * Data keys stay unchanged; this only affects what the user sees.
+ * Use these everywhere such labels are shown so every screen agrees.
  */
 
 /** Labels whose casing can't be derived from a rule. */
@@ -26,8 +27,8 @@ const ACRONYMS = new Set([
   'ibkr', 'rbc', 'td', 'bmo', 'cibc', 'hsbc', 'etf', 'usa', 'us',
 ]);
 
-/** Words that are an acronym only when they stand alone (e.g. "Simple" in prose). */
-const STANDALONE_ONLY = new Set(['simple', 'demat']);
+/** Words that are an acronym only when they are the whole label (e.g. "simple" in prose). */
+const STANDALONE_ONLY = new Set(['simple', 'demat', 'us', 'sep', 'fd', 'rd']);
 
 /** ISO 4217 codes are shown uppercase on the currency panel. */
 const CURRENCY_CODE = /^[a-z]{3}$/i;
@@ -59,4 +60,31 @@ export function formatAllocationLabel(value: unknown, kind?: AllocationLabelKind
       return SPECIAL_LABELS[word] ?? titleCaseWord(word);
     })
     .join(' ');
+}
+
+/** Currency code for display: trimmed and uppercase ("usd" -> "USD"). */
+export function formatCurrencyCode(value: unknown): string {
+  return typeof value === 'string' ? value.trim().toUpperCase() : value == null ? '' : String(value);
+}
+
+export function formatAccountTypeLabel(value: unknown): string {
+  return formatAllocationLabel(value, 'type');
+}
+
+export function formatBrokerLabel(value: unknown): string {
+  return formatAllocationLabel(value, 'broker');
+}
+
+/**
+ * For free text we don't own (AI chart labels, provider strings): only fix
+ * known acronyms, keep every other word exactly as written.
+ */
+export function fixAcronymCasing(text: string): string {
+  const whole = text.trim().toLowerCase();
+  if (SPECIAL_LABELS[whole]) return SPECIAL_LABELS[whole];
+  if (ACRONYMS.has(whole)) return whole.toUpperCase();
+  return text.replace(/[A-Za-z0-9]+/g, (word) => {
+    const lower = word.toLowerCase();
+    return ACRONYMS.has(lower) && !STANDALONE_ONLY.has(lower) ? lower.toUpperCase() : word;
+  });
 }

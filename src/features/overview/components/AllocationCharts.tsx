@@ -14,7 +14,7 @@ import type {
 } from '@/types/analytics';
 import type { CurrencyCode } from '@/types/currency';
 import { convertAllocationForDisplay } from '@/utils/currencyTotals';
-import { formatAllocationLabel, type AllocationLabelKind } from './allocationLabel';
+import { formatAllocationLabel, type AllocationLabelKind } from '@/utils/labels';
 
 interface AllocationChartsProps {
   allocation?: Allocation | null;

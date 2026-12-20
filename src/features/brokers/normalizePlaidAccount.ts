@@ -1,4 +1,5 @@
 import type { PlaidAccount } from '@/types/broker';
+import { fixAcronymCasing } from '@/utils/labels';
 
 /** Friendly names for the bank account types the backend stores. */
 const TYPE_LABELS: Record<string, string> = {
@@ -28,7 +29,7 @@ export function normalizePlaidAccount(account: PlaidAccount): {
     account.accountType ||
     account.subtype ||
     null;
-  const type = rawType ? (TYPE_LABELS[rawType] ?? rawType) : null;
+  const type = rawType ? (TYPE_LABELS[rawType] ?? fixAcronymCasing(rawType)) : null;
 
   return { name, type, mask: account.mask };
 }

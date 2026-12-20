@@ -11,6 +11,7 @@ import {
   sortDirectionFromKey,
   type HoldingsSortColumn,
 } from '@/features/portfolio/holdingsSelectors';
+import { formatBrokerLabel, formatCurrencyCode } from '@/utils/labels';
 
 interface HoldingsTableProps {
   holdings: Holding[] | null | undefined;
@@ -201,9 +202,9 @@ const HoldingsTable = ({
                           {holding.companyName || holding.symbol}
                         </span>
                         <span className="block text-xs text-cp-muted lg:hidden">
-                          {holding.currency}
+                          {formatCurrencyCode(holding.currency)}
                           {' · '}
-                          {holding.broker || 'Manual'}
+                          {holding.broker ? formatBrokerLabel(holding.broker) : 'Manual'}
                         </span>
                       </div>
                     </div>
@@ -242,12 +243,12 @@ const HoldingsTable = ({
                   </td>
                   <td className="hidden whitespace-nowrap px-3 py-4 lg:table-cell xl:px-4">
                     <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-cp-canvas text-cp-muted border border-cp-border">
-                      {holding.currency}
+                      {formatCurrencyCode(holding.currency)}
                     </span>
                   </td>
                   <td className="hidden whitespace-nowrap px-3 py-4 lg:table-cell xl:px-4">
                     <span className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-cp-canvas text-cp-muted border border-cp-border">
-                      {holding.broker || 'Manual'}
+                      {holding.broker ? formatBrokerLabel(holding.broker) : 'Manual'}
                     </span>
                   </td>
                   <td className="sticky right-0 z-10 whitespace-nowrap bg-cp-card px-3 py-4 text-sm font-medium group-hover:bg-cp-canvas xl:px-4">

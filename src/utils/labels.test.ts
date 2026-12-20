@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { formatAllocationLabel } from './allocationLabel';
+import {
+  fixAcronymCasing,
+  formatAllocationLabel,
+  formatCurrencyCode,
+} from './labels';
 
 describe('formatAllocationLabel', () => {
   it('uppercases currency codes on the currency panel', () => {
@@ -35,5 +39,22 @@ describe('formatAllocationLabel', () => {
   it('handles empty values', () => {
     expect(formatAllocationLabel(null)).toBe('');
     expect(formatAllocationLabel('  ')).toBe('');
+  });
+});
+
+describe('formatCurrencyCode', () => {
+  it('uppercases codes', () => {
+    expect(formatCurrencyCode(' cad ')).toBe('CAD');
+    expect(formatCurrencyCode(undefined)).toBe('');
+  });
+});
+
+describe('fixAcronymCasing', () => {
+  it('fixes acronyms and keeps other words as written', () => {
+    expect(fixAcronymCasing('Fhsa')).toBe('FHSA');
+    expect(fixAcronymCasing('tfsa contributions')).toBe('TFSA contributions');
+    expect(fixAcronymCasing('Apple Inc')).toBe('Apple Inc');
+    expect(fixAcronymCasing('AAPL')).toBe('AAPL');
+    expect(fixAcronymCasing('send to us')).toBe('send to us');
   });
 });
