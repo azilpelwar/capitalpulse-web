@@ -19,18 +19,18 @@ export const GET_STARTED_OPTIONS: GetStartedOption[] = [
   },
   {
     icon: 'brokers',
-    title: 'Connect a broker',
+    title: 'Connect an investment account',
     description:
-      'Read-only sync from Zerodha (Kite) or US and Canadian brokerages (via Plaid). We never see your password and cannot trade.',
-    cta: 'Connect a broker',
+      'Link US and Canadian brokerages through Plaid, or Zerodha in India through Kite. Read-only: we never see your password and cannot trade.',
+    cta: 'Connect investments',
     to: '/connections?add=1',
   },
   {
     icon: 'receipt',
     title: 'Track spending',
     description:
-      'Link your bank accounts and credit cards (read-only, via Plaid) to see where your money goes each month.',
-    cta: 'Connect an account',
+      'Link chequing, savings and credit cards through Plaid (read-only) to see where your money goes each month.',
+    cta: 'Connect a bank or card',
     to: '/connections?add=1',
   },
 ];

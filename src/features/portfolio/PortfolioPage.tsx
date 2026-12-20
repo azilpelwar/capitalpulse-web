@@ -91,7 +91,7 @@ const PortfolioPage = () => {
   return (
     <>
       <PageShell
-        title="Portfolio"
+        title="Holdings"
         description="Every stock and ETF you own, in its own currency. Add, edit or remove holdings here."
         actions={
           <>
@@ -125,7 +125,7 @@ const PortfolioPage = () => {
             <EmptyState
               iconName="holdings"
               title="No holdings yet"
-              description="Holdings are the stocks and ETFs you own. Add them here by symbol, quantity and buy price, or connect a broker to import them automatically. Prices update every weekday evening."
+              description="Holdings are the stocks and ETFs you own. Add them here by symbol, quantity and buy price, or connect an investment account to import them automatically. Prices update every weekday evening."
               action={
                 <div className="flex flex-wrap justify-center gap-3">
                   <Button
@@ -135,8 +135,8 @@ const PortfolioPage = () => {
                   >
                     Add your first holding
                   </Button>
-                  <Button size="sm" variant="secondary" onClick={() => navigate('/connections')}>
-                    Connect a broker
+                  <Button size="sm" variant="secondary" onClick={() => navigate('/connections?add=1')}>
+                    Connect an account
                   </Button>
                 </div>
               }
