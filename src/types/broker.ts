@@ -43,8 +43,13 @@ export interface HoldingsSyncResponse extends SuccessResponse {
   /** array OR something else — code narrows with Array.isArray */
   holdings?: unknown;
   holdingsSynced?: number;
+  /** sync_holdings: per-item result */
+  sync?: { holdingsSynced?: number };
+  /** sync_all: total across institutions */
+  total_holdings_synced?: number;
   data?: { totalHoldings?: number; holdings?: unknown[] };
 }
+
 export interface SyncResult {
   holdingsSynced: number;
   message: string;
