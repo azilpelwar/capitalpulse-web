@@ -15,6 +15,7 @@ import {
 } from '@/features/chat/charts/chartFormat';
 import { useChartView } from '@/features/chat/charts/useChartView';
 import { useSystemTheme } from '@/hooks/useSystemTheme';
+import { formatCurrencyCode } from '@/utils/labels';
 
 export type ChartCardProps = {
   chart: ChartPayload;
@@ -109,7 +110,7 @@ export function ChartCard({ chart: initialChart }: ChartCardProps) {
             >
               {keys.map((key) => (
                 <option key={key} value={key}>
-                  {key}
+                  {formatCurrencyCode(key)}
                 </option>
               ))}
             </select>

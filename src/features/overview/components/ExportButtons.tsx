@@ -12,6 +12,7 @@ import type { AnalyticsBundle } from '@/types/analytics';
 import type { CurrencyCode } from '@/types/currency';
 import type { Holding } from '@/types/portfolio';
 import { convertMixedCurrencyTotals } from '@/utils/currencyTotals';
+import { formatBrokerLabel, formatCurrencyCode } from '@/utils/labels';
 
 interface ExportButtonsProps {
   analyticsData: AnalyticsBundle | null;
@@ -59,7 +60,7 @@ const ExportButtons = ({ analyticsData, currency }: ExportButtonsProps) => {
     });
 
     const mapped: ExportRow[] = holdings.map((holding) => {
-      const nativeCurrency = holding.currency || 'USD';
+      const nativeCurrency = formatCurrencyCode(holding.currency) || 'USD';
       const nativeValue = Number(holding.currentValue ?? holding.totalInvested) || 0;
       const invested =
         Number(holding.totalInvested) ||
@@ -79,7 +80,7 @@ const ExportButtons = ({ analyticsData, currency }: ExportButtonsProps) => {
         invested: convertAmount(invested, nativeCurrency, displayCurrency),
         pnl: convertAmount(pnl, nativeCurrency, displayCurrency),
         pnlPct,
-        broker: holding.institutionName || holding.broker || '',
+        broker: holding.institutionName || (holding.broker ? formatBrokerLabel(holding.broker) : ''),
       };
     });
 

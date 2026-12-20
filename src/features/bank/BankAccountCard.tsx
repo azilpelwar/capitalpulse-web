@@ -1,6 +1,7 @@
 import { AppIcon } from '@/design/Icons';
 import type { BankAccount, BankAccountSource, BankAccountType } from '@/types/bank';
 import { formatBankAmount, getCurrencySymbol } from '@/utils/currency';
+import { formatAccountTypeLabel } from '@/utils/labels';
 
 interface BankAccountCardProps {
   account: BankAccount;
@@ -14,7 +15,7 @@ const BankAccountCard = ({ account, onClick }: BankAccountCardProps) => {
       savings: 'Savings',
       credit_card: 'Credit Card'
     };
-    return labels[type] || type;
+    return labels[type] || formatAccountTypeLabel(type);
   };
 
   const getSourceBadge = (source: BankAccountSource | (string & {}) | undefined): { label: string } => {

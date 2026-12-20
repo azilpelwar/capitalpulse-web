@@ -14,6 +14,7 @@ import { hasSpendingData } from '@/features/spending/freshness';
 import { useSpendingSummary } from '@/features/spending/useSpendingSummary';
 import { spendingService } from '@/services/spending';
 import { HideAmountsToggle } from '@/design/HideAmountsToggle';
+import { formatCurrencyCode } from '@/utils/labels';
 
 function sourceLine(source: SpendingSource, now: number): string {
   if (source.status === 'login_required') return `${source.institution} (Plaid): reconnect needed`;
@@ -228,7 +229,7 @@ export default function SpendingPage() {
               <p className="text-xs text-cp-muted" data-testid="other-currencies">
                 Not included above:{' '}
                 {summary.otherCurrencies
-                  .map((o) => `${formatMoney(o.monthTotal, o.currency)} ${o.currency}`)
+                  .map((o) => `${formatMoney(o.monthTotal, o.currency)} ${formatCurrencyCode(o.currency)}`)
                   .join(', ')}{' '}
                 this month in other currencies.
               </p>

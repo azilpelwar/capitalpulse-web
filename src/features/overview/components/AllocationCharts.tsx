@@ -14,31 +14,7 @@ import type {
 } from '@/types/analytics';
 import type { CurrencyCode } from '@/types/currency';
 import { convertAllocationForDisplay } from '@/utils/currencyTotals';
-
-const ALLOCATION_LABELS: Record<string, string> = {
-  kite: 'Kite',
-  ira: 'IRA',
-  '401k': '401(k)',
-  tfsa: 'TFSA',
-  rrsp: 'RRSP',
-};
-
-/** Display names only. Data keys stay unchanged. */
-function formatAllocationLabel(value: unknown): string {
-  const raw = typeof value === 'string' ? value.trim() : value == null ? '' : String(value).trim();
-  const known = ALLOCATION_LABELS[raw.toLowerCase()];
-  if (known) {
-    return known;
-  }
-  return raw
-    .split(/(\s+)/)
-    .map((part) =>
-      part.length === 0 || /^\s+$/.test(part)
-        ? part
-        : part.charAt(0).toUpperCase() + part.slice(1).toLowerCase(),
-    )
-    .join('');
-}
+import { formatAllocationLabel, type AllocationLabelKind } from '@/utils/labels';
 
 interface AllocationChartsProps {
   allocation?: Allocation | null;
@@ -145,7 +121,7 @@ function AllocationPanel<T extends object>({
     (row) =>
       ({
         ...row,
-        [nameKey]: formatAllocationLabel(row[nameKey]),
+        [nameKey]: formatAllocationLabel(row[nameKey], nameKey as AllocationLabelKind),
       }) as T,
   );
 
