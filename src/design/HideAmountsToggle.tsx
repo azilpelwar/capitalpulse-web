@@ -1,0 +1,45 @@
+import { useAmountsHidden } from '@/contexts/useAmountsHidden';
+import { AppIcon } from '@/design/Icons';
+
+interface HideAmountsToggleProps {
+  /** `header` (default): bordered 36px button. `inline`: bare icon beside a headline amount. */
+  variant?: 'header' | 'inline';
+  size?: number;
+  className?: string;
+}
+
+/**
+ * Eye button that hides every money amount in the app (privacy mode for
+ * showing the screen to someone). Shows "Toggle privacy  I" on hover/focus.
+ */
+export function HideAmountsToggle({ variant = 'header', size = 18, className = '' }: HideAmountsToggleProps) {
+  const { hidden, toggle } = useAmountsHidden();
+  const label = hidden ? 'Show amounts' : 'Hide amounts';
+  const base =
+    variant === 'header'
+      ? 'h-9 w-9 rounded-cp border border-cp-border hover:bg-cp-canvas'
+      : 'h-8 w-8 rounded-full hover:bg-cp-canvas';
+
+  return (
+    <span className={`group relative inline-flex ${className}`}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={hidden}
+        aria-keyshortcuts="I"
+        onClick={toggle}
+        className={`inline-flex items-center justify-center bg-transparent text-cp-muted transition-colors duration-200 hover:text-cp-text ${base}`}
+      >
+        {/* Slashed eye while amounts are visible = "click to hide", like the reference apps. */}
+        <AppIcon name={hidden ? 'eye' : 'eyeOff'} size={size} color="currentColor" />
+      </button>
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-cp-border bg-cp-card px-3 py-1.5 text-xs font-medium text-cp-text opacity-0 shadow-sm transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 flex items-center gap-2"
+      >
+        Toggle privacy
+        <kbd className="rounded bg-cp-canvas border border-cp-border px-1.5 text-[11px] font-medium text-cp-muted">I</kbd>
+      </span>
+    </span>
+  );
+}

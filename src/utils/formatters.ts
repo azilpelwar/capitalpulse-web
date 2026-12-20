@@ -3,15 +3,16 @@
  */
 
 import { CURRENCY_SYMBOLS } from '@/utils/currency';
+import { maskAmount } from '@/design/amountVisibility';
 
 export function formatCurrency(
   value: number | null | undefined,
   currency = 'USD',
-  options: { showCode?: boolean } = {},
+  options: { showCode?: boolean; reveal?: boolean } = {},
 ): string {
-  if (value === null || value === undefined) return '$0.00';
+  const { showCode = false, reveal = false } = options;
+  if (value === null || value === undefined) return reveal ? '$0.00' : maskAmount('$0.00');
 
-  const { showCode = false } = options;
   const absValue = Math.abs(value);
   const sign = value < 0 ? '-' : '';
 
@@ -25,11 +26,9 @@ export function formatCurrency(
 
   const formattedValue = `${sign}${symbol}${formatted}`;
 
-  if (showCode) {
-    return `${formattedValue} ${currency}`;
-  }
-
-  return formattedValue;
+  const result = showCode ? `${formattedValue} ${currency}` : formattedValue;
+  // `reveal` keeps real digits for exports and files the user downloads.
+  return reveal ? result : maskAmount(result);
 }
 
 export function formatPercent(value: number | null | undefined, decimals = 2): string {

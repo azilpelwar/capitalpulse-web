@@ -14,6 +14,7 @@ import {
   formatExactAxisValue,
 } from '@/design/charts/axisTicks';
 import { getChartColors, getTimeSeriesTheme } from '@/design/charts/chartTheme';
+import { AMOUNTS_EVENT } from '@/design/amountVisibility';
 
 /**
  * TradingView Lightweight Charts area series, themed to CapitalPulse tokens.
@@ -192,8 +193,18 @@ export function TimeSeriesChart({
     // ThemeProvider sets <html data-theme> first, then fires this event.
     window.addEventListener('cp-themechange', onTheme);
 
+    // Hide-amounts toggle: the formatters read the flag at draw time, so
+    // re-applying them is enough to redraw axis and crosshair labels.
+    const onAmounts = () => {
+      chart.applyOptions({ localization: chart.options().localization });
+      series.applyOptions({ priceFormat });
+      secondarySeries?.applyOptions({ priceFormat });
+    };
+    window.addEventListener(AMOUNTS_EVENT, onAmounts);
+
     return () => {
       window.removeEventListener('cp-themechange', onTheme);
+      window.removeEventListener(AMOUNTS_EVENT, onAmounts);
       ro.disconnect();
       chart.remove();
       chartRef.current = null;

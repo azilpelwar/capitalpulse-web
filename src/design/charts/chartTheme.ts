@@ -1,5 +1,6 @@
 import { darkPalette, lightPalette, withAlpha } from '@/design/tokens';
 import { getAppliedTheme } from '@/design/theme';
+import { maskAmount } from '@/design/amountVisibility';
 
 /** Muted sequential palette for allocation slices — accent first, then neutrals. No rainbow. */
 export const ALLOCATION_COLORS = [
@@ -59,6 +60,10 @@ export function getTimeSeriesTheme({ positive = true }: { positive?: boolean } =
 
 export function formatChartMoney(value: number | null | undefined, currency = 'USD'): string {
   if (value == null || Number.isNaN(value)) return '—';
+  return maskAmount(formatChartMoneyRaw(value, currency));
+}
+
+function formatChartMoneyRaw(value: number, currency: string): string {
   try {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',

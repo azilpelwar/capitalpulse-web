@@ -33,6 +33,16 @@ function setUrl(url: string) {
   window.history.replaceState(null, '', url);
 }
 
+/** Pretend the device's OS is in dark mode. */
+function stubSystemDark(dark: boolean) {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: dark && query.includes('dark'),
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+}
+
 function setVisible() {
   Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
   document.dispatchEvent(new Event('visibilitychange'));
@@ -75,7 +85,8 @@ describe('KioskPage', () => {
     expect(getAuthHeaders).not.toHaveBeenCalled();
   });
 
-  it('shows the top 5 categories and the last 5 purchases, dark by default', async () => {
+  it('shows the top 5 categories and the last 5 purchases, following a dark OS theme', async () => {
+    stubSystemDark(true);
     setUrl('/kiosk#t=tok_example');
     fetchMock.mockImplementation(async () => ok(freshSummary()));
     render(<KioskPage />);
@@ -87,6 +98,15 @@ describe('KioskPage', () => {
     expect(purchases).not.toHaveTextContent('Fake Pharmacy');
     expect(screen.getByTestId('kiosk-root')).toHaveAttribute('data-theme', 'dark');
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+  });
+
+  it('pins the theme with ?theme= even when the OS is dark', async () => {
+    stubSystemDark(true);
+    setUrl('/kiosk?theme=light#t=tok_example');
+    fetchMock.mockImplementation(async () => ok(freshSummary()));
+    render(<KioskPage />);
+    await screen.findByTestId('kiosk-today');
+    expect(screen.getByTestId('kiosk-root')).toHaveAttribute('data-theme', 'light');
   });
 
   it('keeps working after a reload without the hash', async () => {

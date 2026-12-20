@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useCurrency } from '@/contexts/useCurrency';
 import { AppIcon, type AppIconName } from '@/design/Icons';
 import { IconWell } from '@/design/IconWell';
+import { HideAmountsToggle } from '@/design/HideAmountsToggle';
 import { usePalette } from '@/contexts/useTheme';
 import { useDisplayCurrency } from '@/hooks/useDisplayCurrency';
 import type { Allocation, AnalyticsSummary, Performance } from '@/types/analytics';
@@ -31,6 +32,8 @@ interface StatCardConfig {
   iconColor: string;
   valueClass?: string;
   showCurrency?: boolean;
+  /** Eye button beside the value (headline card only). */
+  privacyToggle?: boolean;
 }
 
 const SummaryStatsCards = ({
@@ -75,6 +78,7 @@ const SummaryStatsCards = ({
       tone: 'accent',
       iconColor: p.accent,
       showCurrency: true,
+      privacyToggle: true,
     },
     {
       title: 'Total P&L',
@@ -142,6 +146,9 @@ const SummaryStatsCards = ({
                   <span className="ml-1.5 text-xs font-medium text-cp-muted align-middle">
                     {displayCurrency}
                   </span>
+                )}
+                {card.privacyToggle && (
+                  <HideAmountsToggle variant="inline" size={16} className="ml-1 align-middle" />
                 )}
               </p>
               {card.subtitle && (

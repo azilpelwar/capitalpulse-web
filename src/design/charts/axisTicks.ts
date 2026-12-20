@@ -7,6 +7,7 @@
  */
 
 import { formatIndianCompact } from '@/design/charts/indianAxis';
+import { isAmountsHidden, maskAmount } from '@/design/amountVisibility';
 
 const MAX_FRACTION_DIGITS = 4;
 
@@ -141,6 +142,10 @@ export function formatDistinctAxisTicks(
   if (values.length === 0) {
     return [];
   }
+  // Hide amounts: blank money ticks rather than show a column of masks.
+  if (isAmountsHidden() && valueFormat !== 'percent') {
+    return values.map(() => '');
+  }
 
   const bases = values.map((value) =>
     baseFractionDigits(value, valueFormat, indianAxis, currency),
@@ -191,7 +196,7 @@ export function formatExactAxisValue(
     return `${value.toFixed(2)}%`;
   }
   if (valueFormat === 'number') {
-    return value.toFixed(4);
+    return maskAmount(value.toFixed(4));
   }
-  return formatExactMoney(value, currency);
+  return maskAmount(formatExactMoney(value, currency));
 }

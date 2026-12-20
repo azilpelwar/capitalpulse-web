@@ -13,6 +13,7 @@ import { formatAgo, formatMonthDelta, formatMoney } from '@/features/spending/fo
 import { hasSpendingData } from '@/features/spending/freshness';
 import { useSpendingSummary } from '@/features/spending/useSpendingSummary';
 import { spendingService } from '@/services/spending';
+import { HideAmountsToggle } from '@/design/HideAmountsToggle';
 
 function sourceLine(source: SpendingSource, now: number): string {
   if (source.status === 'login_required') return `${source.institution} (Plaid): reconnect needed`;
@@ -39,8 +40,11 @@ function Totals({ summary }: { summary: SpendingSummary }) {
     >
       <div>
         <div className="text-[13px] font-medium text-cp-muted">{summary.month.label} so far</div>
-        <div className="mt-1 text-[40px] md:text-[48px] font-medium text-cp-text tracking-tight tabular-nums" data-testid="month-total">
-          {formatMoney(summary.month.total, currency)}
+        <div className="mt-1 flex items-center gap-2">
+          <div className="text-[40px] md:text-[48px] font-medium text-cp-text tracking-tight tabular-nums" data-testid="month-total">
+            {formatMoney(summary.month.total, currency)}
+          </div>
+          <HideAmountsToggle variant="inline" size={20} />
         </div>
         {delta ? (
           <div

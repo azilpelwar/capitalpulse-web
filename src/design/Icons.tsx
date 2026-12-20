@@ -51,6 +51,9 @@ import {
   LiaUserSolid,
   LiaUsersSolid,
   LiaWalletSolid,
+  LiaEyeSolid,
+  LiaEyeSlashSolid,
+  LiaDesktopSolid,
 } from 'react-icons/lia';
 
 /** Semantic icon names → Icons8 Line Awesome (react-icons/lia). */
@@ -109,6 +112,9 @@ const ICON_MAP = {
   bot: LiaRobotSolid,
   sun: LiaSunSolid,
   moon: LiaMoonSolid,
+  eye: LiaEyeSolid,
+  eyeOff: LiaEyeSlashSolid,
+  monitor: LiaDesktopSolid,
 } satisfies Record<string, IconType>;
 
 export type AppIconName = keyof typeof ICON_MAP;

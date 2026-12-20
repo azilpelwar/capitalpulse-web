@@ -3,6 +3,8 @@ import { UserButton } from '@clerk/clerk-react';
 import { BrandMark } from '@/design/BrandMark';
 import { AppIcon } from '@/design/Icons';
 import { ThemeToggle } from '@/design/ThemeToggle';
+import { HideAmountsToggle } from '@/design/HideAmountsToggle';
+import { useHideAmountsShortcut } from '@/hooks/useHideAmountsShortcut';
 import { ProtectedRoute } from '@/app/ProtectedRoute';
 import { navIdFromPathname, navItems } from '@/app/navItems';
 
@@ -14,6 +16,7 @@ export function AppLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const currentPage = navIdFromPathname(location.pathname);
+  useHideAmountsShortcut();
 
   const handleNavigate = (page: string) => {
     navigate(`/${page}`);
@@ -61,7 +64,9 @@ export function AppLayout() {
                 })}
 
                 <div className="flex items-center gap-3 pl-4 ml-4 border-l border-cp-border">
-                  <ThemeToggle />
+                  <HideAmountsToggle />
+                  <HideAmountsToggle />
+                <ThemeToggle />
                   <UserButton
                     appearance={{
                       elements: {
