@@ -158,7 +158,9 @@ const OverviewPage = () => {
             </div>
           </div>
         </div>
-      ) : showEmpty || analyticsData?.summary?.holdingsCount === 0 ? (
+      ) : showEmpty ||
+        (analyticsData?.summary?.holdingsCount === 0 &&
+          (analyticsData?.allocation?.cash?.accounts?.length ?? 0) === 0) ? (
         <GetStarted />
       ) : analyticsData ? (
         <>

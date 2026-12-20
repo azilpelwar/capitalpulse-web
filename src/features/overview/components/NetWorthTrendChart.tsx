@@ -122,12 +122,15 @@ const NetWorthTrendChart = ({
   if (status !== 'loading' && series.length === 0) return null;
 
   const positive = converted.dayChangePercentage >= 0;
-  const subtitle =
+  const baseSubtitle =
     status === 'ready' && matched?.history
       ? historySubtitle(matched.history)
       : status === 'loading'
         ? 'Loading history…'
         : 'Estimated from invested capital and recent change';
+  // Cash balances have no history yet, so the chart and this total are investments only.
+  const subtitle =
+    converted.cashValue !== 0 ? `${baseSubtitle} · Investments only, cash not included` : baseSubtitle;
 
   return (
     <div

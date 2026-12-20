@@ -46,11 +46,30 @@ export interface TopHolding {
   currency?: string;
   percentage?: number;
 }
+/** One chequing or savings account, balance in its own currency. */
+export interface CashAccount {
+  id: string;
+  institution: string;
+  accountName?: string | null;
+  accountType: 'checking' | 'savings' | string;
+  mask?: string | null;
+  currency: string;
+  balance: number;
+  /** ISO time of the last balance sync. */
+  asOf?: string | null;
+}
+/** Chequing/savings balances from linked banks. Not part of the holdings slices. */
+export interface CashSection {
+  accounts: CashAccount[];
+  /** Native-currency totals (never summed across currencies). */
+  byCurrency: { currency: string; value: number; accountsCount: number }[];
+}
 export interface Allocation {
   byCurrency?: CurrencySlice[];
   byBroker?: BrokerSlice[];
   byAccountType?: AccountTypeSlice[];
   topHoldings?: TopHolding[];
+  cash?: CashSection;
 }
 export interface PerformanceRow {
   symbol: string;

@@ -4,7 +4,14 @@
  * currency. Without that breakdown, invested and P&L keep the value-ratio fallback.
  */
 
-import type { Allocation, AnalyticsSummary, Performance } from '@/types/analytics';
+import type {
+  AccountTypeSlice,
+  Allocation,
+  AnalyticsSummary,
+  BrokerSlice,
+  CurrencySlice,
+  Performance,
+} from '@/types/analytics';
 import type { ConvertAmount, CurrencyAmounts } from '@/types/currency';
 import type { Holding } from '@/types/portfolio';
 
@@ -22,7 +29,12 @@ export function summarizeHoldings(holdings: Holding[]): CurrencyAmounts {
 }
 
 export interface ConvertedMixedTotals {
+  /** Investments (holdings) only. */
   totalValue: number;
+  /** Chequing/savings balances converted into the display currency. */
+  cashValue: number;
+  /** Investments + cash. */
+  netWorth: number;
   totalInvested: number;
   totalPnl: number;
   dayChange: number;
@@ -34,6 +46,8 @@ export interface ConvertedMixedTotals {
 
 const EMPTY_TOTALS: ConvertedMixedTotals = {
   totalValue: 0,
+  cashValue: 0,
+  netWorth: 0,
   totalInvested: 0,
   totalPnl: 0,
   dayChange: 0,
@@ -46,15 +60,35 @@ function ratioPercent(part: number, whole: number): number {
   return (part / whole) * 100;
 }
 
-function withReturnPercents(totals: {
-  totalValue: number;
-  totalInvested: number;
-  totalPnl: number;
-  dayChange: number;
-  conversionRatio?: number;
-}): ConvertedMixedTotals {
+/**
+ * Total of the allocation's cash section in the display currency. Each
+ * currency is converted on its own, like holdings.
+ */
+export function convertCashTotal(
+  cash: Allocation['cash'] | undefined,
+  displayCurrency: string,
+  convertAmount: ConvertAmount,
+): number {
+  return (cash?.byCurrency || []).reduce(
+    (sum, row) => sum + convertAmount(row.value || 0, row.currency || 'USD', displayCurrency),
+    0,
+  );
+}
+
+function withReturnPercents(
+  totals: {
+    totalValue: number;
+    totalInvested: number;
+    totalPnl: number;
+    dayChange: number;
+    conversionRatio?: number;
+  },
+  cashValue: number,
+): ConvertedMixedTotals {
   return {
     ...totals,
+    cashValue,
+    netWorth: totals.totalValue + cashValue,
     returnPercentage: ratioPercent(totals.totalPnl, totals.totalInvested),
     dayChangePercentage: ratioPercent(totals.dayChange, totals.totalValue - totals.dayChange),
   };
@@ -73,6 +107,7 @@ export function convertMixedCurrencyTotals({
   displayCurrency: string;
   convertAmount: ConvertAmount;
 }): ConvertedMixedTotals {
+  const cashValue = convertCashTotal(allocation?.cash, displayCurrency, convertAmount);
   const byCurrency = performance?.byCurrency;
   if (byCurrency && byCurrency.length > 0) {
     let totalValue = 0;
@@ -86,11 +121,11 @@ export function convertMixedCurrencyTotals({
       totalPnl += convertAmount(item.pnl || 0, currency, displayCurrency);
       dayChange += convertAmount(item.dayChange || 0, currency, displayCurrency);
     }
-    return withReturnPercents({ totalValue, totalInvested, totalPnl, dayChange });
+    return withReturnPercents({ totalValue, totalInvested, totalPnl, dayChange }, cashValue);
   }
 
   if (!summary) {
-    return { ...EMPTY_TOTALS };
+    return { ...EMPTY_TOTALS, cashValue, netWorth: cashValue };
   }
 
   const slices = allocation?.byCurrency;
@@ -108,7 +143,7 @@ export function convertMixedCurrencyTotals({
       totalPnl: (summary.totalPnl || 0) * conversionRatio,
       dayChange: (summary.dayChange || 0) * conversionRatio,
       conversionRatio,
-    });
+    }, cashValue);
   }
 
   return withReturnPercents({
@@ -117,7 +152,7 @@ export function convertMixedCurrencyTotals({
     totalInvested: convertAmount(summary.totalInvested || 0, 'USD', displayCurrency),
     dayChange: convertAmount(summary.dayChange || 0, 'USD', displayCurrency),
     conversionRatio: 1,
-  });
+  }, cashValue);
 }
 
 function withPercentages<T extends { value?: number }>(
@@ -170,14 +205,62 @@ export function convertAllocationForDisplay(
         convertedTotal > 0 ? (holding.value / convertedTotal) * 100 : holding.percentage,
     }));
 
+  const cashAccounts = (allocation.cash?.accounts || []).map((acc) => ({
+    ...acc,
+    value: convertAmount(acc.balance || 0, acc.currency || 'USD', displayCurrency),
+  }));
+
+  if (cashAccounts.length === 0) {
+    return {
+      ...allocation,
+      byCurrency,
+      byBroker: scaleMixed(allocation.byBroker),
+      byAccountType: scaleMixed(allocation.byAccountType),
+      topHoldings,
+    };
+  }
+
+  // Cash joins its currency's slice, its institution's slice, and one "Cash" account-type slice.
+  const addTo = <T extends { value: number }>(
+    rows: T[],
+    match: (row: T) => boolean,
+    amount: number,
+    make: () => T,
+  ): T[] => {
+    const i = rows.findIndex(match);
+    if (i === -1) return [...rows, { ...make(), value: amount }];
+    return rows.map((row, j) => (j === i ? { ...row, value: row.value + amount } : row));
+  };
+
+  // Percentages are rebuilt below by withPercentages.
+  let currencyRows: CurrencySlice[] = byCurrency;
+  let brokerRows: BrokerSlice[] = scaleMixed(allocation.byBroker);
+  let typeRows: AccountTypeSlice[] = scaleMixed(allocation.byAccountType);
+  for (const acc of cashAccounts) {
+    const ccy = (acc.currency || 'USD').toUpperCase();
+    currencyRows = addTo(currencyRows, (r) => r.currency === ccy, acc.value, () => ({ currency: ccy, value: 0 }));
+    brokerRows = addTo(
+      brokerRows,
+      (r) => (r.broker || '').toLowerCase() === (acc.institution || '').toLowerCase(),
+      acc.value,
+      () => ({ broker: acc.institution || 'Bank', value: 0 }),
+    );
+    typeRows = addTo(typeRows, (r) => r.type === CASH_SLICE, acc.value, () => ({ type: CASH_SLICE, value: 0 }));
+  }
+  const byValue = <T extends { value?: number }>(rows: T[]) =>
+    [...rows].sort((a, b) => (b.value || 0) - (a.value || 0));
+
   return {
     ...allocation,
-    byCurrency,
-    byBroker: scaleMixed(allocation.byBroker),
-    byAccountType: scaleMixed(allocation.byAccountType),
+    byCurrency: withPercentages(byValue(currencyRows)),
+    byBroker: withPercentages(byValue(brokerRows)),
+    byAccountType: withPercentages(byValue(typeRows)),
     topHoldings,
   };
 }
+
+/** Account-type slice name for chequing and savings balances. */
+export const CASH_SLICE = 'Cash';
 
 export function convertPerformanceForDisplay(
   performance: Performance | null | undefined,

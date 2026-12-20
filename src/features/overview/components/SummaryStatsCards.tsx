@@ -65,12 +65,24 @@ const SummaryStatsCards = ({
 
   const freshness = buildFreshnessLine(summary, ratesAsOf);
 
+  const hasCash = (allocation?.cash?.accounts?.length ?? 0) > 0;
+  const netWorth = convertedValues.netWorth;
+  // Day change comes from holdings; as a share of net worth once cash is in.
+  const netWorthDayPercent = hasCash
+    ? netWorth - convertedValues.dayChange !== 0
+      ? (convertedValues.dayChange / (netWorth - convertedValues.dayChange)) * 100
+      : 0
+    : convertedValues.dayChangePercentage;
+
   const cards: StatCardConfig[] = [
     {
-      title: 'Total Value',
-      value: formatCurrency(convertedTotalValue, displayCurrency),
+      title: hasCash ? 'Net Worth' : 'Total Value',
+      value: formatCurrency(hasCash ? netWorth : convertedTotalValue, displayCurrency),
       change: convertedValues.dayChange,
-      changePercent: convertedValues.dayChangePercentage,
+      changePercent: netWorthDayPercent,
+      subtitle: hasCash
+        ? `Investments ${formatCurrency(convertedTotalValue, displayCurrency)} · Cash ${formatCurrency(convertedValues.cashValue, displayCurrency)}`
+        : undefined,
       icon: 'wallet',
       tone: 'accent',
       iconColor: p.accent,
