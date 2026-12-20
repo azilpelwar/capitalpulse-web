@@ -9,6 +9,7 @@ import { brokerService } from '@/services/broker';
 import { AppIcon } from '@/design/Icons';
 import { getErrorMessage } from '@/lib/api/errors';
 import type { SuccessResponse } from '@/types/broker';
+import { savePendingPlaidLink } from '@/features/connections/plaidOAuth';
 
 interface PlaidLinkProps {
   onSuccess?: (res: SuccessResponse, metadata: PlaidLinkOnSuccessMetadata) => void;
@@ -46,6 +47,8 @@ const PlaidLink = ({ onSuccess, onExit }: PlaidLinkProps) => {
           const response = await brokerService.createPlaidLinkToken();
 
           if (response?.link_token) {
+            // Kept for the mobile OAuth return to /connections (see connections/plaidOAuth.ts).
+            savePendingPlaidLink(response.link_token, 'investments');
             setLinkToken(response.link_token);
           } else {
             throw new Error('No link token received');

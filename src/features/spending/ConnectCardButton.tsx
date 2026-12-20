@@ -3,6 +3,7 @@ import { usePlaidLink, type PlaidLinkOnSuccess, type PlaidLinkOptions } from 're
 import { spendingService } from '@/services/spending';
 import { Button } from '@/components/ui/Button';
 import { AppIcon } from '@/design/Icons';
+import { savePendingPlaidLink } from '@/features/connections/plaidOAuth';
 
 interface ConnectCardButtonProps {
   /** Called after the card is linked and the public token exchanged. */
@@ -64,6 +65,8 @@ export function ConnectCardButton({
     try {
       const res = await spendingService.createSpendingLinkToken();
       if (!res.link_token) throw new Error('no link token');
+      // Kept for the mobile OAuth return to /connections (see connections/plaidOAuth.ts).
+      savePendingPlaidLink(res.link_token, 'spending');
       setLinkToken(res.link_token);
     } catch {
       setError("Couldn't start the card connection. Try again in a moment.");

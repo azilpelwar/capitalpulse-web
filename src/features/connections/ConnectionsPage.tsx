@@ -10,6 +10,8 @@ import { spendingService } from '@/services/spending';
 import KiteConnectionCard from '@/features/brokers/KiteConnectionCard';
 import PlaidInstitutions from '@/features/brokers/PlaidInstitutions';
 import { AddConnectionModal } from '@/features/connections/AddConnectionModal';
+import { PlaidOAuthResume, type PlaidOAuthResult } from '@/features/connections/PlaidOAuthResume';
+import { OAUTH_STATE_PARAM, isPlaidOAuthReturn } from '@/features/connections/plaidOAuth';
 import type { BrokerStatusResponse, OnHoldingsSynced } from '@/types/broker';
 
 function Bucket({
@@ -71,6 +73,7 @@ export default function ConnectionsPage() {
   const [error, setError] = useState<string | null>(null);
   const [syncingCards, setSyncingCards] = useState(false);
   const addOpen = searchParams.get('add') !== null;
+  const oauthReturn = isPlaidOAuthReturn(searchParams);
 
   const loadBrokerStatus = useCallback(async () => {
     setStatusPending(true);
@@ -104,6 +107,30 @@ export default function ConnectionsPage() {
     else next.delete('add');
     setSearchParams(next, { replace: true });
   };
+
+  // Back from a bank's own sign-in page (phones): drop the Plaid params, then reload the lists.
+  const handleOAuthDone = useCallback(
+    (result: PlaidOAuthResult) => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete(OAUTH_STATE_PARAM);
+          next.delete('add');
+          return next;
+        },
+        { replace: true },
+      );
+      if (result.message) {
+        if (result.ok) setNotice(result.message);
+        else setError(result.message);
+      }
+      if (result.ok) {
+        setRefreshKey((k) => k + 1);
+        void loadBrokerStatus();
+      }
+    },
+    [setSearchParams, loadBrokerStatus],
+  );
 
   const handleHoldingsSynced: OnHoldingsSynced = (_holdings, _source, result) => {
     void _holdings;
@@ -165,6 +192,8 @@ export default function ConnectionsPage() {
         </>
       }
     >
+      {oauthReturn ? <PlaidOAuthResume onDone={handleOAuthDone} /> : null}
+
       {notice ? (
         <div className="mb-6 flex items-start gap-3 rounded-cp-md border border-cp-border bg-cp-canvas p-4" role="status">
           <p className="flex-1 text-sm font-medium text-cp-text">{notice}</p>
