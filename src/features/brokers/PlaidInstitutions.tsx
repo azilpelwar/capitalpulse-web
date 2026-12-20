@@ -10,6 +10,7 @@ import type {
 } from '@/types/broker';
 import { normalizePlaidAccount } from '@/features/brokers/normalizePlaidAccount';
 import { institutionPurpose } from '@/features/brokers/institutionPurpose';
+import { holdingsSyncedCount } from '@/features/brokers/holdingsSyncedCount';
 
 interface PlaidInstitutionsProps {
   refreshTrigger: number;
@@ -93,7 +94,7 @@ const PlaidInstitutions = ({
 
       if (response?.success) {
         // Calculate holdings count
-        const holdingsCount = response.holdings ? (Array.isArray(response.holdings) ? response.holdings.length : response.holdingsSynced || 0) : 0;
+        const holdingsCount = holdingsSyncedCount(response);
 
         // Create syncResult object
         const syncResult: SyncResult = {
@@ -133,7 +134,7 @@ const PlaidInstitutions = ({
 
       if (response?.success) {
         // Calculate holdings count
-        const holdingsCount = response.holdings ? (Array.isArray(response.holdings) ? response.holdings.length : response.holdingsSynced || 0) : 0;
+        const holdingsCount = holdingsSyncedCount(response);
 
         // Create syncResult object
         const syncResult: SyncResult = {

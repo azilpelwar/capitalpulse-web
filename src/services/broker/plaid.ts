@@ -70,7 +70,8 @@ export async function exchangePlaidPublicToken(
       method: 'POST',
       body: { action: 'exchange_token', public_token: publicToken },
       fallbackMessage: 'Failed to exchange Plaid token',
-      parseErrorBody: false,
+      // Show the backend's message, e.g. "already connected, disconnect first" (409).
+      parseErrorBody: true,
     });
   } catch (error: unknown) {
     console.error('Failed to exchange Plaid token:', error);
