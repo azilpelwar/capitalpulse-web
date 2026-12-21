@@ -9,6 +9,7 @@ import { ChatPage } from '@/features/chat/ChatPage';
 import SettingsPage from '@/features/settings/SettingsPage';
 import SpendingPage from '@/features/spending/SpendingPage';
 import KioskPage from '@/features/spending/KioskPage';
+import IphoneSetupPage from '@/features/iphone/IphoneSetupPage';
 import LandingPage from '@/features/marketing/LandingPage';
 import WaitlistPage from '@/features/marketing/WaitlistPage';
 import PrivacyPage from '@/features/marketing/PrivacyPage';
@@ -67,6 +68,8 @@ export function AppRoutes() {
 
       {/* Public, no Clerk: read-only spending display authenticated by a widget token. */}
       <Route path="/kiosk" element={<AmountsAware><KioskPage /></AmountsAware>} />
+      {/* Public, no Clerk: iPhone setup opened from the Settings QR code; the code rides in the #fragment. */}
+      <Route path="/iphone-setup" element={<IphoneSetupPage />} />
 
       <Route path="/dashboard" element={<Navigate to="/overview" replace />} />
       <Route path="/analytics" element={<Navigate to="/overview" replace />} />
