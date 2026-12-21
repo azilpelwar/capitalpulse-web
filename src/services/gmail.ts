@@ -3,7 +3,8 @@
  */
 import { apiRequest } from '@/lib/api/client';
 import type {
-  GmailReviewItem,
+  GmailReview,
+  GmailReviewGroup,
   GmailSelection,
   GmailStatus,
   GmailSyncResult,
@@ -65,18 +66,28 @@ export async function syncGmail(): Promise<GmailSyncResult> {
   return required(res, "Couldn't check Gmail");
 }
 
-export async function getGmailReview(): Promise<GmailReviewItem[]> {
-  const res = await apiRequest<{ items: GmailReviewItem[] }>('/gmail/review', {
+export async function getGmailReview(): Promise<GmailReview> {
+  const res = await apiRequest<GmailReview>('/gmail/review', {
     fallbackMessage: "Couldn't load emails to review",
   });
-  return required(res, "Couldn't load emails to review").items;
+  const body = required(res, "Couldn't load emails to review");
+  return { total: body.total ?? 0, groups: Array.isArray(body.groups) ? body.groups : [] };
 }
 
-export async function dismissGmailReview(id: string): Promise<void> {
-  await apiRequest<{ dismissed: boolean }>(`/gmail/review/${encodeURIComponent(id)}/dismiss`, {
+/**
+ * Clear every email in a group. remember=true also ignores future emails like
+ * these; false dismisses only the ones there now.
+ */
+export async function ignoreGmailReviewGroup(
+  group: Pick<GmailReviewGroup, 'sender' | 'subjectKey'>,
+  remember: boolean,
+): Promise<number> {
+  const res = await apiRequest<{ updated: number }>('/gmail/review/groups/ignore', {
     method: 'POST',
-    fallbackMessage: "Couldn't dismiss the email",
+    body: { sender: group.sender, subjectKey: group.subjectKey, remember },
+    fallbackMessage: "Couldn't update these emails",
   });
+  return required(res, "Couldn't update these emails").updated;
 }
 
 export async function disconnectGmail(deleteData: boolean): Promise<void> {
@@ -164,7 +175,7 @@ export const gmailService = {
   updateGmailBanks,
   syncGmail,
   getGmailReview,
-  dismissGmailReview,
+  ignoreGmailReviewGroup,
   disconnectGmail,
   listSpendingAccounts,
   importStatement,
