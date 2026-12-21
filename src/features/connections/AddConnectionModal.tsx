@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { AppIcon, type AppIconName } from '@/design/Icons';
 import PlaidLink from '@/features/brokers/PlaidLink';
 import { ConnectCardButton } from '@/features/spending/ConnectCardButton';
+import { GmailConnectPanel } from '@/features/gmail/GmailConnectPanel';
 import { brokerService } from '@/services/broker';
 
 interface AddConnectionModalProps {
@@ -11,6 +12,8 @@ interface AddConnectionModalProps {
   onClose: () => void;
   /** A Plaid link finished; the page reloads its lists. */
   onConnected: () => void;
+  /** Open straight on the Gmail bank-alerts step (Reconnect). */
+  initialView?: 'choose' | 'gmail';
 }
 
 function Option({
@@ -49,13 +52,18 @@ function Option({
  * One place to add any connection. What you pick decides the bucket:
  * investment accounts feed Holdings; bank accounts and credit cards feed Spending.
  */
-export function AddConnectionModal({ open, onClose, onConnected }: AddConnectionModalProps) {
+export function AddConnectionModal({ open, onClose, onConnected, initialView = 'choose' }: AddConnectionModalProps) {
   const [linkingInvestments, setLinkingInvestments] = useState(false);
+  const [gmailOpen, setGmailOpen] = useState(false);
+  const [plaidMissed, setPlaidMissed] = useState<null | 'failed' | 'closed'>(null);
+  const showGmail = gmailOpen || initialView === 'gmail';
   const [kiteBusy, setKiteBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const close = () => {
     setLinkingInvestments(false);
+    setGmailOpen(false);
+    setPlaidMissed(null);
     setError(null);
     onClose();
   };
@@ -104,7 +112,14 @@ export function AddConnectionModal({ open, onClose, onConnected }: AddConnection
           </button>
         </div>
 
-        {linkingInvestments ? (
+        {showGmail ? (
+          <GmailConnectPanel
+            onBack={() => {
+              setGmailOpen(false);
+              if (initialView === 'gmail') close();
+            }}
+          />
+        ) : linkingInvestments ? (
           <div className="rounded-cp border border-cp-border bg-cp-canvas p-4">
             <PlaidLink
               onSuccess={done}
@@ -134,7 +149,49 @@ export function AddConnectionModal({ open, onClose, onConnected }: AddConnection
               title="Bank account or credit card"
               bucket="Spending"
               description="Chequing, savings and credit cards through Plaid. Purchases show on the Spending dashboard; transfers and card payments are left out so nothing is counted twice."
-              action={<ConnectCardButton label="Connect" onConnected={done} />}
+              action={
+                <ConnectCardButton
+                  label="Connect"
+                  onConnected={done}
+                  onNotConnected={(failed) => setPlaidMissed(failed ? 'failed' : 'closed')}
+                />
+              }
+            />
+            {plaidMissed ? (
+              <li
+                role="status"
+                className="rounded-cp border border-cp-accent-border bg-cp-accent-soft p-4 text-sm text-cp-text"
+                data-testid="plaid-missed-hint"
+              >
+                {plaidMissed === 'failed'
+                  ? "Plaid couldn't connect that bank."
+                  : "Didn't find your bank in Plaid?"}{' '}
+                Some banks (RBC, HDFC, Axis, SBI and others) work better through their alert emails.{' '}
+                <button
+                  type="button"
+                  className="font-medium text-cp-accent underline underline-offset-2"
+                  onClick={() => setGmailOpen(true)}
+                >
+                  Use bank alert emails instead
+                </button>
+              </li>
+            ) : null}
+            <Option
+              icon="mail"
+              title="Bank not on Plaid? Use alert emails"
+              bucket="Spending"
+              description="For banks Plaid can't connect, like RBC or Indian banks. Pick your banks and CapitalPulse reads only their transaction alert emails in your Gmail."
+              action={
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  icon={<AppIcon name="mail" size={16} />}
+                  onClick={() => setGmailOpen(true)}
+                >
+                  Set up
+                </Button>
+              }
             />
             <Option
               icon="globe"

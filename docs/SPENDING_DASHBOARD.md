@@ -7,7 +7,7 @@ A personal "where is my money going" view of credit card spending, by category a
 
 ## Where the data comes from
 
-The backend reads transactions on credit cards and chequing/savings accounts from **Plaid** a few times a day (Plaid is the only source; there is no Gmail fallback), categorises them, and serves one summary (`SpendingSummary` in `src/features/spending/contract.ts`). Totals are in the summary's primary currency; other currencies are listed separately and never added in. Card data can be a few hours behind the bank; the page shows when each source last synced.
+The backend reads transactions on credit cards and chequing/savings accounts from **Plaid** a few times a day. Banks Plaid can't link come from **Gmail bank alert emails** (checked every 10 minutes) and **imported statements** (CSV or PDF), both under `src/features/gmail/`; the backend dedupes them against Plaid and rows show an Email or Statement badge, categorises them, and serves one summary (`SpendingSummary` in `src/features/spending/contract.ts`). Totals are in the summary's primary currency; other currencies are listed separately and never added in. Card data can be a few hours behind the bank; the page shows when each source last synced.
 
 | Endpoint | Auth | Used by |
 | --- | --- | --- |

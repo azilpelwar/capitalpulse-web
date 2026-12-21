@@ -10,6 +10,8 @@ interface ConnectCardButtonProps {
   onConnected: () => void;
   variant?: 'primary' | 'secondary';
   label?: string;
+  /** Plaid Link closed without a connection (bank not found, sign-in failed, or cancelled). */
+  onNotConnected?: (failed: boolean) => void;
 }
 
 /**
@@ -22,6 +24,7 @@ export function ConnectCardButton({
   onConnected,
   variant = 'primary',
   label = 'Connect a card',
+  onNotConnected,
 }: ConnectCardButtonProps) {
   const [linkToken, setLinkToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -36,20 +39,22 @@ export function ConnectCardButton({
         onConnected();
       } catch {
         setError("Couldn't finish connecting the card. Try again.");
+        onNotConnected?.(true);
       } finally {
         setBusy(false);
         setLinkToken(null);
       }
     },
-    [onConnected],
+    [onConnected, onNotConnected],
   );
 
   const config: PlaidLinkOptions = {
     token: linkToken,
     onSuccess,
-    onExit: () => {
+    onExit: (err) => {
       setBusy(false);
       setLinkToken(null);
+      onNotConnected?.(err != null);
     },
   };
   const { open, ready } = usePlaidLink(config);

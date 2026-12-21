@@ -1,0 +1,311 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { AppIcon } from '@/design/Icons';
+import { friendlyError } from './friendlyError';
+import { gmailService } from '@/services/gmail';
+import { BankPicker } from './BankPicker';
+import type { GmailReviewItem, GmailSelection, GmailStatus } from './contract';
+import { selectionIsEmpty } from './contract';
+
+interface GmailSpendingCardProps {
+  /** Bumped by the page to reload (after Refresh or a new connection). */
+  refreshTrigger: number;
+  /** Start the Gmail connect flow again (Add connection → Gmail). */
+  onReconnect: () => void;
+}
+
+function timeAgo(iso: string | null): string {
+  if (!iso) return 'never';
+  const mins = Math.round((Date.now() - Date.parse(iso)) / 60_000);
+  if (mins < 1) return 'just now';
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.round(mins / 60);
+  if (hours < 48) return `${hours} h ago`;
+  return new Date(iso).toLocaleDateString();
+}
+
+function bankNames(status: GmailStatus): string {
+  const names = status.banks.map((id) => status.catalog.find((b) => b.id === id)?.name ?? id);
+  return [...names, ...status.extraSenders].join(', ') || 'none';
+}
+
+function backfillText(b: GmailStatus['backfill']): string | null {
+  if (b.status === 'done') return null;
+  if (b.status === 'error') return 'Past emails could not be read. New alerts still come in.';
+  return `Reading past alert emails (up to 2 years): ${b.processed} so far. This runs in the background and can take a few hours.`;
+}
+
+/** Gmail bank-alert connection on the Connections page (shown once connected). */
+export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpendingCardProps) {
+  const [status, setStatus] = useState<GmailStatus | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [editing, setEditing] = useState<GmailSelection | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [review, setReview] = useState<GmailReviewItem[] | null>(null);
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const [deleteData, setDeleteData] = useState(false);
+  const [disconnecting, setDisconnecting] = useState(false);
+
+  const load = useCallback(async (signal?: AbortSignal) => {
+    try {
+      setStatus(await gmailService.getGmailStatus(signal));
+    } catch {
+      if (!signal?.aborted) setStatus(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    void (async () => {
+      await Promise.resolve();
+      await load(ctrl.signal);
+    })();
+    return () => ctrl.abort();
+  }, [load, refreshTrigger]);
+
+  if (!status?.connected) return null;
+
+  const run = async (fn: () => Promise<void>, fallback: string) => {
+    setError(null);
+    setNotice(null);
+    try {
+      await fn();
+    } catch (e: unknown) {
+      setError(friendlyError(e, fallback));
+    }
+  };
+
+  const syncNow = () =>
+    run(async () => {
+      setSyncing(true);
+      try {
+        const r = await gmailService.syncGmail();
+        setNotice(
+          r.fetched === 0
+            ? 'No new bank emails.'
+            : `Checked ${r.fetched} email(s): ${r.parsed} transaction(s) added${r.unmatched ? `, ${r.unmatched} to review` : ''}.`,
+        );
+        await load();
+      } finally {
+        setSyncing(false);
+      }
+    }, "Couldn't check Gmail. Try again.");
+
+  const saveBanks = () =>
+    run(async () => {
+      if (!editing) return;
+      setSaving(true);
+      try {
+        setStatus(await gmailService.updateGmailBanks(editing));
+        setEditing(null);
+        setNotice('Banks saved. Past emails from new banks are read on the next checks.');
+      } finally {
+        setSaving(false);
+      }
+    }, "Couldn't save your banks.");
+
+  const openReview = () =>
+    run(async () => {
+      setReview(await gmailService.getGmailReview());
+    }, "Couldn't load emails to review.");
+
+  const dismiss = (id: string) =>
+    run(async () => {
+      await gmailService.dismissGmailReview(id);
+      setReview((items) => items?.filter((i) => i.id !== id) ?? null);
+      await load();
+    }, "Couldn't dismiss the email.");
+
+  const disconnect = () =>
+    run(async () => {
+      setDisconnecting(true);
+      try {
+        await gmailService.disconnectGmail(deleteData);
+        setConfirmDisconnect(false);
+        setStatus(null);
+      } finally {
+        setDisconnecting(false);
+      }
+    }, "Couldn't disconnect Gmail.");
+
+  const backfill = backfillText(status.backfill);
+
+  return (
+    <div className="rounded-cp-md border border-cp-border bg-cp-card p-6" data-testid="gmail-card">
+      <div className="mb-4 flex items-center gap-3">
+        <div className="flex h-12 w-12 items-center justify-center rounded-cp border border-cp-border bg-cp-canvas">
+          <AppIcon name="mail" size={20} className="text-cp-muted" />
+        </div>
+        <div className="min-w-0">
+          <h3 className="text-[17px] font-medium text-cp-text">Bank alert emails</h3>
+          <p className="truncate text-xs text-cp-muted">via Gmail · {status.email}</p>
+        </div>
+      </div>
+
+      {status.status === 'reconnect' ? (
+        <div className="mb-4 rounded-cp border border-cp-border bg-cp-canvas p-3">
+          <p className="text-sm text-cp-loss">Gmail access has expired or was removed. Reconnect to keep alerts coming in.</p>
+          <Button type="button" size="sm" className="mt-2" onClick={onReconnect}>
+            Reconnect Gmail
+          </Button>
+        </div>
+      ) : null}
+
+      <dl className="space-y-1 text-sm">
+        <div className="flex gap-2">
+          <dt className="text-cp-muted">Banks:</dt>
+          <dd className="text-cp-text">{bankNames(status)}</dd>
+        </div>
+        <div className="flex gap-2">
+          <dt className="text-cp-muted">Last checked:</dt>
+          <dd className="text-cp-text">
+            {timeAgo(status.lastSyncAt)}
+            {status.status === 'error' ? <span className="ml-2 text-cp-loss">(last check failed)</span> : null}
+          </dd>
+        </div>
+        <div className="flex gap-2">
+          <dt className="text-cp-muted">Transactions found:</dt>
+          <dd className="text-cp-text">{status.counts.parsed}</dd>
+        </div>
+      </dl>
+      {backfill ? <p className="mt-2 text-xs leading-relaxed text-cp-muted">{backfill}</p> : null}
+
+      {status.counts.unmatched > 0 ? (
+        <button
+          type="button"
+          onClick={() => void openReview()}
+          className="mt-3 text-sm text-cp-accent underline underline-offset-2"
+        >
+          {status.counts.unmatched} email(s) we couldn't read
+        </button>
+      ) : null}
+
+      {review ? (
+        <div className="mt-3 rounded-cp border border-cp-border bg-cp-canvas p-3">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-sm font-medium text-cp-text">Emails to review</p>
+            <button type="button" className="text-xs text-cp-muted hover:text-cp-text" onClick={() => setReview(null)}>
+              Close
+            </button>
+          </div>
+          <p className="mb-2 text-xs leading-relaxed text-cp-muted">
+            These came from your banks but aren't in a format CapitalPulse reads yet. Import a statement to cover
+            them, or dismiss ones that aren't transactions.
+          </p>
+          {review.length === 0 ? (
+            <p className="text-sm text-cp-muted">Nothing to review.</p>
+          ) : (
+            <ul className="divide-y divide-cp-border" aria-label="Emails to review">
+              {review.map((item) => (
+                <li key={item.id} className="flex items-center gap-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm text-cp-text">{item.subject || '(no subject)'}</p>
+                    <p className="truncate text-xs text-cp-muted">
+                      {item.sender}
+                      {item.receivedAt ? ` · ${new Date(item.receivedAt).toLocaleDateString()}` : ''}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void dismiss(item.id)}
+                    className="text-xs text-cp-muted hover:text-cp-text"
+                    aria-label={`Dismiss ${item.subject || 'email'}`}
+                  >
+                    Dismiss
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
+
+      {editing ? (
+        <div className="mt-4 rounded-cp border border-cp-border bg-cp-canvas p-3">
+          <BankPicker catalog={status.catalog} value={editing} onChange={setEditing} disabled={saving} />
+          <div className="mt-3 flex gap-2">
+            <Button type="button" size="sm" loading={saving} disabled={selectionIsEmpty(editing)} onClick={() => void saveBanks()}>
+              Save banks
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {confirmDisconnect ? (
+        <div className="mt-4 rounded-cp border border-cp-border bg-cp-canvas p-3">
+          <p className="text-sm text-cp-text">Disconnect Gmail? CapitalPulse stops reading alerts and Google access is removed.</p>
+          <label className="mt-2 flex items-center gap-2 text-sm text-cp-muted">
+            <input
+              type="checkbox"
+              checked={deleteData}
+              onChange={(e) => setDeleteData(e.target.checked)}
+              className="accent-cp-accent"
+            />
+            Also delete the transactions found in Gmail
+          </label>
+          <div className="mt-3 flex gap-2">
+            <Button type="button" size="sm" variant="danger" loading={disconnecting} onClick={() => void disconnect()}>
+              Disconnect
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmDisconnect(false)}>
+              Cancel
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {notice ? (
+        <p role="status" className="mt-3 text-sm text-cp-text">
+          {notice}
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="mt-3 text-sm text-cp-loss">
+          {error}
+        </p>
+      ) : null}
+
+      {!editing && !confirmDisconnect ? (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            loading={syncing}
+            disabled={status.status === 'reconnect'}
+            icon={<AppIcon name="sync" size={16} />}
+            onClick={() => void syncNow()}
+          >
+            Check now
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            icon={<AppIcon name="edit" size={16} />}
+            onClick={() => setEditing({ banks: status.banks, extraSenders: status.extraSenders })}
+          >
+            Edit banks
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            icon={<AppIcon name="trash" size={16} />}
+            onClick={() => {
+              setDeleteData(false);
+              setConfirmDisconnect(true);
+            }}
+          >
+            Disconnect
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

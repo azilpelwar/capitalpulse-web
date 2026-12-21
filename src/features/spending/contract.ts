@@ -18,7 +18,8 @@ export type SpendingCategory =
   | 'fees'
   | 'other';
 
-export type SpendingSourceKind = 'plaid';
+/** Where a row came from. Gmail = bank alert emails; statement = an imported CSV or PDF. */
+export type SpendingSourceKind = 'plaid' | 'gmail' | 'statement';
 export type SpendingSourceStatus = 'ok' | 'error' | 'login_required';
 
 export interface SpendingSource {

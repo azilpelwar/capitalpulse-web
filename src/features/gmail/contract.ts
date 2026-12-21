@@ -1,0 +1,104 @@
+/**
+ * Gmail bank alerts + statement import. Keep in sync with the backend
+ * (src/agent/handlers/gmail.ts, src/agent/handlers/spendingStatements.ts).
+ */
+
+export type GmailBankId = 'rbc' | 'sbi' | 'hdfc' | 'axis' | 'icici';
+
+export interface GmailBankOption {
+  id: GmailBankId;
+  name: string;
+  country: 'CA' | 'IN';
+  /** false: emails are collected but go to the review list until a reader exists. */
+  parser: boolean;
+}
+
+export interface GmailStatus {
+  /** Connecting new Gmail accounts is turned on in this deployment. */
+  enabled: boolean;
+  connected: boolean;
+  email: string | null;
+  status: 'active' | 'reconnect' | 'error' | null;
+  banks: GmailBankId[];
+  extraSenders: string[];
+  lastSyncAt: string | null;
+  lastSuccessAt: string | null;
+  backfill: { status: 'pending' | 'running' | 'done' | 'error'; processed: number };
+  counts: { parsed: number; unmatched: number; ignored: number };
+  catalog: GmailBankOption[];
+}
+
+export interface GmailSelection {
+  banks: GmailBankId[];
+  extraSenders: string[];
+}
+
+export function selectionIsEmpty(s: GmailSelection): boolean {
+  return s.banks.length === 0 && s.extraSenders.length === 0;
+}
+
+export interface GmailSyncResult {
+  fetched: number;
+  parsed: number;
+  unmatched: number;
+  backfill: GmailStatus['backfill']['status'];
+}
+
+export interface GmailReviewItem {
+  id: string;
+  bankId: GmailBankId | null;
+  sender: string;
+  subject: string;
+  receivedAt: string | null;
+}
+
+export type StatementAccountType = 'credit_card' | 'checking' | 'savings';
+
+export interface StatementRow {
+  /** YYYY-MM-DD */
+  date: string;
+  description: string;
+  /** Always positive. */
+  amount: number;
+  /** debit = money out / charge; credit = money in / refund / payment. */
+  direction: 'debit' | 'credit';
+}
+
+export interface SpendingAccount {
+  id: string;
+  institution: string;
+  name: string | null;
+  accountType: string;
+  last4: string | null;
+  currency: string;
+  source: string;
+}
+
+export type StatementAccountInput =
+  | { accountId: string }
+  | { bankName: string; accountType: StatementAccountType; last4: string | null; currency: string };
+
+export interface StatementImportResult {
+  imported: number;
+  skipped: number;
+  duplicatesFlagged: number;
+  accountId: string;
+}
+
+export interface PdfStatement {
+  rows: StatementRow[];
+  bankName: string | null;
+  accountType: StatementAccountType | null;
+  last4: string | null;
+  currency: string | null;
+}
+
+export interface PdfJobStatus {
+  status: 'queued' | 'running' | 'done' | 'error';
+  statement: PdfStatement | null;
+  error: string | null;
+}
+
+/** Backend limit (Lambda request size): base64 of the file must fit in 6 MB. */
+export const MAX_PDF_BYTES = 4_200_000;
+export const MAX_STATEMENT_ROWS = 5000;

@@ -12,6 +12,19 @@ describe('RecentTransactions', () => {
     expect(screen.getByText('Refund $20.00')).toBeInTheDocument();
   });
 
+  it('marks rows from alert emails and statements, not Plaid rows', () => {
+    const { recent } = makeSummary();
+    const rows = [
+      { ...recent[0]!, id: 'g', merchant: 'Email Shop', source: 'gmail' as const },
+      { ...recent[1]!, id: 's', merchant: 'Statement Shop', source: 'statement' as const },
+      { ...recent[2]!, id: 'p', merchant: 'Plaid Shop' },
+    ];
+    render(<RecentTransactions transactions={rows} currency="CAD" onCategoryChange={vi.fn()} />);
+    expect(screen.getByTitle('From a bank alert email')).toHaveTextContent('Email');
+    expect(screen.getByTitle('From an imported statement')).toHaveTextContent('Statement');
+    expect(screen.queryByTitle('From Plaid')).not.toBeInTheDocument();
+  });
+
   it('changes a merchant category through the callback', async () => {
     const { recent } = makeSummary();
     const onCategoryChange = vi.fn().mockResolvedValue(undefined);
