@@ -22,7 +22,7 @@ const ACRONYMS = new Set([
   // US
   'ira', 'hsa', 'sep', 'simple', 'utma', 'ugma',
   // India
-  'ppf', 'nps', 'epf', 'demat', 'nre', 'nro', 'fd', 'rd', 'sip',
+  'ppf', 'nps', 'epf', 'demat', 'nre', 'nro', 'fd', 'rd', 'sip', 'cas',
   // Brokers / misc
   'ibkr', 'rbc', 'td', 'bmo', 'cibc', 'hsbc', 'etf', 'usa', 'us',
 ]);

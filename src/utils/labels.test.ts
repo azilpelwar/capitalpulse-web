@@ -29,6 +29,7 @@ describe('formatAllocationLabel', () => {
     expect(formatAllocationLabel('cash', 'type')).toBe('Cash');
     expect(formatAllocationLabel('wealthsimple', 'broker')).toBe('Wealthsimple');
     expect(formatAllocationLabel('kite', 'broker')).toBe('Kite');
+    expect(formatAllocationLabel('cas', 'broker')).toBe('CAS');
     expect(formatAllocationLabel('ibkr', 'broker')).toBe('IBKR');
   });
 
