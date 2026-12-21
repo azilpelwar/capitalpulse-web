@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
-import { AppIcon } from '@/design/Icons';
+import { ConnectionRow } from '@/features/connections/ConnectionTable';
 import { friendlyError } from '@/features/gmail/friendlyError';
 import { formatAgo } from '@/features/spending/format';
 import { questradeService } from '@/services/questrade';
@@ -13,7 +13,7 @@ interface QuestradeCardProps {
   onChanged?: (message: string) => void;
 }
 
-/** Connections → Investments: Questrade status, sync, reconnect, disconnect. Hidden until connected. */
+/** Connections → Investments: one Questrade row (status, sync, reconnect, disconnect). Hidden until connected. */
 export function QuestradeCard({ refreshTrigger = 0, onChanged }: QuestradeCardProps) {
   const [status, setStatus] = useState<QuestradeStatus | null>(null);
   const [busy, setBusy] = useState<'sync' | 'disconnect' | null>(null);
@@ -68,19 +68,17 @@ export function QuestradeCard({ refreshTrigger = 0, onChanged }: QuestradeCardPr
   };
 
   return (
-    <div className="rounded-cp-md border border-cp-border bg-cp-card p-6" data-testid="questrade-card">
-      <div className="mb-4 flex items-center gap-3">
-        <div className="flex h-12 w-12 items-center justify-center rounded-cp border border-cp-border bg-cp-canvas">
-          <AppIcon name="holdings" size={20} className="text-cp-muted" />
-        </div>
-        <div>
-          <h3 className="text-[17px] font-medium text-cp-text">Questrade</h3>
-          <p className="text-xs text-cp-muted">
-            via Questrade API · {status.holdings} holding(s)
-            {status.lastSyncAt ? ` · synced ${formatAgo(status.lastSyncAt, clock)}` : ''}
-          </p>
-        </div>
-      </div>
+    <ConnectionRow
+      testId="questrade-card"
+      name="Questrade"
+      via="Questrade API"
+      icon="holdings"
+      accounts={`${status.holdings} holding${status.holdings === 1 ? '' : 's'}`}
+      lastSynced={status.lastSyncAt ? formatAgo(status.lastSyncAt, clock) : undefined}
+      status={status.needsReconnect ? 'attention' : 'connected'}
+      statusLabel={status.needsReconnect ? 'Reconnect needed' : undefined}
+      defaultOpen={status.needsReconnect}
+    >
       {status.needsReconnect ? (
         <>
           <p className="mb-3 text-sm text-cp-text" role="status">
@@ -119,6 +117,6 @@ export function QuestradeCard({ refreshTrigger = 0, onChanged }: QuestradeCardPr
           {error}
         </p>
       ) : null}
-    </div>
+    </ConnectionRow>
   );
 }

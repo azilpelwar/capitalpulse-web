@@ -184,11 +184,22 @@ export function convertAllocationForDisplay(
   const convertedTotal = byCurrency.reduce((sum, item) => sum + item.value, 0);
   const ratio = nativeTotal > 0 ? convertedTotal / nativeTotal : 1;
 
-  const scaleMixed = <T extends { value?: number }>(rows: T[] | undefined) =>
+  // Convert each currency of a slice at its own rate. Only an older API
+  // response without byCurrency falls back to the portfolio-wide ratio, which
+  // is wrong for a broker whose currency mix differs from the portfolio's.
+  const scaleMixed = <T extends { value?: number; byCurrency?: { currency: string; value: number }[] }>(
+    rows: T[] | undefined,
+  ) =>
     withPercentages(
       (rows || []).map((item) => ({
         ...item,
-        value: (item.value || 0) * ratio,
+        value:
+          item.byCurrency && item.byCurrency.length > 0
+            ? item.byCurrency.reduce(
+                (sum, part) => sum + convertAmount(part.value || 0, part.currency || 'USD', displayCurrency),
+                0,
+              )
+            : (item.value || 0) * ratio,
       }))
     );
 

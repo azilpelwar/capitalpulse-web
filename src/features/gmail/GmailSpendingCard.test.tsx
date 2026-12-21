@@ -21,6 +21,20 @@ vi.mock('@/services/gmail', () => ({
 }));
 
 import { GmailSpendingCard } from './GmailSpendingCard';
+import { ConnectionTable } from '@/features/connections/ConnectionTable';
+
+function renderCard() {
+  return render(
+    <ConnectionTable label="Spending connections">
+      <GmailSpendingCard refreshTrigger={0} onReconnect={vi.fn()} />
+    </ConnectionTable>,
+  );
+}
+
+/** The card is one table row; its details open on click. */
+async function openRow() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Bank alert emails' }));
+}
 
 const connected = gmailStatus({
   connected: true,
@@ -37,17 +51,21 @@ describe('GmailSpendingCard', () => {
 
   it('renders nothing until Gmail is connected', async () => {
     getGmailStatus.mockResolvedValue(gmailStatus());
-    const { container } = render(<GmailSpendingCard refreshTrigger={0} onReconnect={vi.fn()} />);
+    renderCard();
     await waitFor(() => expect(getGmailStatus).toHaveBeenCalled());
-    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByTestId('gmail-card')).not.toBeInTheDocument();
   });
 
   it('shows banks, progress, and checks now', async () => {
     getGmailStatus.mockResolvedValue(connected);
     syncGmail.mockResolvedValue({ fetched: 3, parsed: 2, unmatched: 1, backfill: 'running' });
-    render(<GmailSpendingCard refreshTrigger={0} onReconnect={vi.fn()} />);
-    expect(await screen.findByText('RBC Royal Bank')).toBeInTheDocument();
+    renderCard();
+    // Collapsed: one line with the bank count and last check.
+    expect(await screen.findByText('1 bank')).toBeInTheDocument();
     expect(screen.getByText('5 min ago')).toBeInTheDocument();
+    expect(screen.queryByText('RBC Royal Bank')).not.toBeInTheDocument();
+    await openRow();
+    expect(screen.getByText('RBC Royal Bank')).toBeInTheDocument();
     expect(screen.getByText(/120 so far/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Check now/ }));
@@ -69,7 +87,8 @@ describe('GmailSpendingCard', () => {
     const other = { ...notice, subjectKey: 'something new', sample: 'Something new', count: 1, suggestion: 'check' as const };
     getGmailReview.mockResolvedValue({ total: 3, groups: [notice, other] });
     ignoreGmailReviewGroup.mockResolvedValue(2);
-    render(<GmailSpendingCard refreshTrigger={0} onReconnect={vi.fn()} />);
+    renderCard();
+    await openRow();
     fireEvent.click(await screen.findByRole('button', { name: /2 email\(s\) we couldn't read/ }));
     const list = await screen.findByRole('list', { name: 'Emails to review' });
     expect(within(list).getByText(/2 email\(s\) · Example Bank · looks like a notice/)).toBeInTheDocument();
@@ -94,7 +113,8 @@ describe('GmailSpendingCard', () => {
     };
     getGmailReview.mockResolvedValue({ total: 1, groups: [group] });
     ignoreGmailReviewGroup.mockResolvedValue(1);
-    render(<GmailSpendingCard refreshTrigger={0} onReconnect={vi.fn()} />);
+    renderCard();
+    await openRow();
     fireEvent.click(await screen.findByRole('button', { name: /2 email\(s\) we couldn't read/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Dismiss these 1 email(s)' }));
     await waitFor(() => expect(ignoreGmailReviewGroup).toHaveBeenCalledWith(group, false));
@@ -104,18 +124,25 @@ describe('GmailSpendingCard', () => {
   it('disconnects, deleting Gmail data only when asked', async () => {
     getGmailStatus.mockResolvedValue(connected);
     disconnectGmail.mockResolvedValue(undefined);
-    const { container } = render(<GmailSpendingCard refreshTrigger={0} onReconnect={vi.fn()} />);
+    renderCard();
+    await openRow();
     fireEvent.click(await screen.findByRole('button', { name: /Disconnect/ }));
     fireEvent.click(screen.getByLabelText(/Also delete the transactions/));
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
     await waitFor(() => expect(disconnectGmail).toHaveBeenCalledWith(true));
-    await waitFor(() => expect(container).toBeEmptyDOMElement());
+    await waitFor(() => expect(screen.queryByTestId('gmail-card')).not.toBeInTheDocument());
   });
 
   it('offers reconnect when Google access expired', async () => {
     getGmailStatus.mockResolvedValue({ ...connected, status: 'reconnect' });
     const onReconnect = vi.fn();
-    render(<GmailSpendingCard refreshTrigger={0} onReconnect={onReconnect} />);
+    render(
+      <ConnectionTable label="Spending connections">
+        <GmailSpendingCard refreshTrigger={0} onReconnect={onReconnect} />
+      </ConnectionTable>,
+    );
+    // Opens by itself and flags the row when it needs the user.
+    expect(await screen.findByText('Reconnect needed')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Reconnect Gmail' }));
     expect(onReconnect).toHaveBeenCalled();
     expect(screen.getByRole('button', { name: /Check now/ })).toBeDisabled();

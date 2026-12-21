@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { AppIcon } from '@/design/Icons';
+import { ConnectionRow } from '@/features/connections/ConnectionTable';
 import { friendlyError } from './friendlyError';
 import { gmailService } from '@/services/gmail';
 import { BankPicker } from './BankPicker';
@@ -39,7 +40,7 @@ function groupKey(g: Pick<GmailReviewGroup, 'sender' | 'subjectKey'>): string {
   return `${g.sender}\n${g.subjectKey}`;
 }
 
-/** Gmail bank-alert connection on the Connections page (shown once connected). */
+/** Gmail bank-alert connection: one row on the Connections page (shown once connected). */
 export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpendingCardProps) {
   const [status, setStatus] = useState<GmailStatus | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -149,19 +150,21 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
     }, "Couldn't disconnect Gmail.");
 
   const backfill = backfillText(status.backfill);
+  const bankTotal = status.banks.length + status.extraSenders.length;
+  const needsUser = status.status === 'reconnect' || status.status === 'error';
 
   return (
-    <div className="rounded-cp-md border border-cp-border bg-cp-card p-6" data-testid="gmail-card">
-      <div className="mb-4 flex items-center gap-3">
-        <div className="flex h-12 w-12 items-center justify-center rounded-cp border border-cp-border bg-cp-canvas">
-          <AppIcon name="mail" size={20} className="text-cp-muted" />
-        </div>
-        <div className="min-w-0">
-          <h3 className="text-[17px] font-medium text-cp-text">Bank alert emails</h3>
-          <p className="truncate text-xs text-cp-muted">via Gmail · {status.email}</p>
-        </div>
-      </div>
-
+    <ConnectionRow
+      testId="gmail-card"
+      name="Bank alert emails"
+      via={`Gmail · ${status.email ?? ''}`}
+      icon="mail"
+      accounts={`${bankTotal} bank${bankTotal === 1 ? '' : 's'}`}
+      lastSynced={timeAgo(status.lastSyncAt)}
+      status={needsUser ? 'attention' : 'connected'}
+      statusLabel={status.status === 'reconnect' ? 'Reconnect needed' : status.status === 'error' ? 'Last check failed' : undefined}
+      defaultOpen={status.status === 'reconnect'}
+    >
       {status.status === 'reconnect' ? (
         <div className="mb-4 rounded-cp border border-cp-border bg-cp-canvas p-3">
           <p className="text-sm text-cp-loss">Gmail access has expired or was removed. Reconnect to keep alerts coming in.</p>
@@ -179,7 +182,7 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
         <div className="flex gap-2">
           <dt className="text-cp-muted">Last checked:</dt>
           <dd className="text-cp-text">
-            {timeAgo(status.lastSyncAt)}
+            {status.lastSyncAt ? new Date(status.lastSyncAt).toLocaleString() : 'never'}
             {status.status === 'error' ? <span className="ml-2 text-cp-loss">(last check failed)</span> : null}
           </dd>
         </div>
@@ -343,6 +346,6 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
           </Button>
         </div>
       ) : null}
-    </div>
+    </ConnectionRow>
   );
 }

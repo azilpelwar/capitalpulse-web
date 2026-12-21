@@ -188,3 +188,47 @@ describe('cash balances in net worth', () => {
     expect(out.topHoldings?.[0]?.percentage).toBeCloseTo(100, 5);
   });
 });
+
+describe('broker and account-type slices', () => {
+  it('converts each broker by its own currency mix, not the portfolio-wide ratio', () => {
+    // Portfolio: Wealthsimple mostly CAD, Questrade all USD.
+    const out = convertAllocationForDisplay(
+      {
+        byCurrency: [
+          { currency: 'CAD', value: 9000 },
+          { currency: 'USD', value: 2000 },
+        ],
+        byBroker: [
+          { broker: 'Wealthsimple', value: 10000, byCurrency: [{ currency: 'CAD', value: 9000 }, { currency: 'USD', value: 1000 }] },
+          { broker: 'Questrade', value: 1000, byCurrency: [{ currency: 'USD', value: 1000 }] },
+        ],
+        byAccountType: [
+          { type: 'tfsa', value: 11000, byCurrency: [{ currency: 'CAD', value: 9000 }, { currency: 'USD', value: 2000 }] },
+        ],
+      },
+      'CAD',
+      convertAmount,
+    )!;
+    const pick = <T extends { value?: number }>(rows: T[] | undefined, key: keyof T) =>
+      Object.fromEntries((rows || []).map((r) => [String(r[key]), Math.round(r.value || 0)]));
+
+    // USD 1000 at 1.35 = CAD 1350 (the old ratio gave 1000 * 11700/11000 = 1064).
+    expect(pick(out.byBroker, 'broker')).toEqual({ Wealthsimple: 10350, Questrade: 1350 });
+    expect(pick(out.byAccountType, 'type')).toEqual({ tfsa: 11700 });
+    const brokerTotal = (out.byBroker || []).reduce((s, r) => s + r.value, 0);
+    const currencyTotal = (out.byCurrency || []).reduce((s, r) => s + r.value, 0);
+    expect(brokerTotal).toBeCloseTo(currencyTotal, 5);
+  });
+
+  it('falls back to the portfolio-wide ratio for an older response without byCurrency', () => {
+    const out = convertAllocationForDisplay(
+      {
+        byCurrency: [{ currency: 'USD', value: 1000 }],
+        byBroker: [{ broker: 'Questrade', value: 1000 }],
+      },
+      'CAD',
+      convertAmount,
+    )!;
+    expect(out.byBroker?.[0]?.value).toBeCloseTo(1350, 5);
+  });
+});
