@@ -9,7 +9,8 @@ import { GmailConnectPanel } from '@/features/gmail/GmailConnectPanel';
 import type { StatementBankChoice } from '@/features/gmail/StatementImportModal';
 import { QuestradeConnectPanel } from '@/features/questrade/QuestradeConnectPanel';
 import { brokerService } from '@/services/broker';
-import { CATALOG, GROUP_LABEL, searchCatalog, type CatalogEntry, type CatalogGroup } from './catalog';
+import { GROUP_LABEL, searchCatalog, statementBanks, type CatalogEntry, type CatalogGroup } from './catalog';
+import { useCatalog } from './useCatalog';
 
 interface AddConnectionModalProps {
   open: boolean;
@@ -90,7 +91,8 @@ export function AddConnectionModal({
   const [kiteBusy, setKiteBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const results = useMemo(() => searchCatalog(query), [query]);
+  const catalog = useCatalog(open);
+  const results = useMemo(() => searchCatalog(query, catalog.entries), [query, catalog.entries]);
 
   const resetPlan = () => {
     setPlaidStarted(false);
@@ -130,7 +132,7 @@ export function AddConnectionModal({
   };
 
   const importStatement = (entry: CatalogEntry) => {
-    const bank: StatementBankChoice = entry.statementProfile ?? 'other';
+    const bank: StatementBankChoice = statementBanks([entry]).length ? entry.id : 'other';
     close();
     onImportStatement?.(bank);
   };
@@ -163,7 +165,7 @@ export function AddConnectionModal({
             </Button>
           }
         >
-          {entry.statementProfile
+          {entry.statementProfile || entry.statementSteps?.length
             ? `Download a CSV from ${entry.name}'s website. We'll show you where, then read it in your browser.`
             : 'Upload a CSV or PDF statement from your bank. Fills in history.'}
         </StepRow>
@@ -381,7 +383,19 @@ export function AddConnectionModal({
                   </section>
                 );
               })}
-              {results.length === 0 ? (
+              {catalog.loading ? (
+                <p role="status" className="flex items-center gap-2 text-sm text-cp-muted">
+                  <AppIcon name="spinner" size={16} className="animate-spin" /> Loading banks and brokers…
+                </p>
+              ) : catalog.error ? (
+                <p role="alert" className="text-sm text-cp-muted">
+                  Couldn't load the list.{' '}
+                  <button type="button" onClick={catalog.retry} className="font-medium text-cp-accent underline underline-offset-2">
+                    Try again
+                  </button>{' '}
+                  or use “Not listed” below.
+                </p>
+              ) : results.length === 0 ? (
                 <p className="text-sm text-cp-muted">No match for “{query}”.</p>
               ) : null}
             </div>
@@ -395,7 +409,9 @@ export function AddConnectionModal({
             >
               Not listed? Connect another bank or broker
             </button>
-            <p className="mt-2 text-xs text-cp-muted">{CATALOG.length} banks and brokers listed. Read-only everywhere.</p>
+            {catalog.entries.length ? (
+              <p className="mt-2 text-xs text-cp-muted">{catalog.entries.length} banks and brokers listed. Read-only everywhere.</p>
+            ) : null}
           </div>
         )}
 

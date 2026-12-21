@@ -3,12 +3,13 @@
  * (src/agent/handlers/gmail.ts, src/agent/handlers/spendingStatements.ts).
  */
 
-export type GmailBankId = 'rbc' | 'sbi' | 'hdfc' | 'axis' | 'icici';
+/** An institution id with Gmail senders (backend institutions table). */
+export type GmailBankId = string;
 
 export interface GmailBankOption {
   id: GmailBankId;
   name: string;
-  country: 'CA' | 'IN';
+  country: string;
   /** false: emails are collected but go to the review list until a reader exists. */
   parser: boolean;
 }
@@ -44,12 +45,23 @@ export interface GmailSyncResult {
   backfill: GmailStatus['backfill']['status'];
 }
 
-export interface GmailReviewItem {
-  id: string;
-  bankId: GmailBankId | null;
+/** Review-list emails grouped by sender + subject pattern (numbers folded). */
+export interface GmailReviewGroup {
   sender: string;
-  subject: string;
-  receivedAt: string | null;
+  subjectKey: string;
+  bankId: GmailBankId | null;
+  bankName: string | null;
+  /** Newest subject in the group. */
+  sample: string;
+  count: number;
+  latestAt: string | null;
+  /** 'ignore' when the wording looks like a notice (OTP, KYC, maintenance...). */
+  suggestion: 'ignore' | 'check';
+}
+
+export interface GmailReview {
+  total: number;
+  groups: GmailReviewGroup[];
 }
 
 export type StatementAccountType = 'credit_card' | 'checking' | 'savings';

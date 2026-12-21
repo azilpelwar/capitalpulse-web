@@ -5,7 +5,7 @@ import { gmailStatus } from './testFixtures';
 const getGmailStatus = vi.fn();
 const syncGmail = vi.fn();
 const getGmailReview = vi.fn();
-const dismissGmailReview = vi.fn();
+const ignoreGmailReviewGroup = vi.fn();
 const disconnectGmail = vi.fn();
 const updateGmailBanks = vi.fn();
 
@@ -14,7 +14,7 @@ vi.mock('@/services/gmail', () => ({
     getGmailStatus: (...a: unknown[]) => getGmailStatus(...a),
     syncGmail: (...a: unknown[]) => syncGmail(...a),
     getGmailReview: (...a: unknown[]) => getGmailReview(...a),
-    dismissGmailReview: (...a: unknown[]) => dismissGmailReview(...a),
+    ignoreGmailReviewGroup: (...a: unknown[]) => ignoreGmailReviewGroup(...a),
     disconnectGmail: (...a: unknown[]) => disconnectGmail(...a),
     updateGmailBanks: (...a: unknown[]) => updateGmailBanks(...a),
   },
@@ -72,18 +72,52 @@ describe('GmailSpendingCard', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('2 transaction(s) added, 1 to review');
   });
 
-  it('lists emails to review and dismisses one', async () => {
+  it('groups emails to review and ignores a group for good', async () => {
     getGmailStatus.mockResolvedValue(connected);
-    getGmailReview.mockResolvedValue([
-      { id: 'm1', bankId: 'rbc', sender: 'alerts@example.com', subject: 'New alert type', receivedAt: null },
-    ]);
-    dismissGmailReview.mockResolvedValue(undefined);
+    const notice = {
+      sender: 'alerts@example.com',
+      subjectKey: 'scheduled maintenance intimation',
+      bankId: 'rbc',
+      bankName: 'Example Bank',
+      sample: 'Scheduled maintenance intimation',
+      count: 2,
+      latestAt: null,
+      suggestion: 'ignore' as const,
+    };
+    const other = { ...notice, subjectKey: 'something new', sample: 'Something new', count: 1, suggestion: 'check' as const };
+    getGmailReview.mockResolvedValue({ total: 3, groups: [notice, other] });
+    ignoreGmailReviewGroup.mockResolvedValue(2);
     renderCard();
     await openRow();
     fireEvent.click(await screen.findByRole('button', { name: /2 email\(s\) we couldn't read/ }));
     const list = await screen.findByRole('list', { name: 'Emails to review' });
-    fireEvent.click(within(list).getByRole('button', { name: /Dismiss New alert type/ }));
-    await waitFor(() => expect(dismissGmailReview).toHaveBeenCalledWith('m1'));
+    expect(within(list).getByText(/2 email\(s\) · Example Bank · looks like a notice/)).toBeInTheDocument();
+    fireEvent.click(within(list).getByRole('button', { name: /Always ignore emails like Scheduled maintenance/ }));
+    await waitFor(() => expect(ignoreGmailReviewGroup).toHaveBeenCalledWith(notice, true));
+    expect(await screen.findByRole('status')).toHaveTextContent('Ignored 2 email(s). Future emails like these will be skipped.');
+    expect(screen.queryByText('Scheduled maintenance intimation')).not.toBeInTheDocument();
+    expect(screen.getByText('Something new')).toBeInTheDocument();
+  });
+
+  it('dismisses a group once without saving a rule', async () => {
+    getGmailStatus.mockResolvedValue(connected);
+    const group = {
+      sender: 'alerts@example.com',
+      subjectKey: 'something new',
+      bankId: null,
+      bankName: null,
+      sample: 'Something new',
+      count: 1,
+      latestAt: null,
+      suggestion: 'check' as const,
+    };
+    getGmailReview.mockResolvedValue({ total: 1, groups: [group] });
+    ignoreGmailReviewGroup.mockResolvedValue(1);
+    renderCard();
+    await openRow();
+    fireEvent.click(await screen.findByRole('button', { name: /2 email\(s\) we couldn't read/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss these 1 email(s)' }));
+    await waitFor(() => expect(ignoreGmailReviewGroup).toHaveBeenCalledWith(group, false));
     await waitFor(() => expect(screen.getByText('Nothing to review.')).toBeInTheDocument());
   });
 

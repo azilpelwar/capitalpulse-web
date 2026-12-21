@@ -5,7 +5,7 @@ import { ConnectionRow } from '@/features/connections/ConnectionTable';
 import { friendlyError } from './friendlyError';
 import { gmailService } from '@/services/gmail';
 import { BankPicker } from './BankPicker';
-import type { GmailReviewItem, GmailSelection, GmailStatus } from './contract';
+import type { GmailReview, GmailReviewGroup, GmailSelection, GmailStatus } from './contract';
 import { selectionIsEmpty } from './contract';
 
 interface GmailSpendingCardProps {
@@ -36,6 +36,10 @@ function backfillText(b: GmailStatus['backfill']): string | null {
   return `Reading past alert emails (up to 2 years): ${b.processed} so far. This runs in the background and can take a few hours.`;
 }
 
+function groupKey(g: Pick<GmailReviewGroup, 'sender' | 'subjectKey'>): string {
+  return `${g.sender}\n${g.subjectKey}`;
+}
+
 /** Gmail bank-alert connection: one row on the Connections page (shown once connected). */
 export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpendingCardProps) {
   const [status, setStatus] = useState<GmailStatus | null>(null);
@@ -44,7 +48,8 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
   const [syncing, setSyncing] = useState(false);
   const [editing, setEditing] = useState<GmailSelection | null>(null);
   const [saving, setSaving] = useState(false);
-  const [review, setReview] = useState<GmailReviewItem[] | null>(null);
+  const [review, setReview] = useState<GmailReview | null>(null);
+  const [busyGroup, setBusyGroup] = useState<string | null>(null);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const [deleteData, setDeleteData] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
@@ -112,12 +117,25 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
       setReview(await gmailService.getGmailReview());
     }, "Couldn't load emails to review.");
 
-  const dismiss = (id: string) =>
+  const clearGroup = (group: GmailReviewGroup, remember: boolean) =>
     run(async () => {
-      await gmailService.dismissGmailReview(id);
-      setReview((items) => items?.filter((i) => i.id !== id) ?? null);
-      await load();
-    }, "Couldn't dismiss the email.");
+      const key = groupKey(group);
+      setBusyGroup(key);
+      try {
+        const updated = await gmailService.ignoreGmailReviewGroup(group, remember);
+        setReview((r) =>
+          r ? { total: Math.max(0, r.total - updated), groups: r.groups.filter((g) => groupKey(g) !== key) } : r,
+        );
+        setNotice(
+          remember
+            ? `Ignored ${updated} email(s). Future emails like these will be skipped.`
+            : `Dismissed ${updated} email(s).`,
+        );
+        await load();
+      } finally {
+        setBusyGroup(null);
+      }
+    }, "Couldn't update these emails.");
 
   const disconnect = () =>
     run(async () => {
@@ -194,32 +212,51 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
             </button>
           </div>
           <p className="mb-2 text-xs leading-relaxed text-cp-muted">
-            These came from your banks but aren't in a format CapitalPulse reads yet. Import a statement to cover
-            them, or dismiss ones that aren't transactions.
+            These came from your banks but aren't transactions CapitalPulse can read. They're grouped by sender and
+            subject. Payments, transfers and deposits are read automatically, so most groups here are notices.
+            Ignore a group to clear it and skip future emails like it.
           </p>
-          {review.length === 0 ? (
+          {review.groups.length === 0 ? (
             <p className="text-sm text-cp-muted">Nothing to review.</p>
           ) : (
             <ul className="divide-y divide-cp-border" aria-label="Emails to review">
-              {review.map((item) => (
-                <li key={item.id} className="flex items-center gap-3 py-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm text-cp-text">{item.subject || '(no subject)'}</p>
+              {review.groups.map((group) => {
+                const key = groupKey(group);
+                const busy = busyGroup === key;
+                const suggestIgnore = group.suggestion === 'ignore';
+                return (
+                  <li key={key} className="py-2.5">
+                    <p className="truncate text-sm text-cp-text">{group.sample || '(no subject)'}</p>
                     <p className="truncate text-xs text-cp-muted">
-                      {item.sender}
-                      {item.receivedAt ? ` · ${new Date(item.receivedAt).toLocaleDateString()}` : ''}
+                      {group.count} email(s) · {group.bankName ?? group.sender}
+                      {group.latestAt ? ` · latest ${new Date(group.latestAt).toLocaleDateString()}` : ''}
+                      {suggestIgnore ? ' · looks like a notice, not a transaction' : ''}
                     </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void dismiss(item.id)}
-                    className="text-xs text-cp-muted hover:text-cp-text"
-                    aria-label={`Dismiss ${item.subject || 'email'}`}
-                  >
-                    Dismiss
-                  </button>
-                </li>
-              ))}
+                    <div className="mt-1.5 flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant={suggestIgnore ? 'primary' : 'ghost'}
+                        disabled={busy}
+                        onClick={() => void clearGroup(group, true)}
+                        aria-label={`Always ignore emails like ${group.sample || 'this'}`}
+                      >
+                        Always ignore
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => void clearGroup(group, false)}
+                        aria-label={`Dismiss these ${group.count} email(s)`}
+                      >
+                        Dismiss these
+                      </Button>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

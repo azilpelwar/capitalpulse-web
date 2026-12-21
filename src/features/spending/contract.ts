@@ -90,6 +90,28 @@ export interface SpendingSummary {
   recent: SpendingTransaction[];
   /** Never added into the primary totals. */
   otherCurrencies: { currency: string; monthTotal: number }[];
+  /**
+   * Money in this month (salary, deposits, money from others). Transfers
+   * between your own accounts and card payments are left out. Never offsets
+   * spend. Absent on the kiosk / widget feed and on older backends.
+   */
+  moneyIn?: SpendingMoneyIn;
+}
+
+export interface SpendingMoneyIn {
+  month: SpendingTotal;
+  /** Newest first, up to 10, any currency. */
+  recent: {
+    id: string;
+    date: string;
+    description: string;
+    /** Positive, in `currency`. */
+    amount: number;
+    currency: string;
+    accountLabel: string;
+    source: SpendingSourceKind;
+  }[];
+  otherCurrencies: { currency: string; monthTotal: number }[];
 }
 
 export interface MerchantCategoryRequest {

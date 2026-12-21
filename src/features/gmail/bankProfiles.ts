@@ -1,6 +1,7 @@
 /**
- * Known bank CSV exports, read with fixed rules (no AI). Each profile knows
- * where the user downloads the file and how to turn rows into statement rows.
+ * Known bank CSV exports, read with fixed rules (no AI): how to turn rows
+ * into statement rows. Where to download each file (the steps) comes from the
+ * backend institutions table, with the rest of the bank list.
  *
  * Formats are taken from public importers and checked by header names, so a
  * file that doesn't match falls back to the column-mapping screen:
@@ -36,10 +37,6 @@ export interface ProfileGroup {
 export interface BankProfile {
   id: BankProfileId;
   name: string;
-  /** Short how-to, in order. */
-  steps: string[];
-  /** What the download covers, and what to do for older history. */
-  note: string;
   detect: (header: string[]) => boolean;
   convert: (header: string[], data: string[][]) => { groups: ProfileGroup[]; skipped: number };
 }
@@ -77,13 +74,6 @@ const FOREIGN_NOTE = /^\d[\d,.]*\s+[A-Z]{3}\s+@\s+[\d.]+$/;
 const rbc: BankProfile = {
   id: 'rbc',
   name: 'RBC Royal Bank',
-  steps: [
-    'Sign in to RBC Online Banking on a computer (the mobile app has no download).',
-    'Open the account or credit card.',
-    'Select Download above the transactions list.',
-    'Choose CSV, pick the date range, and select Continue.',
-  ],
-  note: 'RBC downloads only reach back a few months. For older history, upload your monthly e-statement PDFs.',
   detect: (h) => hasAll(h, ['account type', 'account number', 'transaction date', 'description 1', 'cad$']),
   convert(header, data) {
     const iType = col(header, 'account type');
@@ -127,12 +117,6 @@ const rbc: BankProfile = {
 const mbna: BankProfile = {
   id: 'mbna',
   name: 'MBNA',
-  steps: [
-    'Sign in to MBNA online banking on a computer.',
-    'Open your credit card and go to its transactions or statements.',
-    'Choose the download option and pick CSV.',
-  ],
-  note: "We couldn't confirm MBNA's exact menu names; look for Download next to the transactions or on a statement.",
   detect: (h) => hasAll(h, ['posted date', 'payee', 'amount']),
   convert(header, data) {
     const iDate = col(header, 'posted date');
@@ -157,12 +141,6 @@ const PCF_CREDIT = /payment|credit|refund|return|reversal/i;
 const pcf: BankProfile = {
   id: 'pcf',
   name: 'PC Financial Mastercard',
-  steps: [
-    'Sign in at pcfinancial.ca on a computer.',
-    'Select Transactions.',
-    'Select Export CSV. The file has about the last year of transactions.',
-  ],
-  note: 'Older history: upload PDF statements.',
   detect: (h) => hasAll(h, ['description', 'type', 'date', 'amount']) && col(h, 'card holder name') >= 0,
   convert(header, data) {
     const iDesc = col(header, 'description');

@@ -55,6 +55,8 @@ describe('SpendingPage', () => {
     expect(screen.getByText('Example Grocer')).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Data sources' })).toHaveTextContent('Example Bank (Plaid)');
     expect(screen.getByTestId('other-currencies')).toHaveTextContent('USD');
+    // No money in on this summary: no panel.
+    expect(screen.queryByTestId('money-in')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Manage accounts/ })).toHaveAttribute('href', '/connections');
     // Widget links moved to Settings; cards are added on Connections.
     expect(screen.queryByText(/Fridge tablet & phone widget/)).not.toBeInTheDocument();
@@ -63,6 +65,35 @@ describe('SpendingPage', () => {
     const tz = getSpendingSummary.mock.calls[0]?.[0];
     expect(typeof tz).toBe('string');
     expect(tz).not.toBe('');
+  });
+
+  it('shows money in apart from spending', async () => {
+    getSpendingSummary.mockResolvedValue(
+      makeSummary({
+        moneyIn: {
+          month: { total: 2500, count: 2 },
+          recent: [
+            {
+              id: 'mi1',
+              date: '2026-12-10',
+              description: 'Example Payroll',
+              amount: 2000,
+              currency: 'CAD',
+              accountLabel: 'Example Bank ••0001',
+              source: 'gmail',
+            },
+          ],
+          otherCurrencies: [{ currency: 'INR', monthTotal: 50000 }],
+        },
+      }),
+    );
+    renderPage();
+    const panel = await screen.findByTestId('money-in');
+    expect(panel).toHaveTextContent('$2,500.00');
+    expect(panel).toHaveTextContent('none of this is subtracted from spending');
+    expect(panel).toHaveTextContent('INR');
+    expect(screen.getByRole('list', { name: 'Money in' })).toHaveTextContent('Example Payroll');
+    expect(screen.getByTestId('month-total')).toHaveTextContent('$1,234.56');
   });
 
   it('re-categorises a merchant and refetches', async () => {

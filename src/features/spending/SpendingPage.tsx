@@ -6,10 +6,10 @@ import { Button } from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { AppIcon } from '@/design/Icons';
-import type { SpendingCategory, SpendingSource, SpendingSummary } from '@/features/spending/contract';
+import type { SpendingCategory, SpendingMoneyIn, SpendingSource, SpendingSummary } from '@/features/spending/contract';
 import { CardBreakdown, CategoryBars, DailyBarChart } from '@/features/spending/SpendingCharts';
 import { RecentTransactions } from '@/features/spending/RecentTransactions';
-import { formatAgo, formatMonthDelta, formatMoney } from '@/features/spending/format';
+import { formatAgo, formatMonthDelta, formatMoney, formatShortDate } from '@/features/spending/format';
 import { hasSpendingData } from '@/features/spending/freshness';
 import { useSpendingSummary } from '@/features/spending/useSpendingSummary';
 import { spendingService } from '@/services/spending';
@@ -28,6 +28,38 @@ function Panel({ title, children, className = '' }: { title: string; children: R
       <h2 className="text-base font-medium text-cp-text tracking-tight mb-4">{title}</h2>
       {children}
     </section>
+  );
+}
+
+/** Deposits and other money in. Shown apart from spend; never subtracted from it. */
+function MoneyIn({ moneyIn, currency }: { moneyIn: SpendingMoneyIn; currency: string }) {
+  return (
+    <div data-testid="money-in">
+      <p className="text-2xl font-medium text-cp-text tabular-nums">{formatMoney(moneyIn.month.total, currency)}</p>
+      <p className="mb-3 text-xs text-cp-muted">
+        {moneyIn.month.count} deposit(s) this month. Transfers between your own accounts and card payments are left
+        out, and none of this is subtracted from spending.
+        {moneyIn.otherCurrencies.length > 0
+          ? ` Also: ${moneyIn.otherCurrencies
+              .map((o) => `${formatMoney(o.monthTotal, o.currency)} ${formatCurrencyCode(o.currency)}`)
+              .join(', ')}.`
+          : ''}
+      </p>
+      {moneyIn.recent.length > 0 ? (
+        <ul className="divide-y divide-cp-border" aria-label="Money in">
+          {moneyIn.recent.map((r) => (
+            <li key={r.id} className="flex items-center gap-3 py-2 text-sm">
+              <span className="w-16 shrink-0 text-xs text-cp-muted">{formatShortDate(r.date)}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-cp-text">{r.description || 'Deposit'}</span>
+                <span className="block truncate text-xs text-cp-muted">{r.accountLabel}</span>
+              </span>
+              <span className="tabular-nums text-cp-gain">{formatMoney(r.amount, r.currency)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }
 
@@ -224,6 +256,12 @@ export default function SpendingPage() {
                 onCategoryChange={handleCategoryChange}
               />
             </Panel>
+
+            {summary.moneyIn && (summary.moneyIn.month.count > 0 || summary.moneyIn.recent.length > 0) ? (
+              <Panel title="Money in this month">
+                <MoneyIn moneyIn={summary.moneyIn} currency={summary.currency} />
+              </Panel>
+            ) : null}
 
             {summary.otherCurrencies.length > 0 ? (
               <p className="text-xs text-cp-muted" data-testid="other-currencies">
