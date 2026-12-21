@@ -14,12 +14,28 @@ import {
   type StatementRow,
 } from './contract';
 import { csvToRows, guessMapping, looksLikeHeader, parseCsv, type CsvMapping, type DateOrder } from './statementCsv';
+import {
+  BANK_PROFILES,
+  columnShapes,
+  detectProfile,
+  formatKey,
+  headerIsShareable,
+  profileById,
+  type BankProfile,
+  type BankProfileId,
+  type ProfileGroup,
+} from './bankProfiles';
+import type { SavedCsvMapping } from '@/services/gmail';
+
+export type StatementBankChoice = BankProfileId | 'other';
 
 interface StatementImportModalProps {
   open: boolean;
   onClose: () => void;
   /** Rows were imported; the page can refresh. */
   onImported: (result: StatementImportResult) => void;
+  /** Skip the bank chooser (Add connection already knows the bank). */
+  initialBank?: StatementBankChoice;
 }
 
 type NewAccount = { bankName: string; accountType: StatementAccountType; last4: string; currency: string };
@@ -40,7 +56,7 @@ async function fileToBase64(file: File): Promise<string> {
 }
 
 function accountLabel(a: SpendingAccount): string {
-  const via = a.source === 'plaid' ? 'Plaid' : a.source === 'gmail' ? 'Gmail' : 'statement';
+  const via = a.source === 'plaid' ? 'Plaid' : a.source === 'gmail' ? 'Gmail' : a.source === 'shortcut' ? 'iPhone' : 'statement';
   return `${a.name ?? a.institution}${a.last4 ? ` ••${a.last4}` : ''} (${a.currency}, ${via})`;
 }
 
@@ -49,7 +65,25 @@ function accountLabel(a: SpendingAccount): string {
  * browser) or a PDF (read on the server). Rows already in CapitalPulse from
  * Plaid or Gmail are matched and counted once.
  */
-export function StatementImportModal({ open, onClose, onImported }: StatementImportModalProps) {
+/** An existing account for this bank group: same last 4 (when known) and bank name. */
+function matchAccount(accounts: SpendingAccount[], g: ProfileGroup): string {
+  const bank = g.account.bankName.toLowerCase();
+  const sameBank = (a: SpendingAccount) => a.institution.toLowerCase().includes(bank) && a.currency === g.account.currency;
+  const hit = g.account.last4
+    ? accounts.find((a) => a.last4 === g.account.last4 && a.currency === g.account.currency)
+    : accounts.filter(sameBank).length === 1
+      ? accounts.find(sameBank)
+      : undefined;
+  return hit?.id ?? 'new';
+}
+
+export function StatementImportModal({ open, onClose, onImported, initialBank }: StatementImportModalProps) {
+  const [bank, setBank] = useState<StatementBankChoice | null>(initialBank ?? null);
+  const [profileGroups, setProfileGroups] = useState<{ profile: BankProfile; groups: ProfileGroup[]; skipped: number } | null>(null);
+  const [groupAccounts, setGroupAccounts] = useState<string[]>([]);
+  const [savedMappings, setSavedMappings] = useState<SavedCsvMapping[]>([]);
+  const [mappingNote, setMappingNote] = useState<string | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
   const [rows, setRows] = useState<StatementRow[] | null>(null);
   const [csv, setCsv] = useState<{ header: string[]; data: string[][] } | null>(null);
   const [mapping, setMapping] = useState<CsvMapping | null>(null);
@@ -73,6 +107,12 @@ export function StatementImportModal({ open, onClose, onImported }: StatementImp
         if (list[0]) setAccountId(list[0].id);
       })
       .catch(() => undefined);
+    gmailService
+      .listCsvMappings()
+      .then((m) => {
+        if (!ctrl.signal.aborted) setSavedMappings(m);
+      })
+      .catch(() => undefined);
     return () => ctrl.abort();
   }, [open]);
 
@@ -86,6 +126,9 @@ export function StatementImportModal({ open, onClose, onImported }: StatementImp
     setRows(null);
     setCsv(null);
     setMapping(null);
+    setProfileGroups(null);
+    setGroupAccounts([]);
+    setMappingNote(null);
     setPdfBusy(false);
     setResult(null);
     setError(null);
@@ -93,8 +136,11 @@ export function StatementImportModal({ open, onClose, onImported }: StatementImp
 
   const close = () => {
     reset();
+    setBank(initialBank ?? null);
     onClose();
   };
+
+  const profile = bank && bank !== 'other' ? profileById(bank) : null;
 
   const onCsv = async (file: File) => {
     reset();
@@ -107,8 +153,65 @@ export function StatementImportModal({ open, onClose, onImported }: StatementImp
     const hasHeader = looksLikeHeader(first);
     const header = hasHeader ? first : first.map((_, i) => `Column ${i + 1}`);
     const data = hasHeader ? all.slice(1) : all;
+    // Known bank export: fixed rules, no column screen.
+    const known = hasHeader ? detectProfile(header) : null;
+    if (known) {
+      const converted = known.convert(header, data);
+      if (known.id !== bank) setBank(known.id);
+      setProfileGroups({ profile: known, ...converted });
+      setGroupAccounts(converted.groups.map((g) => matchAccount(accounts, g)));
+      return;
+    }
     setCsv({ header, data });
-    setMapping(guessMapping(header, data.slice(0, 50)));
+    const saved = hasHeader ? savedMappings.find((m) => m.formatKey === formatKey(header)) : undefined;
+    if (saved) {
+      setMapping(saved.mapping);
+      setMappingNote(`Using the columns you confirmed last time for ${saved.bankName}.`);
+    } else {
+      setMapping(guessMapping(header, data.slice(0, 50)));
+      if (profile) setMappingNote(`This doesn't look like a ${profile.name} download. Check the columns below.`);
+    }
+  };
+
+  const suggestColumns = async () => {
+    if (!csv) return;
+    setAiBusy(true);
+    setError(null);
+    try {
+      const m = await gmailService.suggestCsvMapping(csv.header, columnShapes(csv.header.length, csv.data.slice(0, 50)));
+      setMapping(m);
+      setMappingNote('Columns suggested. Check the preview before importing.');
+    } catch (e: unknown) {
+      setError(friendlyError(e, "Couldn't work out the columns. Pick them yourself."));
+    } finally {
+      setAiBusy(false);
+    }
+  };
+
+  const groupInput = (g: ProfileGroup, choice: string): StatementAccountInput =>
+    choice !== 'new' ? { accountId: choice } : { ...g.account };
+
+  const importGroups = async () => {
+    if (!profileGroups) return;
+    setError(null);
+    setImporting(true);
+    const total: StatementImportResult = { imported: 0, skipped: 0, duplicatesFlagged: 0, accountId: '' };
+    try {
+      for (const [i, g] of profileGroups.groups.entries()) {
+        if (g.rows.length === 0) continue;
+        const r = await gmailService.importStatement(groupInput(g, groupAccounts[i] ?? 'new'), g.rows);
+        total.imported += r.imported;
+        total.skipped += r.skipped;
+        total.duplicatesFlagged += r.duplicatesFlagged;
+        total.accountId = r.accountId;
+      }
+      setResult(total);
+      onImported(total);
+    } catch (e: unknown) {
+      setError(friendlyError(e, "Couldn't import the statement. Try again."));
+    } finally {
+      setImporting(false);
+    }
   };
 
   const onPdf = async (file: File) => {
@@ -179,6 +282,11 @@ export function StatementImportModal({ open, onClose, onImported }: StatementImp
       const r = await gmailService.importStatement(account, previewRows);
       setResult(r);
       onImported(r);
+      // Remember confirmed CSV columns for this format (best effort).
+      if (csv && mapping && headerIsShareable(csv.header)) {
+        const name = 'bankName' in account ? account.bankName : (accounts.find((a) => a.id === accountId)?.institution ?? 'Bank');
+        void gmailService.saveCsvMapping(formatKey(csv.header), name.slice(0, 100), mapping).catch(() => undefined);
+      }
     } catch (e: unknown) {
       setError(friendlyError(e, "Couldn't import the statement. Try again."));
     } finally {
@@ -221,8 +329,7 @@ export function StatementImportModal({ open, onClose, onImported }: StatementImp
               Import a statement
             </h2>
             <p className="mt-1 text-sm text-cp-muted">
-              Fill in history that alert emails missed. Download a CSV or PDF statement from your bank's website.
-              Transactions already in CapitalPulse are matched and counted once.
+              Fill in history that alerts missed. Transactions already in CapitalPulse are matched and counted once.
             </p>
           </div>
           <button type="button" onClick={close} aria-label="Close" className="text-cp-muted hover:text-cp-text">
@@ -246,8 +353,65 @@ export function StatementImportModal({ open, onClose, onImported }: StatementImp
               </Button>
             </div>
           </div>
+        ) : bank == null ? (
+          <div data-testid="bank-chooser">
+            <p className="mb-3 text-sm text-cp-text">Which bank is the statement from?</p>
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {BANK_PROFILES.map((p) => (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    onClick={() => setBank(p.id)}
+                    className="flex w-full items-center gap-3 rounded-cp border border-cp-border px-3 py-3 text-left text-sm text-cp-text transition-colors hover:border-cp-accent"
+                  >
+                    <AppIcon name="bank" size={16} className="text-cp-muted" />
+                    {p.name}
+                  </button>
+                </li>
+              ))}
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setBank('other')}
+                  className="flex w-full items-center gap-3 rounded-cp border border-cp-border px-3 py-3 text-left text-sm text-cp-text transition-colors hover:border-cp-accent"
+                >
+                  <AppIcon name="csv" size={16} className="text-cp-muted" />
+                  Another bank
+                </button>
+              </li>
+            </ul>
+          </div>
         ) : (
           <>
+            {!csv && !rows && !profileGroups ? (
+              <div className="mb-4 rounded-cp border border-cp-border bg-cp-canvas p-4" data-testid="download-steps">
+                <div className="flex items-center justify-between gap-3">
+                  <h3 className="text-sm font-medium text-cp-text">
+                    {profile ? `Get your ${profile.name} CSV` : 'Get a CSV or PDF from your bank'}
+                  </h3>
+                  {!initialBank ? (
+                    <button type="button" className="text-xs text-cp-accent underline underline-offset-2" onClick={() => setBank(null)}>
+                      Change bank
+                    </button>
+                  ) : null}
+                </div>
+                {profile ? (
+                  <>
+                    <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-cp-muted">
+                      {profile.steps.map((step) => (
+                        <li key={step}>{step}</li>
+                      ))}
+                    </ol>
+                    <p className="mt-2 text-xs text-cp-muted">{profile.note}</p>
+                  </>
+                ) : (
+                  <p className="mt-2 text-sm text-cp-muted">
+                    Most banks have a Download or Export option next to the transactions list on their website. Choose
+                    CSV if offered; otherwise a PDF statement works. You confirm the columns before anything is saved.
+                  </p>
+                )}
+              </div>
+            ) : null}
             <div className="flex flex-wrap gap-3">
               <label className="flex cursor-pointer items-center gap-2 rounded-cp border border-cp-border px-3 py-2 text-sm text-cp-text hover:border-cp-border-strong">
                 <AppIcon name="csv" size={16} className="text-cp-muted" />
@@ -290,6 +454,77 @@ export function StatementImportModal({ open, onClose, onImported }: StatementImp
                 <AppIcon name="spinner" size={16} className="animate-spin text-cp-accent" />
                 Reading the PDF. This can take a minute…
               </p>
+            ) : null}
+
+            {mappingNote ? (
+              <p role="status" className="mt-4 text-sm text-cp-text" data-testid="mapping-note">
+                {mappingNote}
+              </p>
+            ) : null}
+            {csv && mapping && headerIsShareable(csv.header) && csv.header.some((h) => !/^Column \d+$/.test(h)) ? (
+              <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-cp-muted">
+                <Button type="button" size="sm" variant="secondary" loading={aiBusy} onClick={() => void suggestColumns()}>
+                  Suggest columns
+                </Button>
+                <span>Sends only the column names and a label like “date” or “money” for each. Never your transactions.</span>
+              </div>
+            ) : null}
+
+            {profileGroups ? (
+              <div className="mt-4" data-testid="profile-preview">
+                <p className="text-sm text-cp-text" data-testid="preview-summary">
+                  {profileGroups.profile.name} file:{' '}
+                  {profileGroups.groups.reduce((n, g) => n + g.rows.length, 0)} transaction(s) in {profileGroups.groups.length}{' '}
+                  account(s).
+                  {profileGroups.skipped ? ` ${profileGroups.skipped} row(s) couldn't be read.` : ''}
+                </p>
+                <ul className="mt-3 space-y-3">
+                  {profileGroups.groups.map((g, i) => (
+                    <li key={g.label} className="rounded-cp border border-cp-border p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-medium text-cp-text">{g.label}</span>
+                        <span className="text-xs text-cp-muted">
+                          {g.rows.filter((r) => r.direction === 'debit').length} out,{' '}
+                          {g.rows.filter((r) => r.direction === 'credit').length} in
+                        </span>
+                      </div>
+                      <label className="mt-2 flex flex-col gap-1 text-xs text-cp-muted">
+                        Import into
+                        <select
+                          className={field}
+                          value={groupAccounts[i] ?? 'new'}
+                          data-testid={`group-account-${i}`}
+                          onChange={(e) =>
+                            setGroupAccounts((prev) => prev.map((v, j) => (j === i ? e.target.value : v)))
+                          }
+                        >
+                          {accounts.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {accountLabel(a)}
+                            </option>
+                          ))}
+                          <option value="new">New: {g.label}</option>
+                        </select>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-xs text-cp-muted">
+                  Only the last 4 digits of account numbers are kept. Transfers, card payments and deposits are kept but
+                  not counted as spending.
+                </p>
+                <div className="mt-4">
+                  <Button
+                    type="button"
+                    size="sm"
+                    loading={importing}
+                    disabled={profileGroups.groups.every((g) => g.rows.length === 0)}
+                    onClick={() => void importGroups()}
+                  >
+                    Import {profileGroups.groups.reduce((n, g) => n + g.rows.length, 0)} transaction(s)
+                  </Button>
+                </div>
+              </div>
             ) : null}
 
             {csv && mapping ? (

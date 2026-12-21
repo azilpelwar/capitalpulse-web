@@ -13,6 +13,8 @@ import type {
   StatementImportResult,
   StatementRow,
 } from '@/features/gmail/contract';
+import type { CsvShape } from '@/features/gmail/bankProfiles';
+import type { CsvMapping } from '@/features/gmail/statementCsv';
 
 function required<T>(value: T | undefined, message: string): T {
   if (value === undefined) throw new Error(message);
@@ -121,7 +123,41 @@ export async function getStatementPdfJob(jobId: string, signal?: AbortSignal): P
   return required(res, "Couldn't read the PDF");
 }
 
+export interface SavedCsvMapping {
+  formatKey: string;
+  bankName: string;
+  mapping: CsvMapping;
+}
+
+export async function listCsvMappings(): Promise<SavedCsvMapping[]> {
+  const res = await apiRequest<{ mappings: SavedCsvMapping[] }>('/spending/statements/mappings', {
+    fallbackMessage: "Couldn't load saved column mappings",
+  });
+  return required(res, "Couldn't load saved column mappings").mappings;
+}
+
+export async function saveCsvMapping(formatKey: string, bankName: string, mapping: CsvMapping): Promise<void> {
+  await apiRequest<{ saved: boolean }>('/spending/statements/mappings', {
+    method: 'PUT',
+    body: { formatKey, bankName, mapping },
+    fallbackMessage: "Couldn't save the column mapping",
+  });
+}
+
+/** Sends header names and masked shapes only (see features/gmail/bankProfiles.ts). */
+export async function suggestCsvMapping(headers: string[], shapes: CsvShape[]): Promise<CsvMapping> {
+  const res = await apiRequest<{ mapping: CsvMapping }>('/spending/statements/map-columns', {
+    method: 'POST',
+    body: { headers, shapes },
+    fallbackMessage: "Couldn't work out the columns",
+  });
+  return required(res, "Couldn't work out the columns").mapping;
+}
+
 export const gmailService = {
+  listCsvMappings,
+  saveCsvMapping,
+  suggestCsvMapping,
   getGmailStatus,
   getGmailAuthUrl,
   connectGmail,

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ApiError } from '@/lib/api/errors';
 
@@ -6,6 +6,9 @@ const listSpendingAccounts = vi.fn();
 const importStatement = vi.fn();
 const uploadStatementPdf = vi.fn();
 const getStatementPdfJob = vi.fn();
+const listCsvMappings = vi.fn();
+const saveCsvMapping = vi.fn();
+const suggestCsvMapping = vi.fn();
 
 vi.mock('@/services/gmail', () => ({
   gmailService: {
@@ -13,6 +16,9 @@ vi.mock('@/services/gmail', () => ({
     importStatement: (...a: unknown[]) => importStatement(...a),
     uploadStatementPdf: (...a: unknown[]) => uploadStatementPdf(...a),
     getStatementPdfJob: (...a: unknown[]) => getStatementPdfJob(...a),
+    listCsvMappings: (...a: unknown[]) => listCsvMappings(...a),
+    saveCsvMapping: (...a: unknown[]) => saveCsvMapping(...a),
+    suggestCsvMapping: (...a: unknown[]) => suggestCsvMapping(...a),
   },
 }));
 
@@ -23,6 +29,10 @@ function file(name: string, text: string, type: string): File {
 }
 
 describe('StatementImportModal', () => {
+  beforeEach(() => {
+    listCsvMappings.mockResolvedValue([]);
+    saveCsvMapping.mockResolvedValue(undefined);
+  });
   afterEach(() => {
     vi.clearAllMocks();
     vi.useRealTimers();
@@ -32,7 +42,7 @@ describe('StatementImportModal', () => {
     listSpendingAccounts.mockResolvedValue([]);
     importStatement.mockResolvedValue({ imported: 2, skipped: 0, duplicatesFlagged: 1, accountId: 'ba_1' });
     const onImported = vi.fn();
-    render(<StatementImportModal open onClose={vi.fn()} onImported={onImported} />);
+    render(<StatementImportModal open onClose={vi.fn()} onImported={onImported} initialBank="other" />);
 
     const csv = 'Date,Description,Amount\n2026-12-01,EXAMPLE GROCER,-45.10\n2026-12-02,REFUND SHOP,5.00\n';
     fireEvent.change(screen.getByTestId('csv-input'), { target: { files: [file('s.csv', csv, 'text/csv')] } });
@@ -58,7 +68,7 @@ describe('StatementImportModal', () => {
 
   it('flipping the sign convention flips debit and credit', async () => {
     listSpendingAccounts.mockResolvedValue([]);
-    render(<StatementImportModal open onClose={vi.fn()} onImported={vi.fn()} />);
+    render(<StatementImportModal open onClose={vi.fn()} onImported={vi.fn()} initialBank="other" />);
     const csv = 'Date,Description,Amount\n2026-12-01,A,-1\n2026-12-02,B,-2\n2026-12-03,C,3\n';
     fireEvent.change(screen.getByTestId('csv-input'), { target: { files: [file('s.csv', csv, 'text/csv')] } });
     expect(await screen.findByTestId('preview-summary')).toHaveTextContent('2 money out, 1 money in');
@@ -84,7 +94,7 @@ describe('StatementImportModal', () => {
       },
     });
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    render(<StatementImportModal open onClose={vi.fn()} onImported={vi.fn()} />);
+    render(<StatementImportModal open onClose={vi.fn()} onImported={vi.fn()} initialBank="other" />);
     await act(async () => {
       await Promise.resolve();
     });
@@ -105,10 +115,89 @@ describe('StatementImportModal', () => {
     uploadStatementPdf.mockRejectedValue(
       new ApiError('x', { status: 422, body: { error: { code: 'PDF_PASSWORD', message: 'This PDF is password-protected.' } } }),
     );
-    render(<StatementImportModal open onClose={vi.fn()} onImported={vi.fn()} />);
+    render(<StatementImportModal open onClose={vi.fn()} onImported={vi.fn()} initialBank="other" />);
     fireEvent.change(screen.getByTestId('pdf-input'), {
       target: { files: [file('s.pdf', '%PDF-1.7', 'application/pdf')] },
     });
     expect(await screen.findByRole('alert')).toHaveTextContent('This PDF is password-protected.');
+  });
+
+  it('asks which bank, then shows where to download that bank\'s CSV', () => {
+    listSpendingAccounts.mockResolvedValue([]);
+    render(<StatementImportModal open onClose={vi.fn()} onImported={vi.fn()} />);
+    expect(screen.getByTestId('bank-chooser')).toBeInTheDocument();
+    expect(screen.queryByTestId('csv-input')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'PC Financial Mastercard' }));
+    expect(screen.getByTestId('download-steps')).toHaveTextContent('Select Export CSV');
+    fireEvent.click(screen.getByRole('button', { name: 'Change bank' }));
+    expect(screen.getByTestId('bank-chooser')).toBeInTheDocument();
+  });
+
+  it('reads an RBC download with fixed rules, splits accounts, and keeps only last 4', async () => {
+    listSpendingAccounts.mockResolvedValue([
+      { id: 'ba_visa', institution: 'RBC', name: null, accountType: 'credit_card', last4: '9876', currency: 'CAD', source: 'gmail' },
+    ]);
+    importStatement.mockResolvedValue({ imported: 1, skipped: 0, duplicatesFlagged: 0, accountId: 'x' });
+    render(<StatementImportModal open onClose={vi.fn()} onImported={vi.fn()} initialBank="rbc" />);
+    await waitFor(() => expect(listSpendingAccounts).toHaveBeenCalled());
+    const csv = [
+      'Account Type,"Account Number","Transaction Date","Cheque Number","Description 1","Description 2","CAD$","USD$"',
+      'Chequing,00000-0001234,8/3/2026,,"EXAMPLE GROCER",,-50.00,,',
+      'Visa,4500000000009876,9/3/2026,,"EXAMPLE SOFTWARE","5.00 USD @ 1.400000000000",-7.00,,',
+    ].join('\n');
+    fireEvent.change(screen.getByTestId('csv-input'), { target: { files: [file('rbc.csv', csv, 'text/csv')] } });
+    expect(await screen.findByTestId('preview-summary')).toHaveTextContent('2 transaction(s) in 2 account(s)');
+    expect(screen.queryByTestId('csv-mapping')).not.toBeInTheDocument();
+    expect(screen.getByTestId('group-account-0')).toHaveValue('new');
+    expect(screen.getByTestId('group-account-1')).toHaveValue('ba_visa');
+    fireEvent.click(screen.getByRole('button', { name: /Import 2 transaction/ }));
+    await waitFor(() => expect(importStatement).toHaveBeenCalledTimes(2));
+    expect(importStatement).toHaveBeenNthCalledWith(
+      1,
+      { bankName: 'RBC', accountType: 'checking', last4: '1234', currency: 'CAD' },
+      [{ date: '2026-08-03', description: 'EXAMPLE GROCER', amount: 50, direction: 'debit' }],
+    );
+    expect(importStatement).toHaveBeenNthCalledWith(2, { accountId: 'ba_visa' }, [
+      { date: '2026-09-03', description: 'EXAMPLE SOFTWARE', amount: 7, direction: 'debit' },
+    ]);
+    expect(JSON.stringify(importStatement.mock.calls)).not.toContain('4500000000009876');
+  });
+
+  it('reuses a saved mapping for a known format and saves the confirmed one after import', async () => {
+    listSpendingAccounts.mockResolvedValue([]);
+    const { formatKey } = await import('./bankProfiles');
+    listCsvMappings.mockResolvedValue([
+      {
+        formatKey: formatKey(['When', 'What', 'Out', 'In']),
+        bankName: 'Example Bank',
+        mapping: { date: 0, description: 1, amount: null, debit: 2, credit: 3, negativeIsSpend: false, dateOrder: 'DMY' },
+      },
+    ]);
+    importStatement.mockResolvedValue({ imported: 1, skipped: 0, duplicatesFlagged: 0, accountId: 'x' });
+    render(<StatementImportModal open onClose={vi.fn()} onImported={vi.fn()} initialBank="other" />);
+    await waitFor(() => expect(listCsvMappings).toHaveBeenCalled());
+    fireEvent.change(screen.getByTestId('csv-input'), {
+      target: { files: [file('x.csv', 'When,What,Out,In\n03/08/2026,EXAMPLE,12.00,\n', 'text/csv')] },
+    });
+    expect(await screen.findByTestId('mapping-note')).toHaveTextContent('Example Bank');
+    expect(screen.getByTestId('preview-summary')).toHaveTextContent('1 money out');
+    fireEvent.change(screen.getByPlaceholderText('RBC'), { target: { value: 'Example Bank' } });
+    fireEvent.click(screen.getByRole('button', { name: /Import 1 transaction/ }));
+    await waitFor(() => expect(saveCsvMapping).toHaveBeenCalled());
+    expect(importStatement.mock.calls[0]?.[1]).toEqual([{ date: '2026-08-03', description: 'EXAMPLE', amount: 12, direction: 'debit' }]);
+  });
+
+  it('Suggest columns sends header names and shapes, never values', async () => {
+    listSpendingAccounts.mockResolvedValue([]);
+    suggestCsvMapping.mockResolvedValue({ date: 1, description: 0, amount: 2, debit: null, credit: null, negativeIsSpend: true, dateOrder: 'YMD' });
+    render(<StatementImportModal open onClose={vi.fn()} onImported={vi.fn()} initialBank="other" />);
+    fireEvent.change(screen.getByTestId('csv-input'), {
+      target: { files: [file('x.csv', 'Narrative,Posted,Value\nEXAMPLE SHOP,2026-12-01,-45.10\n', 'text/csv')] },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Suggest columns' }));
+    await waitFor(() => expect(suggestCsvMapping).toHaveBeenCalled());
+    expect(suggestCsvMapping).toHaveBeenCalledWith(['Narrative', 'Posted', 'Value'], ['text', 'date-iso', 'money-negative']);
+    expect(JSON.stringify(suggestCsvMapping.mock.calls)).not.toMatch(/EXAMPLE|45\.10|2026/);
+    expect(await screen.findByTestId('mapping-note')).toHaveTextContent('Columns suggested');
   });
 });
