@@ -2,12 +2,8 @@ import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import {
-  CHAT_PREFILL_MAX_LENGTH,
-  chatPrefillHref,
-  readChatPrefill,
-  useChatPrefill,
-} from '@/features/chat/prefill';
+import { useChatPrefill } from '@/features/chat/prefill';
+import { CHAT_PREFILL_MAX_LENGTH, chatPrefillHref, readChatPrefill } from '@/utils/chatPrefill';
 
 function Composer() {
   const [value, setValue] = useState('');

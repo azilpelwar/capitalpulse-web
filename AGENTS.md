@@ -24,6 +24,7 @@ CapitalPulse is a multi-currency (USD / CAD / INR) portfolio tracker with an AI 
 | Tests | `npm test` |
 | Build | `npm run build` (output `build/`) |
 | Everything CI runs | `npm run ci` |
+| UI check (screenshots, sideways scroll, console errors; phone + desktop) | `npm run ui:check` |
 
 Env vars (see `.env.example`; only `src/config/env.ts` reads them): `REACT_APP_API_BASE_URL`, `REACT_APP_CLERK_PUBLISHABLE_KEY`, `REACT_APP_PLAID_ENV`.
 
@@ -50,6 +51,7 @@ src/
     settings/   Settings (saves are TODO)
   components/ui Shared UI primitives
   design/       Design tokens, BrandMark, chart theme, icons
+  dev/          DEV-only /dev/app preview: real pages, fixture data, no Clerk (fixtures in dev/fixtures)
   contexts/     Auth, Currency, Portfolio providers
   lib/api/      HTTP client, auth headers, errors
   services/     Thin API wrappers per domain
@@ -76,7 +78,7 @@ docs/           Config, data formats, design-system guide, agent-build-log.md, m
 - Never render raw server error bodies or stack traces to users; show a friendly message.
 - Money: always convert through `CurrencyContext` / `utils/fx` before summing across currencies.
 - AI writes go through the ConfirmCard flow; the UI never performs a write the user didn't confirm.
-- DEV-only routes and mocks (`/dev/chat`, `?mockChat=`) must stay behind `import.meta.env.DEV`.
+- DEV-only routes and mocks (`/dev/chat`, `/dev/app`, `?mockChat=`) must stay behind `import.meta.env.DEV`. Fixture data is invented, never real user data.
 
 ## How this was built
 
@@ -87,4 +89,4 @@ docs/           Config, data formats, design-system guide, agent-build-log.md, m
 
 ## More docs
 
-`design_system.md`, `docs/DESIGN_SYSTEM_GUIDE.md`, `docs/CONFIGURATION.md`, `docs/DATA_FORMATS.md`, `docs/e2e-checklist.md`, `docs/KITE_INTEGRATION.md`, `docs/SPENDING_DASHBOARD.md`.
+`design_system.md`, `docs/DESIGN_SYSTEM_GUIDE.md`, `docs/UI_REDESIGN_FOUNDATIONS.md` (shared redesign components, `/dev/app` preview, `ui:check`), `docs/CONFIGURATION.md`, `docs/DATA_FORMATS.md`, `docs/e2e-checklist.md`, `docs/KITE_INTEGRATION.md`, `docs/SPENDING_DASHBOARD.md`.

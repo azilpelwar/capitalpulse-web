@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { labelStep, niceCeil } from '@/design/charts/barScale';
+import { useAmountsHidden } from '@/contexts/useAmountsHidden';
 import { useElementWidth } from '@/hooks/useElementWidth';
 
 export interface BarDatum {
@@ -54,6 +55,8 @@ export function BarChart({
   width: fixedWidth,
   className = '',
 }: BarChartProps) {
+  // Re-render when "hide amounts" flips, so `formatValue` is asked again even under a memoised parent.
+  useAmountsHidden();
   const plotRef = useRef<HTMLDivElement>(null);
   const measured = useElementWidth(plotRef);
   const plotWidth = fixedWidth ?? measured;

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { BarChart, type BarDatum } from '@/design/charts/BarChart';
 import { labelStep, niceCeil } from '@/design/charts/barScale';
 import { formatChartMoney } from '@/design/charts/chartTheme';
@@ -87,6 +87,13 @@ describe('BarChart', () => {
     expect(bar).toHaveAccessibleName('October 2026: CA$••••, Last year: CA$••••');
     fireEvent.mouseEnter(bar);
     expect(screen.getByRole('tooltip')).toHaveTextContent('This year: CA$••••');
+  });
+
+  it('re-masks by itself when amounts are hidden after it rendered', () => {
+    const { container } = renderChart();
+    expect(container.querySelector('[data-axis="y"]')).toHaveTextContent('CA$2,500');
+    act(() => setAmountsHidden(true));
+    expect(container.querySelector('[data-axis="y"]')?.textContent).not.toMatch(/\d/);
   });
 
   it('copes with an empty series and with negative values', () => {

@@ -89,6 +89,12 @@ export const ROUTES = [
     name: 'components',
     path: '/dev/app/components',
     steps: [
+      // Hide amounts masks chart axes too; then restore.
+      { tap: HIDE },
+      { expectText: 'CA$••••' },
+      { expectNoText: 'CA$5,000' },
+      { tap: SHOW },
+      { expectText: 'CA$5,000' },
       { tap: 'role=radio[name="1Y"]' },
       { expectVisible: 'role=radio[name="1Y"][checked]' },
       { scroll: '[data-tile]' },

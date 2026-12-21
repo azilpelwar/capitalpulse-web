@@ -13,6 +13,7 @@
  */
 import type { ReactNode } from 'react';
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
+import { AmountsAware } from '@/app/AmountsAware';
 import { AppLayout } from '@/app/AppLayout';
 import { APP_PAGE_ROUTES } from '@/app/appPages';
 import { AuthContext, type AuthContextValue } from '@/contexts/useAuth';
@@ -103,7 +104,7 @@ export function DevApp() {
             {APP_PAGE_ROUTES.map((page) => (
               <Route key={page.path} path={page.path} element={page.element} />
             ))}
-            <Route path="/components" element={<ComponentGallery />} />
+            <Route path="/components" element={<AmountsAware><ComponentGallery /></AmountsAware>} />
           </Route>
 
           <Route path="/home" element={<Auth value={DEV_SIGNED_OUT}><LandingPage /></Auth>} />

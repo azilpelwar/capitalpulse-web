@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { AppIcon, type AppIconName } from '@/design/Icons';
-import { chatPrefillHref } from '@/features/chat/prefill';
+import { chatPrefillHref } from '@/utils/chatPrefill';
 
 export interface InsightAction {
   label: string;
