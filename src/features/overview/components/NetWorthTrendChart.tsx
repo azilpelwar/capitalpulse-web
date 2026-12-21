@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Button } from '@/components/ui/Button';
-import { formatChartMoney, TimeSeriesChart } from '@/design/charts';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { TimeSeriesChart } from '@/design/charts';
+import { Flag } from '@/design/Flag';
+import { Segmented } from '@/design/Segmented';
 import { useDisplayCurrency } from '@/hooks/useDisplayCurrency';
 import { isAbortError } from '@/lib/api/errors';
 import { analyticsService } from '@/services/analytics';
@@ -9,15 +10,31 @@ import type {
   AnalyticsSummary,
   HistoryRange,
   NetWorthHistory,
+  NetWorthHistoryPoint,
   NetWorthPoint,
+  NetWorthPointSource,
   Performance,
 } from '@/types/analytics';
 import type { CurrencyCode } from '@/types/currency';
 import { historySubtitle } from '@/features/overview/components/netWorthHistorySubtitle';
+import { OverviewCard, SEGMENTED_TOUCH } from '@/features/overview/components/OverviewCard';
+import {
+  formatDay,
+  formatMoney,
+  formatSignedMoney,
+  gainLossClass,
+} from '@/features/overview/overviewFormat';
 import { convertMixedCurrencyTotals } from '@/utils/currencyTotals';
 
 const HISTORY_RANGES: readonly HistoryRange[] = ['1M', '3M', '6M', '1Y'];
+const RANGE_OPTIONS = HISTORY_RANGES.map((range) => ({ value: range, label: range }));
 export const NET_WORTH_CHART_HEIGHT = 280;
+
+const SOURCE_LABEL: Record<NetWorthPointSource, string> = {
+  actual: 'Actual',
+  rebuilt: 'Rebuilt from transactions',
+  estimated: 'Estimated',
+};
 
 interface NetWorthTrendChartProps {
   summary?: AnalyticsSummary;
@@ -33,19 +50,21 @@ interface HistoryRequestResult {
   failed: boolean;
 }
 
+function pointSource(point: NetWorthHistoryPoint): NetWorthPointSource {
+  return point.source ?? (point.estimated ? 'estimated' : 'actual');
+}
+
 /**
- * Net-worth area chart. Plots server history for the display currency.
- * Never draws a made-up curve: with no history it says why instead.
+ * Net worth trend on TradingView Lightweight Charts. Plots the server history
+ * for the display currency as returned (its last point is today's total), and
+ * never draws a made-up curve: with no history it says why instead.
+ * The headline follows the pointer: hover, or tap on a phone, to read a day.
  */
-const NetWorthTrendChart = ({
-  summary,
-  allocation,
-  performance,
-  currency,
-}: NetWorthTrendChartProps) => {
+const NetWorthTrendChart = ({ summary, allocation, performance, currency }: NetWorthTrendChartProps) => {
   const { displayCurrency, convertAmount } = useDisplayCurrency(currency);
   const [range, setRange] = useState<HistoryRange>('1Y');
   const [result, setResult] = useState<HistoryRequestResult | null>(null);
+  const [hoverDate, setHoverDate] = useState<string | null>(null);
 
   const converted = useMemo(
     () =>
@@ -111,15 +130,37 @@ const NetWorthTrendChart = ({
           ? 'error'
           : 'empty';
 
-  const series = useMemo(
-    () => (status === 'ready' && matched?.history ? plotHistory(matched.history) : []),
+  const points = useMemo(
+    () =>
+      status === 'ready' && matched?.history
+        ? [...matched.history.points].sort((a, b) => a.date.localeCompare(b.date))
+        : [],
     [status, matched],
   );
+  // Map server points onto Lightweight Charts' `time` field. Values stay as returned.
+  const series = useMemo<NetWorthPoint[]>(
+    () => points.map((point) => ({ time: point.date, value: point.value })),
+    [points],
+  );
+
+  const onHover = useCallback((point: NetWorthPoint | null) => setHoverDate(point?.time ?? null), []);
 
   // Nothing to show at all (no holdings): leave the card out, as before.
   if (status === 'empty' && converted.totalValue === 0) return null;
 
-  const positive = converted.dayChangePercentage >= 0;
+  const first = points[0];
+  const last = points[points.length - 1];
+  const hovered = hoverDate ? (points.find((point) => point.date === hoverDate) ?? null) : null;
+
+  // Today's total: the history's own last point, which the server keeps equal to the summary.
+  const todayValue =
+    status === 'ready' ? (matched?.history?.current?.value ?? last?.value ?? converted.totalValue) : converted.totalValue;
+  const shown = hovered ?? null;
+  const headlineValue = shown ? shown.value : todayValue;
+  const change = first ? (shown ? shown.value : todayValue) - first.value : null;
+  const changePercent = first && first.value > 0 && change != null ? (change / first.value) * 100 : null;
+  const rangeUp = first && last ? last.value >= first.value : converted.dayChangePercentage >= 0;
+
   const baseSubtitle =
     status === 'ready' && matched?.history
       ? historySubtitle(matched.history)
@@ -131,39 +172,63 @@ const NetWorthTrendChart = ({
     converted.cashValue !== 0 ? `${baseSubtitle} · Investments only, cash not included` : baseSubtitle;
 
   return (
-    <div
-      className="bg-cp-card rounded-cp-md border border-cp-border p-6"
+    <OverviewCard
+      title="Net worth trend"
       aria-busy={status === 'loading'}
+      actions={
+        <Segmented
+          ariaLabel="Net worth range"
+          size="md"
+          options={RANGE_OPTIONS}
+          value={range}
+          onChange={(next) => {
+            setHoverDate(null);
+            setRange(next);
+          }}
+          className={SEGMENTED_TOUCH}
+        />
+      }
     >
-      <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
-        <div>
-          <h2 className="text-xl font-medium text-cp-text tracking-tight">Net worth trend</h2>
-          <p className="text-[14px] text-cp-muted mt-1">{subtitle}</p>
+      <div className="-mt-1 flex min-h-[52px] flex-col gap-1">
+        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+          <span
+            data-testid="trend-headline"
+            className="text-2xl font-medium leading-8 tracking-tight text-cp-text tabular-nums"
+          >
+            {formatMoney(headlineValue, displayCurrency)}
+          </span>
+          {change != null && (
+            <span className={`text-sm font-medium tabular-nums ${gainLossClass(change)}`}>
+              {change > 0 ? '▲ ' : change < 0 ? '▼ ' : ''}
+              {formatSignedMoney(change, displayCurrency)}
+              {changePercent != null ? ` (${Math.abs(changePercent).toFixed(1)}%)` : ''}
+            </span>
+          )}
+          {first && (
+            <span className="text-[13px] text-cp-muted">
+              {shown
+                ? `${formatDay(first.date)} to ${formatDay(shown.date)}`
+                : `since ${formatDay(first.date)}, deposits and withdrawals included`}
+            </span>
+          )}
+          {shown && pointSource(shown) !== 'actual' && <Flag>{SOURCE_LABEL[pointSource(shown)]}</Flag>}
+          {shown && (
+            // Touch screens have no "pointer left the chart", so give a way back.
+            <button
+              type="button"
+              onClick={() => setHoverDate(null)}
+              className="inline-flex min-h-10 items-center rounded-md bg-transparent px-1 text-[13px] font-medium text-cp-accent hover:underline [@media(hover:hover)]:hidden"
+            >
+              Back to today
+            </button>
+          )}
         </div>
-        <div className="flex flex-col items-end gap-3">
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Net worth range">
-            {HISTORY_RANGES.map((option) => (
-              <Button
-                key={option}
-                type="button"
-                size="sm"
-                variant={option === range ? 'primary' : 'secondary'}
-                aria-pressed={option === range}
-                onClick={() => setRange(option)}
-              >
-                {option}
-              </Button>
-            ))}
-          </div>
-          <p className="text-[22px] font-medium text-cp-text tabular-nums tracking-tight">
-            {formatChartMoney(converted.totalValue, displayCurrency)}
-          </p>
-        </div>
+        <p className="m-0 text-[13px] leading-5 text-cp-muted">{subtitle}</p>
       </div>
 
       {status !== 'ready' ? (
         <div
-          className="flex items-center justify-center px-6 text-center text-sm text-cp-muted border border-cp-border rounded-cp bg-cp-canvas"
+          className="flex items-center justify-center rounded-cp border border-cp-border bg-cp-canvas px-6 text-center text-sm text-cp-muted"
           style={{ height: NET_WORTH_CHART_HEIGHT }}
           role={status === 'loading' ? undefined : 'status'}
         >
@@ -174,14 +239,22 @@ const NetWorthTrendChart = ({
               : 'History appears once prices for your holdings have loaded, usually a few minutes after you link an account.'}
         </div>
       ) : (
-        <TimeSeriesChart
-          data={series}
-          height={NET_WORTH_CHART_HEIGHT}
-          positive={positive}
-          currency={displayCurrency}
-        />
+        <div onMouseLeave={() => setHoverDate(null)} onBlur={() => setHoverDate(null)}>
+          <TimeSeriesChart
+            data={series}
+            height={NET_WORTH_CHART_HEIGHT}
+            positive={rangeUp}
+            currency={displayCurrency}
+            ariaLabel={`Net worth over ${range}`}
+            onHover={onHover}
+          />
+          <p className="m-0 mt-2 text-xs text-cp-muted">
+            <span className="hidden [@media(hover:hover)]:inline">Hover the chart to read any day.</span>
+            <span className="[@media(hover:hover)]:hidden">Tap the chart to read any day.</span>
+          </p>
+        </div>
       )}
-    </div>
+    </OverviewCard>
   );
 };
 
@@ -197,16 +270,6 @@ function isUsableHistory(
     Array.isArray(data.points) &&
     data.points.length > 0
   );
-}
-
-/** Map server points onto Lightweight Charts' `time` field. Values stay as returned. */
-function plotHistory(history: NetWorthHistory): NetWorthPoint[] {
-  return [...history.points]
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .map((point) => ({
-      time: point.date,
-      value: point.value,
-    }));
 }
 
 export default NetWorthTrendChart;

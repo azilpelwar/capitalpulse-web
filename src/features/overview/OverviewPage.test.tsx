@@ -1,90 +1,187 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { StrictMode } from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode, type ReactNode } from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import OverviewPage from '@/features/overview/OverviewPage';
+import { setAmountsHidden } from '@/design/amountVisibility';
 import type { AnalyticsBundle } from '@/types/analytics';
+import type { Insight } from '@/design/insights';
 
 const fetchAllAnalytics = vi.fn();
-const navigate = vi.fn();
-
-vi.mock('react-router-dom', () => ({
-  useNavigate: () => navigate,
-}));
+const getPortfolio = vi.fn();
 
 vi.mock('@/services/analytics', () => ({
   fetchAllAnalytics: (...args: unknown[]) => fetchAllAnalytics(...args),
 }));
-
-vi.mock('@/features/overview/components/SummaryStatsCards', () => ({
-  default: () => <div data-testid="summary-stats" />,
+vi.mock('@/services/portfolio', () => ({
+  portfolioService: { getPortfolio: (...args: unknown[]) => getPortfolio(...args) },
 }));
 vi.mock('@/features/overview/components/NetWorthTrendChart', () => ({
   default: () => <div data-testid="net-worth-trend" />,
   NET_WORTH_CHART_HEIGHT: 280,
 }));
-vi.mock('@/features/overview/components/AllocationCharts', () => ({
-  default: () => <div data-testid="allocation" />,
-}));
-vi.mock('@/features/overview/components/PerformanceCharts', () => ({
-  default: () => <div data-testid="performance" />,
-}));
-vi.mock('@/features/overview/components/TopHoldingsChart', () => ({
-  default: () => <div data-testid="top-holdings" />,
-}));
 vi.mock('@/features/overview/components/ExportButtons', () => ({
-  default: () => null,
+  default: () => <div data-testid="export-buttons" />,
+}));
+vi.mock('@/features/overview/components/HoldingsMap', () => ({
+  default: ({ positions }: { positions: { symbol: string }[] }) => (
+    <div data-testid="holdings-map">{positions.map((p) => p.symbol).join(',')}</div>
+  ),
+}));
+// The saved preferences are covered by InsightList's own tests; here the list just prints.
+vi.mock('@/design/InsightList', () => ({
+  InsightList: ({ insights, max }: { insights: Insight[]; max?: number }) => (
+    <ul data-testid="insights">
+      {insights.slice(0, max).map((insight) => (
+        <li key={insight.id} data-kind={insight.kind}>
+          {insight.title as ReactNode} / {insight.sentence as ReactNode}
+        </li>
+      ))}
+    </ul>
+  ),
 }));
 vi.mock('@/contexts/useCurrency', () => ({
-  useCurrency: () => ({ defaultCurrency: 'INR' }),
+  useCurrency: () => ({
+    defaultCurrency: 'INR',
+    displayCurrency: 'INR',
+    ratesAsOf: null,
+    convertAmount: (amount: number) => amount,
+  }),
 }));
 vi.mock('@/components/ui/CurrencySwitch', () => ({
   default: ({ value }: { value: string }) => <div data-testid="currency-switch">{value}</div>,
 }));
 
-const bundle = {
-  summary: {},
-  allocation: { topHoldings: [] },
-  performance: {},
-} as unknown as AnalyticsBundle;
+const bundle: AnalyticsBundle = {
+  summary: { holdingsCount: 3, currenciesCount: 1, brokersCount: 1, pricesAsOf: '2026-12-18', fxAsOf: '2026-12-20' },
+  allocation: {
+    byCurrency: [{ currency: 'INR', value: 100000 }],
+    byBroker: [{ broker: 'some broker', value: 100000, byCurrency: [{ currency: 'INR', value: 100000 }] }],
+    topHoldings: [{ symbol: 'TOP', value: 60000, pnl: 10000, currency: 'INR' }],
+  },
+  performance: {
+    winners: [{ symbol: 'TOP', pnl: 10000, pnlPercentage: 20, currency: 'INR' }],
+    losers: [],
+    byCurrency: [{ currency: 'INR', value: 100000, invested: 80000, pnl: 20000, dayChange: 500 }],
+  },
+};
+
+const holdingsResponse = {
+  success: true,
+  data: [
+    { symbol: 'TOP', shares: 1, averagePurchasePrice: 1, currency: 'INR', totalInvested: 50000, currentValue: 60000, pnl: 10000, dayChange: 300 },
+    { symbol: 'MID', shares: 1, averagePurchasePrice: 1, currency: 'INR', totalInvested: 20000, currentValue: 30000, pnl: 10000 },
+    { symbol: 'LOW', shares: 1, averagePurchasePrice: 1, currency: 'INR', totalInvested: 10000, currentValue: 10000, pnl: 0 },
+  ],
+};
+
+const renderPage = (ui: ReactNode = <OverviewPage />) => render(<MemoryRouter>{ui}</MemoryRouter>);
 
 describe('OverviewPage', () => {
   beforeEach(() => {
     fetchAllAnalytics.mockReset();
+    getPortfolio.mockReset();
+    getPortfolio.mockResolvedValue(holdingsResponse);
+    setAmountsHidden(false);
   });
 
-  it('loads analytics on mount and renders the overview sections', async () => {
+  it('loads analytics and holdings on mount and renders the overview sections', async () => {
     fetchAllAnalytics.mockResolvedValue(bundle);
 
-    render(<OverviewPage />);
+    renderPage();
 
-    expect(screen.getByText('Overview')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.getByTestId('summary-stats')).toBeInTheDocument();
+      expect(screen.getByTestId('overview-headline')).toBeInTheDocument();
     });
+    await waitFor(() => expect(screen.getByTestId('holdings-map')).toHaveTextContent('TOP,MID,LOW'));
 
     expect(fetchAllAnalytics).toHaveBeenCalledTimes(1);
     expect(fetchAllAnalytics.mock.calls[0]?.[0]).toBeInstanceOf(AbortSignal);
+    expect(getPortfolio).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('overview-headline')).toHaveTextContent('₹100,000');
     expect(screen.getByTestId('net-worth-trend')).toBeInTheDocument();
-    expect(screen.getByTestId('allocation')).toBeInTheDocument();
-    expect(screen.getByTestId('performance')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Where the money sits' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Movers' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Largest holdings' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Where the gain comes from' })).toBeInTheDocument();
+    // Freshness replaces the generic description once data is in.
+    expect(screen.getByText(/^Prices as of .*2026.* · FX as of .*2026/)).toBeInTheDocument();
+    // Quick actions live in the header.
+    expect(screen.getByRole('button', { name: 'Add holding' })).toBeInTheDocument();
+    expect(screen.getByTestId('export-buttons')).toBeInTheDocument();
+  });
+
+  it('shows insights worked out from the holdings, at most three, and masks their amounts', async () => {
+    fetchAllAnalytics.mockResolvedValue(bundle);
+
+    const { rerender } = renderPage();
+
+    await waitFor(() => expect(screen.getByTestId('insights').children.length).toBeGreaterThan(0));
+    const list = screen.getByTestId('insights');
+    expect(list.children.length).toBeLessThanOrEqual(3);
+    expect(list.querySelector('[data-kind="holding_concentration"]')).toHaveTextContent(
+      'TOP is 60% of your investments / It is worth ₹60,000.',
+    );
+
+    setAmountsHidden(true);
+    rerender(
+      <MemoryRouter>
+        <OverviewPage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('insights')).toHaveTextContent('It is worth ₹••••.');
+    expect(screen.getByTestId('insights').textContent).not.toMatch(/₹\d/);
+    expect(screen.getByTestId('overview-headline')).toHaveTextContent('₹••••');
+  });
+
+  it('keeps working from analytics data when the holdings request fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    fetchAllAnalytics.mockResolvedValue(bundle);
+    getPortfolio.mockRejectedValue(new Error('down'));
+
+    renderPage();
+
+    await waitFor(() => expect(screen.getByText(/Could not load your holdings for the map/)).toBeInTheDocument());
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByTestId('overview-headline')).toHaveTextContent('₹100,000');
+    // Lists fall back to the analytics top holdings; no insight is made from partial data.
+    expect(screen.getByRole('region', { name: 'Largest holdings' })).toHaveTextContent('TOP');
+    expect(screen.getByTestId('insights').children).toHaveLength(0);
+
+    getPortfolio.mockResolvedValue(holdingsResponse);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.getByTestId('holdings-map')).toHaveTextContent('TOP,MID,LOW'));
+  });
+
+  it('reloads analytics and holdings on Refresh', async () => {
+    fetchAllAnalytics.mockResolvedValue(bundle);
+    renderPage();
+    await waitFor(() => expect(screen.getByTestId('overview-headline')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(fetchAllAnalytics).toHaveBeenCalledTimes(2));
+    expect(getPortfolio).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.getByTestId('overview-headline')).toBeInTheDocument());
   });
 
   it('starts the currency switch in the default currency from Settings', async () => {
     fetchAllAnalytics.mockResolvedValue(bundle);
 
-    render(<OverviewPage />);
+    renderPage();
 
     expect(screen.getByTestId('currency-switch')).toHaveTextContent('INR');
     await waitFor(() => {
-      expect(screen.getByTestId('summary-stats')).toBeInTheDocument();
+      expect(screen.getByTestId('overview-headline')).toBeInTheDocument();
     });
   });
 
   it('shows an error alert when analytics fail to load', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     fetchAllAnalytics.mockRejectedValue(new Error('boom'));
 
-    render(<OverviewPage />);
+    renderPage();
 
     await waitFor(() => {
       expect(screen.getByText('boom')).toBeInTheDocument();
@@ -111,7 +208,7 @@ describe('OverviewPage', () => {
       });
     });
 
-    const { unmount } = render(<OverviewPage />);
+    const { unmount } = renderPage();
 
     expect(signals).toHaveLength(1);
     expect(signals[0]?.aborted).toBe(false);
@@ -148,7 +245,7 @@ describe('OverviewPage', () => {
       });
     });
 
-    render(
+    renderPage(
       <StrictMode>
         <OverviewPage />
       </StrictMode>,
@@ -171,7 +268,7 @@ describe('OverviewPage', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByTestId('summary-stats')).toBeInTheDocument();
+      expect(screen.getByTestId('overview-headline')).toBeInTheDocument();
     });
     expect(screen.queryByText('No data available')).not.toBeInTheDocument();
   });

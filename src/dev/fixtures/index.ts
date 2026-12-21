@@ -25,10 +25,15 @@ import {
   questradeStatusFixture,
 } from '@/dev/fixtures/connections';
 import { insightPreferencesGetFixture, insightPreferencesPostFixture } from '@/dev/fixtures/insights';
+import { overviewAnalyticsFixture, overviewPortfolioFixture } from '@/dev/fixtures/overview';
 import { analyticsFixture, exchangeRatesFixture, portfolioFixture } from '@/dev/fixtures/portfolio';
 import { spendingSummaryFixture, widgetTokensFixture } from '@/dev/fixtures/spending';
 
 export const FIXTURES: readonly FixtureRoute[] = [
+  // Overview redesign: today's move per holding and history `current` (first match wins)
+  get('/portfolio', overviewPortfolioFixture),
+  get('/analytics', overviewAnalyticsFixture),
+
   // Overview, Holdings
   get('/portfolio', portfolioFixture),
   get('/analytics', analyticsFixture),

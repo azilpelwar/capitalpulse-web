@@ -26,6 +26,8 @@
  * After the steps the sideways-scroll check runs again and a "-after" screenshot is saved.
  */
 
+import { OVERVIEW_ROUTES } from './ui-check.overview.mjs';
+
 /** Console errors that are not the app's fault. Keep this list short and specific. */
 export const IGNORED_CONSOLE = [
   // Fonts and other third-party assets are answered empty by the check itself.
@@ -36,21 +38,8 @@ const HIDE = 'role=button[name="Hide amounts"] >> visible=true';
 const SHOW = 'role=button[name="Show amounts"] >> visible=true';
 
 export const ROUTES = [
-  {
-    name: 'overview',
-    path: '/dev/app/overview',
-    steps: [
-      // Hide amounts is reachable and masks money; then restore.
-      { tap: HIDE },
-      { expectVisible: SHOW },
-      { expectText: '••••' },
-      { tap: SHOW },
-      { expectVisible: HIDE },
-      // Bottom bar (phone) / top nav (desktop) navigates.
-      { tap: 'role=button[name="Spending"] >> visible=true' },
-      { expectUrl: '/dev/app/spending' },
-    ],
-  },
+  // Overview: routes and steps live in scripts/ui-check.overview.mjs
+  ...OVERVIEW_ROUTES,
   {
     name: 'portfolio',
     path: '/dev/app/portfolio',

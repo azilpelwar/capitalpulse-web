@@ -1,13 +1,30 @@
-import { useRef, useState, useEffect } from 'react';
+import { useRef, useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import SummaryStatsCards from '@/features/overview/components/SummaryStatsCards';
+import OverviewSummary from '@/features/overview/components/OverviewSummary';
 import NetWorthTrendChart, {
   NET_WORTH_CHART_HEIGHT,
 } from '@/features/overview/components/NetWorthTrendChart';
-import AllocationCharts from '@/features/overview/components/AllocationCharts';
-import PerformanceCharts from '@/features/overview/components/PerformanceCharts';
-import TopHoldingsChart from '@/features/overview/components/TopHoldingsChart';
+import AllocationCard from '@/features/overview/components/AllocationCard';
+import HoldingsMap from '@/features/overview/components/HoldingsMap';
+import MoversCard from '@/features/overview/components/MoversCard';
+import LargestHoldings from '@/features/overview/components/LargestHoldings';
+import GainBreakdown from '@/features/overview/components/GainBreakdown';
 import ExportButtons from '@/features/overview/components/ExportButtons';
+import { CardNote, OverviewCard } from '@/features/overview/components/OverviewCard';
+import {
+  buildPositions,
+  buildSplits,
+  gainByAccount,
+  gainByCurrency,
+  positionsFromAnalytics,
+} from '@/features/overview/overviewModel';
+import { buildPortfolioInsightFacts } from '@/features/overview/portfolioInsights';
+import { describePortfolioInsight } from '@/features/overview/overviewInsights';
+import { useOverviewHoldings, type OverviewHoldings } from '@/features/overview/useOverviewHoldings';
+import { InsightList } from '@/design/InsightList';
+import { convertMixedCurrencyTotals } from '@/utils/currencyTotals';
+import { toDateString } from '@/utils/date';
+import { formatDay } from '@/features/overview/overviewFormat';
 import { SkeletonCard } from '@/components/ui/LoadingSkeleton';
 import { Alert } from '@/components/ui/Alert';
 import CurrencySwitch from '@/components/ui/CurrencySwitch';
@@ -18,7 +35,7 @@ import { AppIcon } from '@/design/Icons';
 import { GetStarted } from '@/components/onboarding/GetStarted';
 import { getErrorMessage, isAbortError } from '@/lib/api/errors';
 import { fetchAllAnalytics } from '@/services/analytics';
-import type { AnalyticsBundle } from '@/types/analytics';
+import type { AnalyticsBundle, AnalyticsSummary } from '@/types/analytics';
 import type { CurrencyCode } from '@/types/currency';
 
 type AnalyticsLoadSetters = {
@@ -58,17 +75,24 @@ async function loadOverviewAnalytics(
   }
 }
 
+const DEFAULT_DESCRIPTION =
+  'Your total net worth across every currency, with allocation, movers and your largest holdings';
+
+/** Buttons in the page header: 40px tall on phones (touch), regular from `sm` up. */
+const HEADER_BUTTON = 'min-h-10 sm:min-h-0';
+
 const OverviewPage = () => {
   const navigate = useNavigate();
   const [analyticsData, setAnalyticsData] = useState<AnalyticsBundle | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // Starts in the default currency (Settings); the header switch overrides it for this visit.
-  const { defaultCurrency } = useCurrency();
+  const { defaultCurrency, ratesAsOf } = useCurrency();
   const [currencyOverride, setCurrencyOverride] = useState<CurrencyCode | null>(null);
   const overviewCurrency = currencyOverride ?? defaultCurrency;
   const [showEmpty, setShowEmpty] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
+  const holdings = useOverviewHoldings();
 
   const beginLoad = () => {
     abortRef.current?.abort();
@@ -81,6 +105,7 @@ const OverviewPage = () => {
     setIsLoading(true);
     setError(null);
     setShowEmpty(false);
+    holdings.reload();
     await loadOverviewAnalytics(
       { setAnalyticsData, setError, setIsLoading, setShowEmpty },
       beginLoad(),
@@ -100,20 +125,42 @@ const OverviewPage = () => {
     };
   }, []);
 
+  const isEmpty =
+    showEmpty ||
+    (analyticsData?.summary?.holdingsCount === 0 &&
+      (analyticsData?.allocation?.cash?.accounts?.length ?? 0) === 0);
+  const showDashboard = !isLoading && !isEmpty && analyticsData != null;
+  const freshness = showDashboard ? buildFreshnessLine(analyticsData.summary, ratesAsOf ?? null) : null;
+
   return (
     <PageShell
       title="Overview"
-      description="Your total net worth across every currency, with allocation, performance and top holdings"
+      description={freshness ?? DEFAULT_DESCRIPTION}
       actions={
         <>
           <CurrencySwitch
             value={overviewCurrency}
             onChange={setCurrencyOverride}
             label="Overview display currency"
+            className="[&_select]:min-h-10 sm:[&_select]:min-h-0"
           />
+          {showDashboard && (
+            <Button
+              size="sm"
+              className={HEADER_BUTTON}
+              onClick={() => navigate('/portfolio')}
+              icon={<AppIcon name="plus" size={16} color="currentColor" />}
+            >
+              Add holding
+            </Button>
+          )}
+          {showDashboard && analyticsData.allocation && (
+            <ExportButtons analyticsData={analyticsData} currency={overviewCurrency} />
+          )}
           <Button
             variant="secondary"
             size="sm"
+            className={HEADER_BUTTON}
             onClick={() => loadAnalytics()}
             disabled={isLoading}
             title="Reload latest holdings, prices, and analytics from the server"
@@ -130,7 +177,7 @@ const OverviewPage = () => {
           action={
             <button
               onClick={() => loadAnalytics()}
-              className="mt-2 text-cp-accent hover:opacity-80 font-medium text-sm"
+              className="mt-2 inline-flex min-h-10 items-center text-cp-accent hover:opacity-80 font-medium text-sm"
             >
               Try again
             </button>
@@ -141,94 +188,162 @@ const OverviewPage = () => {
       )}
 
       {isLoading ? (
-        <div data-testid="overview-loading">
-          <div className="mb-8">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div data-testid="overview-loading" className="flex flex-col gap-4 sm:gap-5">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <SkeletonCard />
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
               <SkeletonCard />
               <SkeletonCard />
               <SkeletonCard />
               <SkeletonCard />
             </div>
           </div>
-          <div className="mb-8 rounded-cp-md border border-cp-border bg-cp-card p-6">
+          <div className="rounded-cp-md border border-cp-border bg-cp-card p-4 sm:p-5">
             <div className="mb-4 h-6 w-40 animate-pulse rounded bg-cp-canvas" />
             <div
               className="animate-pulse rounded-cp bg-cp-canvas"
               style={{ height: NET_WORTH_CHART_HEIGHT }}
             />
           </div>
-          <div className="rounded-cp-md border border-cp-border bg-cp-card p-6">
-            <div className="mb-6 h-6 w-52 animate-pulse rounded bg-cp-canvas" />
-            <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
-              <div className="h-40 animate-pulse rounded-cp bg-cp-canvas" />
-              <div className="h-40 animate-pulse rounded-cp bg-cp-canvas" />
-              <div className="h-40 animate-pulse rounded-cp bg-cp-canvas" />
-            </div>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="h-64 animate-pulse rounded-cp-md border border-cp-border bg-cp-card" />
+            <div className="h-64 animate-pulse rounded-cp-md border border-cp-border bg-cp-card" />
           </div>
         </div>
-      ) : showEmpty ||
-        (analyticsData?.summary?.holdingsCount === 0 &&
-          (analyticsData?.allocation?.cash?.accounts?.length ?? 0) === 0) ? (
+      ) : isEmpty ? (
         <GetStarted />
       ) : analyticsData ? (
-        <>
-          <div className="mb-8">
-            <SummaryStatsCards
-              summary={analyticsData.summary}
-              allocation={analyticsData.allocation}
-              performance={analyticsData.performance}
-              currency={overviewCurrency}
-            />
-          </div>
-
-          <div className="mb-8">
-            <NetWorthTrendChart
-              summary={analyticsData.summary}
-              allocation={analyticsData.allocation}
-              performance={analyticsData.performance}
-              currency={overviewCurrency}
-            />
-          </div>
-
-          <div className="mb-8">
-            <div className="flex gap-3 justify-between items-center flex-wrap">
-              <h2 className="text-lg font-medium text-cp-text tracking-tight">Quick Actions</h2>
-              <div className="flex gap-3 flex-wrap">
-                <Button
-                  size="sm"
-                  onClick={() => navigate('/portfolio')}
-                  icon={<AppIcon name="plus" size={16} color="currentColor" />}
-                >
-                  Add Holding
-                </Button>
-                {analyticsData.allocation && (
-                  <ExportButtons analyticsData={analyticsData} currency={overviewCurrency} />
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="mb-8">
-            <AllocationCharts allocation={analyticsData.allocation} currency={overviewCurrency} />
-          </div>
-
-          <div className="mb-8">
-            <PerformanceCharts performance={analyticsData.performance} currency={overviewCurrency} />
-          </div>
-
-          {(analyticsData.allocation?.topHoldings?.length ?? 0) > 0 && (
-            <div className="mb-8">
-              <TopHoldingsChart
-                holdings={analyticsData.allocation.topHoldings}
-                allocation={analyticsData.allocation}
-                currency={overviewCurrency}
-              />
-            </div>
-          )}
-        </>
+        <OverviewDashboard data={analyticsData} holdings={holdings} currency={overviewCurrency} />
       ) : null}
     </PageShell>
   );
 };
+
+interface OverviewDashboardProps {
+  data: AnalyticsBundle;
+  holdings: OverviewHoldings;
+  currency: CurrencyCode;
+}
+
+/** Everything under the header once analytics have loaded. */
+function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps) {
+  const { convertAmount } = useCurrency();
+  const { summary, allocation, performance } = data;
+
+  const model = useMemo(() => {
+    const totals = convertMixedCurrencyTotals({
+      summary,
+      allocation,
+      performance,
+      displayCurrency: currency,
+      convertAmount,
+    });
+    const complete = holdings.status === 'ready';
+    const positions = complete
+      ? buildPositions(holdings.holdings, currency, convertAmount)
+      : holdings.status === 'error'
+        ? positionsFromAnalytics(allocation, performance, totals.totalValue, currency, convertAmount)
+        : [];
+    return {
+      complete,
+      positions,
+      splits: buildSplits(allocation, complete ? positions : [], currency, convertAmount),
+      gainCurrency: gainByCurrency(performance, currency, convertAmount),
+      gainAccount: complete ? gainByAccount(holdings.holdings, currency, convertAmount) : [],
+      // Insights need the whole portfolio; without it only the freshness rule can speak.
+      facts: buildPortfolioInsightFacts({
+        positions: complete ? positions : [],
+        displayCurrency: currency,
+        summary,
+        today: toDateString(new Date()),
+      }),
+    };
+  }, [summary, allocation, performance, holdings.status, holdings.holdings, currency, convertAmount]);
+
+  // Sentences are written on every render (not memoised) so they follow "hide amounts".
+  const insights = model.facts.map((fact) => describePortfolioInsight(fact, currency));
+  const hasCash = (allocation?.cash?.accounts?.length ?? 0) > 0;
+  const hasPositions = model.positions.length > 0;
+
+  return (
+    <div className="flex flex-col gap-4 sm:gap-5">
+      <OverviewSummary
+        summary={summary}
+        allocation={allocation}
+        performance={performance}
+        positions={model.positions}
+        currency={currency}
+      />
+
+      <InsightList insights={insights} max={3} ariaLabel="Portfolio insights" />
+
+      <NetWorthTrendChart
+        summary={summary}
+        allocation={allocation}
+        performance={performance}
+        currency={currency}
+      />
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <AllocationCard splits={model.splits} currency={currency} includesCash={hasCash} />
+        {model.complete ? (
+          hasPositions && <HoldingsMap positions={model.positions} currency={currency} />
+        ) : (
+          <OverviewCard title="Holdings map">
+            {holdings.status === 'loading' ? (
+              <div className="h-[320px] animate-pulse rounded-cp bg-cp-canvas" data-testid="holdings-loading" />
+            ) : (
+              <CardNote>
+                Could not load your holdings for the map.{' '}
+                <button
+                  type="button"
+                  onClick={holdings.reload}
+                  className="inline-flex min-h-10 items-center bg-transparent font-medium text-cp-accent hover:underline"
+                >
+                  Try again
+                </button>
+              </CardNote>
+            )}
+          </OverviewCard>
+        )}
+      </div>
+
+      {hasPositions && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <MoversCard positions={model.positions} currency={currency} />
+          <LargestHoldings
+            positions={model.positions}
+            currency={currency}
+            holdingsCount={summary?.holdingsCount}
+          />
+        </div>
+      )}
+
+      <GainBreakdown byCurrency={model.gainCurrency} byAccount={model.gainAccount} currency={currency} />
+    </div>
+  );
+}
+
+function buildFreshnessLine(summary: AnalyticsSummary | undefined, ratesAsOf: string | null): string | null {
+  if (!summary || summary.pricesAsOf == null) return null;
+
+  const fxDate = ratesAsOf ?? summary.fxAsOf ?? null;
+  const parts = [
+    `Prices as of ${formatDay(summary.pricesAsOf)}`,
+    `FX as of ${fxDate ? formatDay(fxDate) : '—'}`,
+  ];
+
+  const stale = summary.stalePriceCount ?? 0;
+  if (stale > 0) {
+    parts.push(
+      stale === 1 ? '1 holding has outdated prices' : `${stale} holdings have outdated prices`,
+    );
+  }
+  if (summary.lastSync?.status === 'failed') {
+    parts.push('last price update failed');
+  }
+
+  return parts.join(' · ');
+}
 
 export default OverviewPage;
