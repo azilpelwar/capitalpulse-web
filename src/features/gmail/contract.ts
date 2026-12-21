@@ -29,6 +29,8 @@ export interface GmailStatus {
   catalog: GmailBankOption[];
   /** Gmail was connected once and then disconnected (older backends omit it). */
   disconnected?: { email: string; at: string } | null;
+  /** Senders whose emails stopped being read lately, likely a new layout (older backends omit it). */
+  drift?: GmailDrift[];
 }
 
 export interface GmailSelection {
@@ -124,3 +126,59 @@ export function gmailMessageUrl(messageId: string, account: string | null): stri
   const auth = account ? `?authuser=${encodeURIComponent(account)}` : '';
   return `https://mail.google.com/mail/${auth}#all/${encodeURIComponent(messageId)}`;
 }
+
+export interface GmailDrift {
+  bankId: string | null;
+  bankName: string | null;
+  sender: string;
+  unmatchedRecent: number;
+  lastParsedAt: string | null;
+}
+
+export type CandidateKind = 'amount' | 'date' | 'card' | 'merchant';
+
+/** One value found in an email that could be a field (from GET /gmail/review/{id}/preview). */
+export interface EmailCandidate {
+  id: string;
+  kind: CandidateKind;
+  index: number;
+  raw: string;
+  context: string;
+  nth: number;
+  value: number | string;
+  currency?: string;
+}
+
+export interface GmailEmailPreview {
+  id: string;
+  subject: string;
+  sender: string;
+  receivedAt: string | null;
+  /** Email text, fetched from Gmail for this view only (never stored). */
+  text: string;
+  candidates: {
+    amounts: EmailCandidate[];
+    dates: EmailCandidate[];
+    cards: EmailCandidate[];
+    merchants: EmailCandidate[];
+    direction: 'debit' | 'credit' | 'both' | null;
+  };
+}
+
+export type MapKind = 'purchase' | 'refund' | 'payment' | 'transfer' | 'income' | 'other';
+
+export interface GmailFieldMapping {
+  amount: string;
+  date: string | null;
+  card: string | null;
+  merchant: string | null;
+  direction: 'debit' | 'credit';
+  accountType: StatementAccountType;
+  kind: MapKind;
+}
+
+/** Kinds that fit each direction (same rule as the backend). */
+export const MAP_KINDS: Record<'debit' | 'credit', readonly MapKind[]> = {
+  debit: ['purchase', 'transfer', 'other'],
+  credit: ['refund', 'income', 'payment', 'transfer', 'other'],
+};

@@ -8,6 +8,8 @@ const getGmailReview = vi.fn();
 const ignoreGmailReviewGroup = vi.fn();
 const disconnectGmail = vi.fn();
 const updateGmailBanks = vi.fn();
+const getGmailReviewPreview = vi.fn();
+const mapGmailReview = vi.fn();
 
 vi.mock('@/services/gmail', () => ({
   gmailService: {
@@ -17,6 +19,8 @@ vi.mock('@/services/gmail', () => ({
     ignoreGmailReviewGroup: (...a: unknown[]) => ignoreGmailReviewGroup(...a),
     disconnectGmail: (...a: unknown[]) => disconnectGmail(...a),
     updateGmailBanks: (...a: unknown[]) => updateGmailBanks(...a),
+    getGmailReviewPreview: (...a: unknown[]) => getGmailReviewPreview(...a),
+    mapGmailReview: (...a: unknown[]) => mapGmailReview(...a),
   },
 }));
 
@@ -123,6 +127,65 @@ describe('GmailSpendingCard', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Dismiss these 1 email(s)' }));
     await waitFor(() => expect(ignoreGmailReviewGroup).toHaveBeenCalledWith(group, false));
     await waitFor(() => expect(screen.getByText('Nothing to review.')).toBeInTheDocument());
+  });
+
+  it('maps a new layout once from review and reads the group', async () => {
+    getGmailStatus.mockResolvedValue(connected);
+    const group = {
+      sender: 'alerts@newbank.example',
+      subjectKey: 'card spend alert',
+      bankId: null,
+      bankName: null,
+      sample: 'Card spend alert',
+      count: 2,
+      latestAt: null,
+      latestId: '18aa0000n1',
+      suggestion: 'check' as const,
+    };
+    getGmailReview.mockResolvedValue({ total: 2, groups: [group] });
+    getGmailReviewPreview.mockResolvedValue({
+      id: '18aa0000n1',
+      subject: 'Card spend alert',
+      sender: 'alerts@newbank.example',
+      receivedAt: null,
+      text: 'Your credit card XX1234 was charged CAD 12.50 at TEST SHOP on 2026-12-01.',
+      candidates: {
+        amounts: [{ id: 'amount-0', kind: 'amount', index: 0, raw: 'CAD 12.50', context: 'was charged', nth: 0, value: 12.5, currency: 'CAD' }],
+        dates: [{ id: 'date-0', kind: 'date', index: 0, raw: '2026-12-01', context: 'test shop on', nth: 0, value: '2026-12-01' }],
+        cards: [{ id: 'card-0', kind: 'card', index: 0, raw: 'XX1234', context: 'credit card', nth: 0, value: '1234' }],
+        merchants: [{ id: 'merchant-0', kind: 'merchant', index: 0, raw: 'TEST SHOP', context: 'at', nth: 0, value: 'TEST SHOP' }],
+        direction: 'debit',
+      },
+    });
+    mapGmailReview.mockResolvedValue({ parsed: 2, remaining: 0 });
+    renderCard();
+    await openRow();
+    fireEvent.click(await screen.findByRole('button', { name: /2 email\(s\) we couldn't read/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Read emails like Card spend alert' }));
+    expect(await screen.findByLabelText('Email text')).toHaveTextContent('TEST SHOP');
+    fireEvent.click(screen.getByRole('button', { name: 'Save and read these emails' }));
+    await waitFor(() =>
+      expect(mapGmailReview).toHaveBeenCalledWith('18aa0000n1', {
+        amount: 'amount-0',
+        date: 'date-0',
+        card: 'card-0',
+        merchant: 'merchant-0',
+        direction: 'debit',
+        accountType: 'credit_card',
+        kind: 'purchase',
+      }),
+    );
+    expect(await screen.findByText(/Read 2 email\(s\) as transactions/)).toBeInTheDocument();
+  });
+
+  it('warns when a bank alert layout seems to have changed', async () => {
+    getGmailStatus.mockResolvedValue({
+      ...connected,
+      drift: [{ bankId: 'rbc', bankName: 'RBC', sender: 'alerts@rbc.example', unmatchedRecent: 4, lastParsedAt: null }],
+    });
+    renderCard();
+    await openRow();
+    expect(await screen.findByText(/RBC alerts may have changed format: 4 recent email\(s\)/)).toBeInTheDocument();
   });
 
   it('disconnects, deleting Gmail data only when asked', async () => {
