@@ -1,6 +1,6 @@
 /** India CAS statement import (backend docs/INDIA_CAS.md). */
 import { apiRequest } from '@/lib/api/client';
-import type { CasCoverage, CasHolds, CasStatus } from '@/features/cas/contract';
+import type { CasCoverage, CasStatus } from '@/features/cas/contract';
 
 function required<T>(value: T | undefined, message: string): T {
   if (value === undefined) throw new Error(message);
@@ -12,7 +12,7 @@ export async function getCasStatus(signal?: AbortSignal): Promise<CasStatus> {
   return required(res, "Couldn't load India investments");
 }
 
-export async function saveCasIdentity(input: { pan: string; dob?: string | null; holds?: CasHolds }): Promise<{ saved: boolean; panChanged: boolean }> {
+export async function saveCasIdentity(input: { pan: string; dob?: string | null }): Promise<{ saved: boolean; panChanged: boolean }> {
   const res = await apiRequest<{ saved: boolean; panChanged: boolean }>('/cas/identity', {
     method: 'PUT',
     body: input,

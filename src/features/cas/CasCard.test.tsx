@@ -56,7 +56,7 @@ describe('CasCard', () => {
     expect(container.querySelector('[data-testid="cas-card"]')).toBeNull();
   });
 
-  it('saves the PAN in capitals, only when it has the right shape', async () => {
+  it('saves the PAN in capitals, only when it has the right shape, and asks nothing about holdings', async () => {
     svc.getCasStatus.mockResolvedValue(status({ identity: null, accounts: [], gmail: { connected: false, needsReconnect: false, backfillDone: false } }));
     svc.saveCasIdentity.mockResolvedValue({ saved: true, panChanged: false });
     const onChanged = vi.fn();
@@ -67,9 +67,9 @@ describe('CasCard', () => {
     fireEvent.change(input, { target: { value: 'abcd1234' } });
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     fireEvent.change(input, { target: { value: ' abcde1234f ' } });
-    fireEvent.change(screen.getByLabelText('What do you hold?'), { target: { value: 'mf' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(svc.saveCasIdentity).toHaveBeenCalledWith({ pan: PAN, holds: 'mf' }));
+    expect(screen.queryByLabelText('What do you hold?')).toBeNull();
+    await waitFor(() => expect(svc.saveCasIdentity).toHaveBeenCalledWith({ pan: PAN }));
     expect(onChanged).toHaveBeenCalledWith(expect.stringContaining('Connect Gmail or upload'));
   });
 
