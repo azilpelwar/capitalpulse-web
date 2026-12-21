@@ -12,6 +12,10 @@ vi.mock('@/services/spending', () => ({
   },
 }));
 
+vi.mock('@/features/iphone/IphoneCapturePanel', () => ({
+  IphoneCapturePanel: () => <section>iPhone: Apple Pay taps and bank texts</section>,
+}));
+
 vi.mock('@/features/settings/MemoriesSection', () => ({
   MemoriesSection: () => <section>What the assistant remembers</section>,
 }));

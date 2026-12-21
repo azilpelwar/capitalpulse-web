@@ -6,6 +6,7 @@ import NotificationsSection from '@/features/settings/NotificationsSection';
 import { MemoriesSection } from '@/features/settings/MemoriesSection';
 import { AppearanceSection } from '@/features/settings/AppearanceSection';
 import { WidgetLinksPanel } from '@/features/spending/WidgetLinksPanel';
+import { IphoneCapturePanel } from '@/features/iphone/IphoneCapturePanel';
 import type { ChatTransportValue } from '@/features/chat/useChatTransport';
 import { PageShell } from '@/design/PageShell';
 import { AppIcon } from '@/design/Icons';
@@ -81,6 +82,7 @@ const SettingsPage = () => {
         {memoriesReady ? <MemoriesSection transport={memoryTransport} /> : null}
         {/* Read-only spending links for the fridge tablet (/kiosk) and the iPhone widget. */}
         <WidgetLinksPanel />
+        <IphoneCapturePanel />
 
         {SHOW_DATA_PRIVACY && (
           <div className="bg-cp-card border border-cp-border rounded-cp-md p-6">

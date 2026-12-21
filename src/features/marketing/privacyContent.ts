@@ -77,7 +77,23 @@ export const privacySections: PrivacySection[] = [
     id: 'statements',
     title: 'Imported statements',
     paragraphs: [
-      'You can import a bank statement to fill in past transactions. A CSV file is read in your browser and only the transaction rows are sent to us. A PDF is sent to our server and read by an AI model on Amazon Bedrock inside our AWS account to pull out the transaction rows; the PDF is deleted once it has been read.',
+      'You can import a bank statement to fill in past transactions. A CSV file is read in your browser and only the transaction rows are sent to us; account numbers are cut to their last 4 digits first. A PDF is sent to our server and read by an AI model on Amazon Bedrock inside our AWS account to pull out the transaction rows; the PDF is deleted once it has been read.',
+      'If CapitalPulse can\'t tell which CSV column is which, you can ask it to suggest the columns. That sends only the column names and a label for each column (such as "date" or "money") to the AI model, never the values. Column choices you confirm are saved so the next file from the same bank is read the same way.',
+    ],
+  },
+  {
+    id: 'iphone',
+    title: 'Apple Pay taps and bank texts from your iPhone (optional)',
+    paragraphs: [
+      'If you set up the Apple Shortcut, your iPhone sends each Apple Pay purchase (amount, merchant, card name) and, if you choose, each bank text alert to CapitalPulse using a phone token you create. The token can only add purchases to your account and you can revoke it at any time.',
+      'Texts are read by simple rules, not AI. Sign-in codes are dropped without being stored. Texts we can\'t read are kept for you to review (up to 500 characters) until you dismiss them.',
+    ],
+  },
+  {
+    id: 'questrade',
+    title: 'Questrade (optional)',
+    paragraphs: [
+      'If you connect Questrade with a personal API token, we store the token encrypted and use it only to read your accounts and positions. We never place trades. Disconnecting deletes the token and the Questrade holdings.',
     ],
   },
   {
@@ -98,6 +114,7 @@ export const privacySections: PrivacySection[] = [
       'Google: only if you choose Google sign-in or connect Gmail for bank alert emails.',
       'Plaid: connecting bank, card and brokerage accounts.',
       'Zerodha Kite: only if you connect a Zerodha account.',
+      'Questrade: only if you connect a Questrade account with its API token.',
       'Amazon Web Services (AWS): hosting, the database, and the AI models behind the assistant (Amazon Bedrock). Your data is stored in AWS data centres in the United States.',
       'Cloudflare: delivering the website and protecting it from attacks.',
     ],

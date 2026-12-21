@@ -3,11 +3,12 @@ import type { SpendingCategory, SpendingTransaction } from '@/features/spending/
 import { CATEGORY_META, SPENDING_CATEGORIES, isSpendingCategory } from '@/features/spending/categories';
 import { formatMoney, formatShortDate } from '@/features/spending/format';
 
-const SOURCE_LABEL = { plaid: 'Plaid', gmail: 'Email', statement: 'Statement' } as const;
+const SOURCE_LABEL = { plaid: 'Plaid', gmail: 'Email', statement: 'Statement', shortcut: 'Phone' } as const;
 const SOURCE_TITLE = {
   plaid: 'From Plaid',
   gmail: 'From a bank alert email',
   statement: 'From an imported statement',
+  shortcut: 'From your iPhone (Apple Pay or a bank text)',
 } as const;
 
 interface RecentTransactionsProps {

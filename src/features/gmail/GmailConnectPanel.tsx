@@ -1,24 +1,27 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { AppIcon } from '@/design/Icons';
 import { friendlyError } from './friendlyError';
 import { gmailService } from '@/services/gmail';
 import { BankPicker } from './BankPicker';
-import type { GmailSelection, GmailStatus } from './contract';
+import type { GmailBankId, GmailSelection, GmailStatus } from './contract';
 import { selectionIsEmpty } from './contract';
 
 interface GmailConnectPanelProps {
   onBack: () => void;
+  /** Banks to tick up front (Add connection already knows the bank). */
+  preselect?: GmailBankId[];
 }
 
 /**
  * Inside Add connection: pick banks, then go to Google to allow read-only
  * Gmail access. Google sends the user back to /auth/gmail/callback.
  */
-export function GmailConnectPanel({ onBack }: GmailConnectPanelProps) {
+export function GmailConnectPanel({ onBack, preselect }: GmailConnectPanelProps) {
   const [status, setStatus] = useState<GmailStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [selection, setSelection] = useState<GmailSelection>({ banks: [], extraSenders: [] });
+  const [selection, setSelection] = useState<GmailSelection>({ banks: preselect ?? [], extraSenders: [] });
+  const preselectRef = useRef(preselect ?? []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,7 +31,11 @@ export function GmailConnectPanel({ onBack }: GmailConnectPanelProps) {
       .getGmailStatus(ctrl.signal)
       .then((s) => {
         setStatus(s);
-        if (s.connected) setSelection({ banks: s.banks, extraSenders: s.extraSenders });
+        if (s.connected) {
+          const known = new Set(s.catalog.map((b) => b.id));
+          const extra = preselectRef.current.filter((b) => known.has(b) && !s.banks.includes(b));
+          setSelection({ banks: [...s.banks, ...extra], extraSenders: s.extraSenders });
+        }
       })
       .catch((e: unknown) => {
         if (!ctrl.signal.aborted) setLoadError(friendlyError(e, "Couldn't load Gmail settings"));

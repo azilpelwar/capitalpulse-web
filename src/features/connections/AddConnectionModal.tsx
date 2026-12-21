@@ -1,47 +1,69 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { AppIcon, type AppIconName } from '@/design/Icons';
 import PlaidLink from '@/features/brokers/PlaidLink';
 import { ConnectCardButton } from '@/features/spending/ConnectCardButton';
 import { GmailConnectPanel } from '@/features/gmail/GmailConnectPanel';
+import type { StatementBankChoice } from '@/features/gmail/StatementImportModal';
+import { QuestradeConnectPanel } from '@/features/questrade/QuestradeConnectPanel';
 import { brokerService } from '@/services/broker';
+import { CATALOG, GROUP_LABEL, searchCatalog, type CatalogEntry, type CatalogGroup } from './catalog';
 
 interface AddConnectionModalProps {
   open: boolean;
   onClose: () => void;
-  /** A Plaid link finished; the page reloads its lists. */
-  onConnected: () => void;
+  /** A connection finished; the page reloads its lists. */
+  onConnected: (message?: string) => void;
   /** Open straight on the Gmail bank-alerts step (Reconnect). */
   initialView?: 'choose' | 'gmail';
+  /** Open the statement import for this bank (the page owns that dialog). */
+  onImportStatement?: (bank: StatementBankChoice) => void;
 }
 
-function Option({
+type View =
+  | { kind: 'pick' }
+  | { kind: 'other' }
+  | { kind: 'plan'; entry: CatalogEntry }
+  | { kind: 'gmail'; entry: CatalogEntry | null };
+
+const GROUPS: CatalogGroup[] = ['ca-banks', 'in-banks', 'brokers'];
+
+/** A custom "not listed" entry, routed by what the user says it is. */
+function customEntry(name: string, kind: 'spending' | 'investments'): CatalogEntry {
+  return {
+    id: `custom-${kind}`,
+    name: name.trim() || (kind === 'spending' ? 'Your bank' : 'Your brokerage'),
+    group: kind === 'spending' ? 'ca-banks' : 'brokers',
+    method: kind === 'spending' ? 'plaid-spending' : 'plaid-investments',
+  };
+}
+
+function StepRow({
+  n,
   icon,
   title,
-  bucket,
-  description,
+  children,
   action,
 }: {
+  n: number;
   icon: AppIconName;
   title: string;
-  bucket: string;
-  description: string;
+  children: ReactNode;
   action: ReactNode;
 }) {
   return (
     <li className="flex flex-col gap-3 rounded-cp border border-cp-border p-4 sm:flex-row sm:items-center">
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-cp border border-cp-border bg-cp-canvas">
+      <div className="flex items-center gap-3 sm:w-auto">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-cp-border text-xs text-cp-muted">
+          {n}
+        </span>
         <AppIcon name={icon} size={18} className="text-cp-muted" />
       </div>
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-[15px] font-medium text-cp-text">{title}</h3>
-          <span className="rounded-md border border-cp-border px-1.5 py-0.5 text-[11px] text-cp-muted">
-            {bucket}
-          </span>
-        </div>
-        <p className="mt-1 text-sm leading-relaxed text-cp-muted">{description}</p>
+        <h4 className="text-[15px] font-medium text-cp-text">{title}</h4>
+        <p className="mt-0.5 text-sm leading-relaxed text-cp-muted">{children}</p>
       </div>
       <div className="shrink-0">{action}</div>
     </li>
@@ -49,29 +71,49 @@ function Option({
 }
 
 /**
- * One place to add any connection. What you pick decides the bucket:
- * investment accounts feed Holdings; bank accounts and credit cards feed Spending.
+ * One "Add connection" flow: the user says WHAT they want to connect and the
+ * app picks HOW (Plaid, Questrade API, Kite, or statements + alerts + iPhone
+ * for banks Plaid can't link). See catalog.ts.
  */
-export function AddConnectionModal({ open, onClose, onConnected, initialView = 'choose' }: AddConnectionModalProps) {
-  const [linkingInvestments, setLinkingInvestments] = useState(false);
-  const [gmailOpen, setGmailOpen] = useState(false);
+export function AddConnectionModal({
+  open,
+  onClose,
+  onConnected,
+  initialView = 'choose',
+  onImportStatement,
+}: AddConnectionModalProps) {
+  const [view, setView] = useState<View>(initialView === 'gmail' ? { kind: 'gmail', entry: null } : { kind: 'pick' });
+  const [query, setQuery] = useState('');
+  const [otherName, setOtherName] = useState('');
+  const [plaidStarted, setPlaidStarted] = useState(false);
   const [plaidMissed, setPlaidMissed] = useState<null | 'failed' | 'closed'>(null);
-  const showGmail = gmailOpen || initialView === 'gmail';
   const [kiteBusy, setKiteBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const close = () => {
-    setLinkingInvestments(false);
-    setGmailOpen(false);
+  const results = useMemo(() => searchCatalog(query), [query]);
+
+  const resetPlan = () => {
+    setPlaidStarted(false);
     setPlaidMissed(null);
     setError(null);
+  };
+
+  const close = () => {
+    resetPlan();
+    setQuery('');
+    setOtherName('');
+    setView({ kind: 'pick' });
     onClose();
   };
 
-  const done = () => {
-    setLinkingInvestments(false);
-    onConnected();
+  const done = (message?: string) => {
+    onConnected(message);
     close();
+  };
+
+  const choose = (entry: CatalogEntry) => {
+    resetPlan();
+    setView({ kind: 'plan', entry });
   };
 
   const startKite = async () => {
@@ -87,130 +129,266 @@ export function AddConnectionModal({ open, onClose, onConnected, initialView = '
     }
   };
 
+  const importStatement = (entry: CatalogEntry) => {
+    const bank: StatementBankChoice = entry.statementProfile ?? 'other';
+    close();
+    onImportStatement?.(bank);
+  };
+
+  const backToPick = (
+    <button
+      type="button"
+      onClick={() => {
+        resetPlan();
+        setView({ kind: 'pick' });
+      }}
+      className="mb-3 text-sm text-cp-muted underline-offset-2 hover:text-cp-text hover:underline"
+    >
+      ← Choose something else
+    </button>
+  );
+
+  /** Statement + alerts + iPhone: for banks Plaid can't link, and as Plaid's fallback. */
+  const alertSteps = (entry: CatalogEntry, startAt = 1) => {
+    const indian = entry.group === 'in-banks';
+    return (
+      <ol className="space-y-3" data-testid="alert-steps">
+        <StepRow
+          n={startAt}
+          icon="csv"
+          title="Import past transactions"
+          action={
+            <Button type="button" size="sm" variant="secondary" onClick={() => importStatement(entry)}>
+              Import statement
+            </Button>
+          }
+        >
+          {entry.statementProfile
+            ? `Download a CSV from ${entry.name}'s website. We'll show you where, then read it in your browser.`
+            : 'Upload a CSV or PDF statement from your bank. Fills in history.'}
+        </StepRow>
+        <StepRow
+          n={startAt + 1}
+          icon="mail"
+          title="Keep up with alert emails"
+          action={
+            <Button type="button" size="sm" variant="secondary" onClick={() => setView({ kind: 'gmail', entry })}>
+              Set up Gmail
+            </Button>
+          }
+        >
+          {`New purchases arrive from ${entry.name}'s alert emails within about 10 minutes. Turn on transaction alerts in the bank's app first.`}
+        </StepRow>
+        <StepRow
+          n={startAt + 2}
+          icon="wallet"
+          title={indian ? 'Bank text alerts on iPhone (optional)' : 'Apple Pay taps on iPhone (optional)'}
+          action={
+            <Link to="/settings#iphone" onClick={close} className="text-sm font-medium text-cp-accent underline underline-offset-2">
+              Set up
+            </Link>
+          }
+        >
+          {indian
+            ? 'An Apple Shortcut forwards your bank text alerts as they arrive.'
+            : 'An Apple Shortcut sends each Apple Pay purchase within seconds. Counted once when the email or statement arrives.'}
+        </StepRow>
+      </ol>
+    );
+  };
+
+  const plan = (entry: CatalogEntry) => {
+    switch (entry.method) {
+      case 'plaid-investments':
+        return (
+          <div className="space-y-3">
+            <p className="text-sm text-cp-muted">
+              Connects through Plaid: search for {entry.name} and sign in on its own page. Holdings show on Holdings and
+              Overview.
+            </p>
+            {plaidStarted ? (
+              <div className="rounded-cp border border-cp-border bg-cp-canvas p-4">
+                <PlaidLink onSuccess={() => done(`${entry.name} connected.`)} onExit={() => setPlaidStarted(false)} />
+              </div>
+            ) : (
+              <Button type="button" size="sm" icon={<AppIcon name="plus" size={16} />} onClick={() => setPlaidStarted(true)}>
+                Connect {entry.name}
+              </Button>
+            )}
+            {entry.plaidUnreliable ? (
+              <p className="text-xs text-cp-muted">
+                Plaid doesn't always connect {entry.name}. If it fails, add the holdings by hand on Holdings.
+              </p>
+            ) : null}
+          </div>
+        );
+      case 'plaid-spending': {
+        const showFallback = entry.plaidUnreliable || plaidMissed !== null;
+        return (
+          <div className="space-y-4">
+            <ol className="space-y-3">
+              <StepRow
+                n={1}
+                icon="bank"
+                title={`Connect ${entry.name}`}
+                action={
+                  <ConnectCardButton
+                    label="Connect"
+                    onConnected={() => done(`${entry.name} connected.`)}
+                    onNotConnected={(failed) => setPlaidMissed(failed ? 'failed' : 'closed')}
+                  />
+                }
+              >
+                Through Plaid: search for {entry.name} and sign in on its own page. Cards, chequing and savings feed
+                Spending; transfers and card payments aren't counted.
+              </StepRow>
+            </ol>
+            {showFallback ? (
+              <div data-testid="plaid-fallback">
+                <p className="mb-3 text-sm text-cp-text" role={plaidMissed ? 'status' : undefined}>
+                  {plaidMissed === 'failed'
+                    ? `Plaid couldn't connect ${entry.name}. These work instead:`
+                    : plaidMissed === 'closed'
+                      ? `Didn't find ${entry.name} in Plaid? These work instead:`
+                      : `Plaid often can't connect ${entry.name}. If it fails, these work instead:`}
+                </p>
+                {alertSteps(entry, 2)}
+              </div>
+            ) : null}
+          </div>
+        );
+      }
+      case 'alerts':
+        return alertSteps(entry);
+      case 'questrade':
+        return (
+          <QuestradeConnectPanel
+            onConnected={(r) => done(`Questrade connected: ${r.holdings} holding(s) from ${r.accounts} account(s).`)}
+          />
+        );
+      case 'kite':
+        return (
+          <div className="space-y-3">
+            <p className="text-sm text-cp-muted">Indian stocks and funds through Kite. You'll sign in on Zerodha's page.</p>
+            <Button type="button" size="sm" loading={kiteBusy} icon={<AppIcon name="plus" size={16} />} onClick={() => void startKite()}>
+              Continue to Zerodha
+            </Button>
+          </div>
+        );
+    }
+  };
+
   return (
     <Modal open={open} onClose={close}>
       <div
-        className="w-[min(640px,calc(100vw-2rem))] rounded-cp-md border border-cp-border bg-cp-card p-6"
+        className="max-h-[calc(100vh-2rem)] w-[min(640px,calc(100vw-2rem))] overflow-y-auto rounded-cp-md border border-cp-border bg-cp-card p-6"
         aria-labelledby="add-connection-title"
       >
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
             <h2 id="add-connection-title" className="text-xl font-medium tracking-tight text-cp-text">
-              Add a connection
+              {view.kind === 'plan' ? view.entry.name : 'Add a connection'}
             </h2>
             <p className="mt-1 text-sm text-cp-muted">
-              Read-only. You sign in on your bank's or broker's own page; we never see your password.
+              {view.kind === 'plan'
+                ? (view.entry.hint ?? 'Read-only. You sign in on their own page; we never see your password.')
+                : 'Pick your bank, card or broker. CapitalPulse picks the best way to connect it.'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={close}
-            aria-label="Close"
-            className="text-cp-muted transition-colors hover:text-cp-text"
-          >
+          <button type="button" onClick={close} aria-label="Close" className="text-cp-muted transition-colors hover:text-cp-text">
             <AppIcon name="close" size={18} />
           </button>
         </div>
 
-        {showGmail ? (
+        {view.kind === 'gmail' ? (
           <GmailConnectPanel
+            preselect={view.entry?.gmailBank ? [view.entry.gmailBank] : undefined}
             onBack={() => {
-              setGmailOpen(false);
-              if (initialView === 'gmail') close();
+              if (view.entry) setView({ kind: 'plan', entry: view.entry });
+              else if (initialView === 'gmail') close();
+              else setView({ kind: 'pick' });
             }}
           />
-        ) : linkingInvestments ? (
-          <div className="rounded-cp border border-cp-border bg-cp-canvas p-4">
-            <PlaidLink
-              onSuccess={done}
-              onExit={() => setLinkingInvestments(false)}
-            />
+        ) : view.kind === 'plan' ? (
+          <div data-testid={`plan-${view.entry.method}`}>
+            {backToPick}
+            {plan(view.entry)}
+          </div>
+        ) : view.kind === 'other' ? (
+          <div className="space-y-4" data-testid="other-view">
+            {backToPick}
+            <label className="flex flex-col gap-1 text-sm text-cp-muted">
+              Name (optional)
+              <input
+                value={otherName}
+                onChange={(e) => setOtherName(e.target.value)}
+                maxLength={60}
+                className="rounded-cp border border-cp-border bg-cp-canvas px-3 py-2 text-sm text-cp-text"
+              />
+            </label>
+            <p className="text-sm text-cp-text">What is it?</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button type="button" variant="secondary" onClick={() => choose(customEntry(otherName, 'spending'))}>
+                A bank account or card
+              </Button>
+              <Button type="button" variant="secondary" onClick={() => choose(customEntry(otherName, 'investments'))}>
+                An investment account
+              </Button>
+            </div>
           </div>
         ) : (
-          <ul className="space-y-3">
-            <Option
-              icon="holdings"
-              title="Investment account"
-              bucket="Investments"
-              description="US and Canadian brokerages through Plaid (for example Wealthsimple, Questrade, RBC Direct Investing). Holdings show on Holdings and Overview."
-              action={
-                <Button
-                  type="button"
-                  size="sm"
-                  icon={<AppIcon name="plus" size={16} />}
-                  onClick={() => setLinkingInvestments(true)}
-                >
-                  Connect
-                </Button>
-              }
-            />
-            <Option
-              icon="receipt"
-              title="Bank account or credit card"
-              bucket="Spending"
-              description="Chequing, savings and credit cards through Plaid. Purchases show on the Spending dashboard; transfers and card payments are left out so nothing is counted twice."
-              action={
-                <ConnectCardButton
-                  label="Connect"
-                  onConnected={done}
-                  onNotConnected={(failed) => setPlaidMissed(failed ? 'failed' : 'closed')}
-                />
-              }
-            />
-            {plaidMissed ? (
-              <li
-                role="status"
-                className="rounded-cp border border-cp-accent-border bg-cp-accent-soft p-4 text-sm text-cp-text"
-                data-testid="plaid-missed-hint"
-              >
-                {plaidMissed === 'failed'
-                  ? "Plaid couldn't connect that bank."
-                  : "Didn't find your bank in Plaid?"}{' '}
-                Some banks (RBC, HDFC, Axis, SBI and others) work better through their alert emails.{' '}
-                <button
-                  type="button"
-                  className="font-medium text-cp-accent underline underline-offset-2"
-                  onClick={() => setGmailOpen(true)}
-                >
-                  Use bank alert emails instead
-                </button>
-              </li>
-            ) : null}
-            <Option
-              icon="mail"
-              title="Bank not on Plaid? Use alert emails"
-              bucket="Spending"
-              description="For banks Plaid can't connect, like RBC or Indian banks. Pick your banks and CapitalPulse reads only their transaction alert emails in your Gmail."
-              action={
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  icon={<AppIcon name="mail" size={16} />}
-                  onClick={() => setGmailOpen(true)}
-                >
-                  Set up
-                </Button>
-              }
-            />
-            <Option
-              icon="globe"
-              title="Zerodha (India)"
-              bucket="Investments"
-              description="Indian stocks and funds through Kite. You'll be sent to Zerodha to sign in."
-              action={
-                <Button
-                  type="button"
-                  size="sm"
-                  loading={kiteBusy}
-                  icon={<AppIcon name="plus" size={16} />}
-                  onClick={() => void startKite()}
-                >
-                  Connect
-                </Button>
-              }
-            />
-          </ul>
+          <div>
+            <label className="relative block">
+              <span className="sr-only">Search banks and brokers</span>
+              <AppIcon name="search" size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-cp-muted" />
+              <input
+                type="search"
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search, e.g. RBC, Wealthsimple, HDFC"
+                className="w-full rounded-cp border border-cp-border bg-cp-canvas py-2 pl-9 pr-3 text-sm text-cp-text focus:border-cp-accent focus:outline-none"
+              />
+            </label>
+            <div className="mt-4 space-y-5" data-testid="catalog">
+              {GROUPS.map((g) => {
+                const items = results.filter((e) => e.group === g);
+                if (items.length === 0) return null;
+                return (
+                  <section key={g} aria-label={GROUP_LABEL[g]}>
+                    <h3 className="mb-2 text-[13px] font-medium text-cp-muted">{GROUP_LABEL[g]}</h3>
+                    <ul className="flex flex-wrap gap-2">
+                      {items.map((e) => (
+                        <li key={e.id}>
+                          <button
+                            type="button"
+                            onClick={() => choose(e)}
+                            className="rounded-cp border border-cp-border px-3 py-2 text-sm text-cp-text transition-colors hover:border-cp-accent"
+                          >
+                            {e.name}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
+              {results.length === 0 ? (
+                <p className="text-sm text-cp-muted">No match for “{query}”.</p>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setOtherName(query);
+                setView({ kind: 'other' });
+              }}
+              className="mt-5 text-sm font-medium text-cp-accent underline underline-offset-2"
+            >
+              Not listed? Connect another bank or broker
+            </button>
+            <p className="mt-2 text-xs text-cp-muted">{CATALOG.length} banks and brokers listed. Read-only everywhere.</p>
+          </div>
         )}
 
         {error ? (

@@ -11,7 +11,8 @@ import KiteConnectionCard from '@/features/brokers/KiteConnectionCard';
 import PlaidInstitutions from '@/features/brokers/PlaidInstitutions';
 import { AddConnectionModal } from '@/features/connections/AddConnectionModal';
 import { GmailSpendingCard } from '@/features/gmail/GmailSpendingCard';
-import { StatementImportModal } from '@/features/gmail/StatementImportModal';
+import { StatementImportModal, type StatementBankChoice } from '@/features/gmail/StatementImportModal';
+import { QuestradeCard } from '@/features/questrade/QuestradeCard';
 import { PlaidOAuthResume, type PlaidOAuthResult } from '@/features/connections/PlaidOAuthResume';
 import { OAUTH_STATE_PARAM, isPlaidOAuthReturn } from '@/features/connections/plaidOAuth';
 import type { BrokerStatusResponse, OnHoldingsSynced } from '@/types/broker';
@@ -77,6 +78,7 @@ export default function ConnectionsPage() {
   const addParam = searchParams.get('add');
   const addOpen = addParam !== null;
   const [importOpen, setImportOpen] = useState(false);
+  const [importBank, setImportBank] = useState<StatementBankChoice | undefined>(undefined);
   const [gmailNotice] = useState(() =>
     searchParams.get('gmail') === 'connected'
       ? 'Gmail connected. New bank alerts show up within about 10 minutes; past emails are read in the background.'
@@ -253,9 +255,10 @@ export default function ConnectionsPage() {
               purpose="investments"
               refreshTrigger={refreshKey}
               onHoldingsSynced={handleHoldingsSynced}
-              emptyHint='Use "Add connection" and pick Investment account.'
+              emptyHint='Use "Add connection" and pick your broker, for example Wealthsimple.'
             />
           </PlaidListCard>
+          <QuestradeCard refreshTrigger={refreshKey} onChanged={(m) => setNotice(m)} />
         </div>
       </Bucket>
 
@@ -278,7 +281,10 @@ export default function ConnectionsPage() {
               variant="ghost"
               size="sm"
               icon={<AppIcon name="file" size={16} />}
-              onClick={() => setImportOpen(true)}
+              onClick={() => {
+                setImportBank(undefined);
+                setImportOpen(true);
+              }}
             >
               Import statement
             </Button>
@@ -300,7 +306,7 @@ export default function ConnectionsPage() {
             <PlaidInstitutions
               purpose="spending"
               refreshTrigger={refreshKey}
-              emptyHint='Use "Add connection" and pick Bank account or credit card.'
+              emptyHint='Use "Add connection" and pick your bank or card.'
             />
           </PlaidListCard>
           <GmailSpendingCard refreshTrigger={refreshKey} onReconnect={() => setAddOpen(true, 'gmail')} />
@@ -312,11 +318,20 @@ export default function ConnectionsPage() {
         open={addOpen}
         initialView={addParam === 'gmail' ? 'gmail' : 'choose'}
         onClose={() => setAddOpen(false)}
-        onConnected={refresh}
+        onConnected={(message) => {
+          if (message) setNotice(message);
+          refresh();
+        }}
+        onImportStatement={(bank) => {
+          setImportBank(bank);
+          setImportOpen(true);
+        }}
       />
 
       <StatementImportModal
+        key={importBank ?? 'any'}
         open={importOpen}
+        initialBank={importBank}
         onClose={() => setImportOpen(false)}
         onImported={(r) => setNotice(`Statement imported: ${r.imported} transaction(s).`)}
       />

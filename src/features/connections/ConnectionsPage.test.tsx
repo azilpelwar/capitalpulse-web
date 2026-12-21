@@ -32,6 +32,16 @@ vi.mock('@/services/gmail', () => ({
   gmailService: {
     getGmailStatus: (...a: unknown[]) => getGmailStatus(...a),
     listSpendingAccounts: vi.fn().mockResolvedValue([]),
+    listCsvMappings: vi.fn().mockResolvedValue([]),
+  },
+}));
+
+vi.mock('@/services/questrade', () => ({
+  questradeService: {
+    getQuestradeStatus: vi.fn().mockResolvedValue({ connected: false, needsReconnect: false, lastSyncAt: null, holdings: 0 }),
+    connectQuestrade: vi.fn(),
+    syncQuestrade: vi.fn(),
+    disconnectQuestrade: vi.fn(),
   },
 }));
 
@@ -86,29 +96,52 @@ describe('ConnectionsPage', () => {
     });
   });
 
-  it('offers bank alert emails for banks Plaid cannot connect', async () => {
+  it('RBC: the app picks statements, alert emails and iPhone taps, with RBC preselected for Gmail', async () => {
     getBrokerStatus.mockResolvedValue({ brokers: {} });
     getPlaidInstitutions.mockResolvedValue({ institutions: [] });
     renderAt('/connections?add=1');
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Bank not on Plaid? Use alert emails')).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole('button', { name: /Set up/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'RBC Royal Bank' }));
+    const steps = within(dialog).getByTestId('alert-steps');
+    expect(steps).toHaveTextContent('Import past transactions');
+    expect(steps).toHaveTextContent('Keep up with alert emails');
+    expect(steps).toHaveTextContent('Apple Pay taps on iPhone');
+    expect(within(dialog).queryByRole('button', { name: 'Connect' })).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Set up Gmail' }));
     expect(await within(dialog).findByText('Which banks should we look for?')).toBeInTheDocument();
-    expect(within(dialog).getByText('RBC Royal Bank')).toBeInTheDocument();
+    expect(within(dialog).getByRole('checkbox', { name: /RBC Royal Bank/ })).toBeChecked();
   });
 
-  it('suggests alert emails after Plaid closes without connecting a bank', async () => {
+  it('RBC: Import statement opens the importer on RBC download steps', async () => {
     getBrokerStatus.mockResolvedValue({ brokers: {} });
     getPlaidInstitutions.mockResolvedValue({ institutions: [] });
     renderAt('/connections?add=1');
     const dialog = await screen.findByRole('dialog');
-    const cardRow = within(dialog).getByText('Bank account or credit card').closest('li')!;
-    fireEvent.click(within(cardRow).getByRole('button', { name: /Connect/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'RBC Royal Bank' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Import statement' }));
+    expect(await screen.findByTestId('download-steps')).toHaveTextContent('Get your RBC Royal Bank CSV');
+  });
+
+  it('a Plaid bank falls back to statements and alerts when Plaid fails', async () => {
+    getBrokerStatus.mockResolvedValue({ brokers: {} });
+    getPlaidInstitutions.mockResolvedValue({ institutions: [] });
+    renderAt('/connections?add=1');
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'TD Canada Trust' }));
+    expect(within(dialog).queryByTestId('plaid-fallback')).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: /Connect/ }));
     await waitFor(() => expect(plaidConfig?.onExit).toBeDefined());
     act(() => plaidConfig?.onExit?.({ error_code: 'INSTITUTION_ERROR' }, {}));
-    expect(await within(dialog).findByTestId('plaid-missed-hint')).toHaveTextContent("Plaid couldn't connect that bank.");
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Use bank alert emails instead' }));
-    expect(await within(dialog).findByText('Which banks should we look for?')).toBeInTheDocument();
+    expect(await within(dialog).findByTestId('plaid-fallback')).toHaveTextContent("Plaid couldn't connect TD Canada Trust.");
+  });
+
+  it('banks Plaid often fails show the fallback up front', async () => {
+    getBrokerStatus.mockResolvedValue({ brokers: {} });
+    getPlaidInstitutions.mockResolvedValue({ institutions: [] });
+    renderAt('/connections?add=1');
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'MBNA' }));
+    expect(within(dialog).getByTestId('plaid-fallback')).toHaveTextContent('Plaid often can');
   });
 
   it('opens straight on the Gmail step from ?add=gmail', async () => {
@@ -153,16 +186,32 @@ describe('ConnectionsPage', () => {
     expect(within(spending).getByRole('link', { name: 'Spending dashboard' })).toHaveAttribute('href', '/spending');
   });
 
-  it('opens one Add connection dialog with investment, card and Zerodha options', async () => {
+  it('one Add connection: search, and the method follows the pick', async () => {
     getBrokerStatus.mockResolvedValue({ brokers: {} });
     getPlaidInstitutions.mockResolvedValue({ institutions: [] });
     renderAt();
 
     fireEvent.click(screen.getByRole('button', { name: /Add connection/ }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Investment account')).toBeInTheDocument();
-    expect(within(dialog).getByText('Bank account or credit card')).toBeInTheDocument();
-    expect(within(dialog).getByText('Zerodha (India)')).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByRole('searchbox'), { target: { value: 'wealth' } });
+    expect(within(dialog).queryByRole('button', { name: 'RBC Royal Bank' })).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Wealthsimple' }));
+    expect(within(dialog).getByTestId('plan-plaid-investments')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '← Choose something else' }));
+    expect(within(dialog).getByRole('searchbox')).toHaveValue('wealth');
+    fireEvent.change(within(dialog).getByRole('searchbox'), { target: { value: '' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Questrade' }));
+    expect(within(dialog).getByTestId('questrade-panel')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '← Choose something else' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Zerodha' }));
+    expect(within(dialog).getByRole('button', { name: 'Continue to Zerodha' })).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '← Choose something else' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Not listed/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'A bank account or card' }));
+    expect(within(dialog).getByTestId('plan-plaid-spending')).toBeInTheDocument();
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
