@@ -15,19 +15,20 @@ import {
 } from './contract';
 import { csvToRows, guessMapping, looksLikeHeader, parseCsv, type CsvMapping, type DateOrder } from './statementCsv';
 import {
-  BANK_PROFILES,
   columnShapes,
   detectProfile,
   formatKey,
   headerIsShareable,
   profileById,
   type BankProfile,
-  type BankProfileId,
   type ProfileGroup,
 } from './bankProfiles';
+import { catalogEntry, statementBanks } from '@/features/connections/catalog';
+import { useCatalog } from '@/features/connections/useCatalog';
 import type { SavedCsvMapping } from '@/services/gmail';
 
-export type StatementBankChoice = BankProfileId | 'other';
+/** An institution id (Add connection list) or 'other'. */
+export type StatementBankChoice = string;
 
 interface StatementImportModalProps {
   open: boolean;
@@ -41,6 +42,8 @@ interface StatementImportModalProps {
 type NewAccount = { bankName: string; accountType: StatementAccountType; last4: string; currency: string };
 
 const POLL_MS = 3000;
+/** Wall clock for the PDF poll loop (an event handler, not render). */
+const nowMs = () => Date.now();
 const POLL_LIMIT_MS = 6 * 60_000;
 const field =
   'rounded-cp border border-cp-border bg-cp-canvas px-2.5 py-2 text-sm text-cp-text focus:border-cp-accent focus:outline-none';
@@ -140,7 +143,11 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
     onClose();
   };
 
-  const profile = bank && bank !== 'other' ? profileById(bank) : null;
+  const catalog = useCatalog(open);
+  const banks = statementBanks(catalog.entries);
+  const entry = bank && bank !== 'other' ? catalogEntry(bank, catalog.entries) : null;
+  const profile = profileById(entry?.statementProfile);
+  const bankName = entry?.name ?? profile?.name ?? null;
 
   const onCsv = async (file: File) => {
     reset();
@@ -157,7 +164,9 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
     const known = hasHeader ? detectProfile(header) : null;
     if (known) {
       const converted = known.convert(header, data);
-      if (known.id !== bank) setBank(known.id);
+      // Show the institution this file came from, when the list knows it.
+      const from = banks.find((b) => b.statementProfile === known.id);
+      if (from && from.id !== bank) setBank(from.id);
       setProfileGroups({ profile: known, ...converted });
       setGroupAccounts(converted.groups.map((g) => matchAccount(accounts, g)));
       return;
@@ -169,7 +178,7 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
       setMappingNote(`Using the columns you confirmed last time for ${saved.bankName}.`);
     } else {
       setMapping(guessMapping(header, data.slice(0, 50)));
-      if (profile) setMappingNote(`This doesn't look like a ${profile.name} download. Check the columns below.`);
+      if (profile && bankName) setMappingNote(`This doesn't look like a ${bankName} download. Check the columns below.`);
     }
   };
 
@@ -225,7 +234,7 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
     pollAbort.current = ctrl;
     try {
       const jobId = await gmailService.uploadStatementPdf(file.name, await fileToBase64(file));
-      const started = Date.now();
+      const started = nowMs();
       while (!ctrl.signal.aborted) {
         await new Promise((r) => setTimeout(r, POLL_MS));
         if (ctrl.signal.aborted) return;
@@ -248,7 +257,7 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
           setError(job.error ?? "Couldn't read that PDF. Try a CSV export instead.");
           break;
         }
-        if (Date.now() - started > POLL_LIMIT_MS) {
+        if (nowMs() - started > POLL_LIMIT_MS) {
           setError('Reading the PDF is taking too long. Try again, or use a CSV export.');
           break;
         }
@@ -357,7 +366,7 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
           <div data-testid="bank-chooser">
             <p className="mb-3 text-sm text-cp-text">Which bank is the statement from?</p>
             <ul className="grid gap-2 sm:grid-cols-2">
-              {BANK_PROFILES.map((p) => (
+              {banks.map((p) => (
                 <li key={p.id}>
                   <button
                     type="button"
@@ -387,7 +396,7 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
               <div className="mb-4 rounded-cp border border-cp-border bg-cp-canvas p-4" data-testid="download-steps">
                 <div className="flex items-center justify-between gap-3">
                   <h3 className="text-sm font-medium text-cp-text">
-                    {profile ? `Get your ${profile.name} CSV` : 'Get a CSV or PDF from your bank'}
+                    {entry?.statementSteps?.length && bankName ? `Get your ${bankName} CSV` : 'Get a CSV or PDF from your bank'}
                   </h3>
                   {!initialBank ? (
                     <button type="button" className="text-xs text-cp-accent underline underline-offset-2" onClick={() => setBank(null)}>
@@ -395,14 +404,14 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
                     </button>
                   ) : null}
                 </div>
-                {profile ? (
+                {entry?.statementSteps?.length ? (
                   <>
                     <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-cp-muted">
-                      {profile.steps.map((step) => (
+                      {entry.statementSteps.map((step) => (
                         <li key={step}>{step}</li>
                       ))}
                     </ol>
-                    <p className="mt-2 text-xs text-cp-muted">{profile.note}</p>
+                    {entry.statementNote ? <p className="mt-2 text-xs text-cp-muted">{entry.statementNote}</p> : null}
                   </>
                 ) : (
                   <p className="mt-2 text-sm text-cp-muted">

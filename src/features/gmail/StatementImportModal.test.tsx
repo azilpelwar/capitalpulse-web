@@ -10,6 +10,10 @@ const listCsvMappings = vi.fn();
 const saveCsvMapping = vi.fn();
 const suggestCsvMapping = vi.fn();
 
+vi.mock('@/services/institutions', async () => {
+  const { TEST_INSTITUTIONS } = await import('@/features/connections/testCatalog');
+  return { institutionsService: { getInstitutions: vi.fn(async () => TEST_INSTITUTIONS) } };
+});
 vi.mock('@/services/gmail', () => ({
   gmailService: {
     listSpendingAccounts: (...a: unknown[]) => listSpendingAccounts(...a),
@@ -122,13 +126,14 @@ describe('StatementImportModal', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('This PDF is password-protected.');
   });
 
-  it('asks which bank, then shows where to download that bank\'s CSV', () => {
+  it('asks which bank (list from the API), then shows where to download that bank\'s CSV', async () => {
     listSpendingAccounts.mockResolvedValue([]);
     render(<StatementImportModal open onClose={vi.fn()} onImported={vi.fn()} />);
     expect(screen.getByTestId('bank-chooser')).toBeInTheDocument();
     expect(screen.queryByTestId('csv-input')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'PC Financial Mastercard' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'PC Financial' }));
     expect(screen.getByTestId('download-steps')).toHaveTextContent('Select Export CSV');
+    expect(screen.getByTestId('download-steps')).toHaveTextContent('Older history: upload PDF statements.');
     fireEvent.click(screen.getByRole('button', { name: 'Change bank' }));
     expect(screen.getByTestId('bank-chooser')).toBeInTheDocument();
   });

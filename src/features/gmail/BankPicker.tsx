@@ -11,7 +11,7 @@ interface BankPickerProps {
   disabled?: boolean;
 }
 
-const COUNTRY: Record<GmailBankOption['country'], string> = { CA: 'Canada', IN: 'India' };
+const COUNTRY: Record<string, string | undefined> = { CA: 'Canada', IN: 'India', US: 'United States' };
 
 /**
  * Pick the banks whose alert emails to read. Only these senders are searched,
@@ -41,13 +41,13 @@ export function BankPicker({ catalog, value, onChange, disabled }: BankPickerPro
     if (!value.extraSenders.includes(s)) onChange({ ...value, extraSenders: [...value.extraSenders, s] });
   };
 
-  const countries = (['CA', 'IN'] as const).filter((c) => catalog.some((b) => b.country === c));
+  const countries = [...new Set(catalog.map((b) => b.country))];
 
   return (
     <div className="space-y-4">
       {countries.map((country) => (
         <fieldset key={country}>
-          <legend className="mb-2 text-[13px] font-medium text-cp-muted">{COUNTRY[country]}</legend>
+          <legend className="mb-2 text-[13px] font-medium text-cp-muted">{COUNTRY[country] ?? country}</legend>
           <div className="flex flex-wrap gap-2">
             {catalog
               .filter((b) => b.country === country)

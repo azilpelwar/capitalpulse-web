@@ -3,12 +3,13 @@
  * (src/agent/handlers/gmail.ts, src/agent/handlers/spendingStatements.ts).
  */
 
-export type GmailBankId = 'rbc' | 'sbi' | 'hdfc' | 'axis' | 'icici';
+/** An institution id with Gmail senders (backend institutions table). */
+export type GmailBankId = string;
 
 export interface GmailBankOption {
   id: GmailBankId;
   name: string;
-  country: 'CA' | 'IN';
+  country: string;
   /** false: emails are collected but go to the review list until a reader exists. */
   parser: boolean;
 }

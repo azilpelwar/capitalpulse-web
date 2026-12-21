@@ -28,6 +28,10 @@ vi.mock('@/services/spending', () => ({
 }));
 
 const getGmailStatus = vi.fn();
+vi.mock('@/services/institutions', async () => {
+  const { TEST_INSTITUTIONS } = await import('@/features/connections/testCatalog');
+  return { institutionsService: { getInstitutions: vi.fn(async () => TEST_INSTITUTIONS) } };
+});
 vi.mock('@/services/gmail', () => ({
   gmailService: {
     getGmailStatus: (...a: unknown[]) => getGmailStatus(...a),
