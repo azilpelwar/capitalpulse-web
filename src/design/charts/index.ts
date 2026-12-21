@@ -10,4 +10,3 @@ export {
   getChartColors,
   getTimeSeriesTheme,
 } from '@/design/charts/chartTheme';
-export { buildEstimatedNetWorthSeries } from '@/design/charts/netWorthSeries';

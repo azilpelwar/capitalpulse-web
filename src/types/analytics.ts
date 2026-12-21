@@ -106,11 +106,19 @@ export interface NetWorthPoint {
 
 export type HistoryRange = '1M' | '3M' | '6M' | '1Y';
 
+/**
+ * actual: nightly snapshot. rebuilt: positions rebuilt from Plaid investment
+ * transactions. estimated: today's holdings at that day's close.
+ */
+export type NetWorthPointSource = 'actual' | 'rebuilt' | 'estimated';
+
 export interface NetWorthHistoryPoint {
   /** YYYY-MM-DD */
   date: string;
   value: number;
   estimated: boolean;
+  /** Missing from servers older than the transactions import. */
+  source?: NetWorthPointSource;
 }
 
 /** Server-converted net-worth history. Values already use each day's FX rate. */
@@ -119,5 +127,7 @@ export interface NetWorthHistory {
   range: HistoryRange;
   points: NetWorthHistoryPoint[];
   firstActualDate: string | null;
+  /** First day rebuilt from Plaid transactions; missing from older servers. */
+  firstRebuiltDate?: string | null;
   method: string;
 }

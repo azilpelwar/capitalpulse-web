@@ -1,10 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
-import {
-  buildEstimatedNetWorthSeries,
-  formatChartMoney,
-  TimeSeriesChart,
-} from '@/design/charts';
+import { formatChartMoney, TimeSeriesChart } from '@/design/charts';
 import { useDisplayCurrency } from '@/hooks/useDisplayCurrency';
 import { isAbortError } from '@/lib/api/errors';
 import { analyticsService } from '@/services/analytics';
@@ -17,7 +13,7 @@ import type {
   Performance,
 } from '@/types/analytics';
 import type { CurrencyCode } from '@/types/currency';
-import { formatDisplayDate } from '@/utils/date';
+import { historySubtitle } from '@/features/overview/components/netWorthHistorySubtitle';
 import { convertMixedCurrencyTotals } from '@/utils/currencyTotals';
 
 const HISTORY_RANGES: readonly HistoryRange[] = ['1M', '3M', '6M', '1Y'];
@@ -34,11 +30,12 @@ interface HistoryRequestResult {
   range: HistoryRange;
   currency: CurrencyCode;
   history: NetWorthHistory | null;
+  failed: boolean;
 }
 
 /**
  * Net-worth area chart. Plots server history for the display currency.
- * Falls back to an estimated series when history fails or is empty.
+ * Never draws a made-up curve: with no history it says why instead.
  */
 const NetWorthTrendChart = ({
   summary,
@@ -83,6 +80,7 @@ const NetWorthTrendChart = ({
           range: requestedRange,
           currency: requestedCurrency,
           history: matches ? data : null,
+          failed: false,
         });
       })
       .catch((error: unknown) => {
@@ -92,6 +90,7 @@ const NetWorthTrendChart = ({
           range: requestedRange,
           currency: requestedCurrency,
           history: null,
+          failed: true,
         });
       });
 
@@ -103,23 +102,22 @@ const NetWorthTrendChart = ({
 
   const matched =
     result && result.range === range && result.currency === displayCurrency ? result : null;
-  const status: 'loading' | 'ready' | 'fallback' =
-    matched == null ? 'loading' : matched.history ? 'ready' : 'fallback';
+  const status: 'loading' | 'ready' | 'empty' | 'error' =
+    matched == null
+      ? 'loading'
+      : matched.history
+        ? 'ready'
+        : matched.failed
+          ? 'error'
+          : 'empty';
 
-  const series = useMemo(() => {
-    if (status === 'ready' && matched?.history) {
-      return plotHistory(matched.history);
-    }
-    if (status === 'loading') return [];
-    return buildEstimatedNetWorthSeries({
-      ...summary,
-      totalValue: converted.totalValue,
-      totalInvested: converted.totalInvested,
-      dayChangePercentage: converted.dayChangePercentage,
-    });
-  }, [status, matched, summary, converted]);
+  const series = useMemo(
+    () => (status === 'ready' && matched?.history ? plotHistory(matched.history) : []),
+    [status, matched],
+  );
 
-  if (status !== 'loading' && series.length === 0) return null;
+  // Nothing to show at all (no holdings): leave the card out, as before.
+  if (status === 'empty' && converted.totalValue === 0) return null;
 
   const positive = converted.dayChangePercentage >= 0;
   const baseSubtitle =
@@ -127,7 +125,7 @@ const NetWorthTrendChart = ({
       ? historySubtitle(matched.history)
       : status === 'loading'
         ? 'Loading history…'
-        : 'Estimated from invested capital and recent change';
+        : 'No history yet';
   // Cash balances have no history yet, so the chart and this total are investments only.
   const subtitle =
     converted.cashValue !== 0 ? `${baseSubtitle} · Investments only, cash not included` : baseSubtitle;
@@ -163,12 +161,17 @@ const NetWorthTrendChart = ({
         </div>
       </div>
 
-      {status === 'loading' ? (
+      {status !== 'ready' ? (
         <div
-          className="flex items-center justify-center text-sm text-cp-muted border border-cp-border rounded-cp bg-cp-canvas"
+          className="flex items-center justify-center px-6 text-center text-sm text-cp-muted border border-cp-border rounded-cp bg-cp-canvas"
           style={{ height: NET_WORTH_CHART_HEIGHT }}
+          role={status === 'loading' ? undefined : 'status'}
         >
-          Loading history…
+          {status === 'loading'
+            ? 'Loading history…'
+            : status === 'error'
+              ? 'Could not load your history. Try again in a few minutes.'
+              : 'History appears once prices for your holdings have loaded, usually a few minutes after you link an account.'}
         </div>
       ) : (
         <TimeSeriesChart
@@ -204,13 +207,6 @@ function plotHistory(history: NetWorthHistory): NetWorthPoint[] {
       time: point.date,
       value: point.value,
     }));
-}
-
-function historySubtitle(history: NetWorthHistory): string {
-  const anyEstimated = history.points.some((point) => point.estimated);
-  if (!anyEstimated) return 'Portfolio value over time';
-  if (!history.firstActualDate) return "Today's holdings at past prices";
-  return `Today's holdings at past prices until ${formatDisplayDate(history.firstActualDate)}, then actual nightly values`;
 }
 
 export default NetWorthTrendChart;
