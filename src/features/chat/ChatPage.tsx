@@ -5,6 +5,7 @@ import { ChatView } from '@/features/chat/ChatView';
 import { ConversationSidebar } from '@/features/chat/conversations/ConversationSidebar';
 import { useConversations } from '@/features/chat/conversations/useConversations';
 import { useChat } from '@/features/chat/useChat';
+import { useChatPrefill } from '@/features/chat/prefill';
 
 export function ChatPage({ frame = 'app' }: { frame?: 'app' | 'parent' } = {}) {
   const [searchParams] = useSearchParams();
@@ -66,6 +67,8 @@ export function ChatPage({ frame = 'app' }: { frame?: 'app' | 'parent' } = {}) {
 
   const mockPending = Boolean(mockParam) && !fetchImpl;
   const chat = useChat(transport);
+  // "Ask AI about this" links from other pages arrive as /chat?q=<question>.
+  useChatPrefill(chat.setInputMessage);
   const conversations = useConversations(transport, { enabled: !mockPending });
   const {
     items: conversationItems,

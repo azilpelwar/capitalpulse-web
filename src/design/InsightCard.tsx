@@ -1,0 +1,161 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { AppIcon, type AppIconName } from '@/design/Icons';
+import { chatPrefillHref } from '@/features/chat/prefill';
+
+export interface InsightAction {
+  label: string;
+  /** In-app route ("/portfolio"). Use this or `onClick`. */
+  to?: string;
+  onClick?: () => void;
+}
+
+export interface InsightCardProps {
+  title: ReactNode;
+  /** One plain sentence. A ReactNode so amounts can go through the masking formatters. */
+  sentence: ReactNode;
+  icon?: AppIconName;
+  /** Optional primary action ("See concentration"). */
+  action?: InsightAction;
+  /** Question to open AI Chat with (prefilled in the composer, not sent). */
+  askAi?: string;
+  askAiLabel?: string;
+  /** Hide this one insight. The dismiss button shows only when this is given. */
+  onDismiss?: () => void;
+  /** "Don't show this kind again". The overflow menu shows only when this is given. */
+  onMute?: () => void;
+  className?: string;
+}
+
+const linkClass =
+  'inline-flex min-h-8 items-center rounded-md text-[13px] font-medium text-cp-accent hover:underline';
+const iconButtonClass =
+  'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-transparent text-cp-muted transition-colors duration-150 hover:bg-cp-canvas hover:text-cp-text';
+
+/**
+ * One insight: what we noticed, in a sentence, with at most one action and an
+ * "Ask AI" link. Quiet card: hairline, no shadow, accent only on the actions.
+ */
+export function InsightCard({
+  title,
+  sentence,
+  icon = 'spark',
+  action,
+  askAi,
+  askAiLabel = 'Ask AI',
+  onDismiss,
+  onMute,
+  className = '',
+}: InsightCardProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const titleId = useId();
+  const menuId = useId();
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (event: PointerEvent | MouseEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
+
+  return (
+    <article
+      aria-labelledby={titleId}
+      className={`flex min-w-0 gap-3 rounded-cp-md border border-cp-border bg-cp-card p-4 ${className}`}
+    >
+      <span
+        aria-hidden="true"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-cp-accent-soft text-cp-accent"
+      >
+        <AppIcon name={icon} size={16} color="currentColor" />
+      </span>
+
+      <div className="min-w-0 flex-1">
+        <h3 id={titleId} className="m-0 text-sm font-medium leading-5 text-cp-text">
+          {title}
+        </h3>
+        <p className="m-0 mt-0.5 text-[13px] leading-5 text-cp-muted">{sentence}</p>
+        {(action || askAi) && (
+          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+            {action &&
+              (action.to ? (
+                <Link to={action.to} onClick={action.onClick} className={linkClass}>
+                  {action.label}
+                </Link>
+              ) : (
+                <button type="button" onClick={action.onClick} className={`${linkClass} bg-transparent p-0`}>
+                  {action.label}
+                </button>
+              ))}
+            {askAi && (
+              <Link to={chatPrefillHref(askAi)} className={linkClass}>
+                {askAiLabel}
+              </Link>
+            )}
+          </div>
+        )}
+      </div>
+
+      {(onMute || onDismiss) && (
+        <div className="-mr-1.5 -mt-1.5 flex shrink-0 items-start">
+          {onMute && (
+            <div ref={menuRef} className="relative">
+              <button
+                ref={menuButtonRef}
+                type="button"
+                aria-label="More options"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                aria-controls={menuOpen ? menuId : undefined}
+                onClick={() => setMenuOpen((open) => !open)}
+                className={iconButtonClass}
+              >
+                <AppIcon name="more" size={16} color="currentColor" />
+              </button>
+              {menuOpen && (
+                <div
+                  id={menuId}
+                  role="menu"
+                  className="absolute right-0 top-full z-20 mt-1 min-w-[13rem] rounded-cp border border-cp-border bg-cp-card p-1"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    autoFocus
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onMute();
+                    }}
+                    className="flex min-h-9 w-full items-center gap-2 whitespace-nowrap rounded-lg bg-transparent px-2.5 text-left text-[13px] text-cp-text hover:bg-cp-canvas"
+                  >
+                    <AppIcon name="mute" size={15} color="currentColor" className="text-cp-muted" />
+                    Don&apos;t show this kind again
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+          {onDismiss && (
+            <button type="button" aria-label="Dismiss" onClick={onDismiss} className={iconButtonClass}>
+              <AppIcon name="close" size={16} color="currentColor" />
+            </button>
+          )}
+        </div>
+      )}
+    </article>
+  );
+}
