@@ -52,3 +52,5 @@ Thumbs.db
 # migration
 .kilo/
 docs/migration/baseline/
+# UI check screenshots and report (npm run ui:check)
+/ui-check-output/
