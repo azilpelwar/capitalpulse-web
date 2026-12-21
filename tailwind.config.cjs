@@ -23,6 +23,16 @@ module.exports = {
           'loss-soft': 'var(--cp-loss-soft)',
           'loss-border': 'var(--cp-loss-border)',
           'logo-tile': 'var(--cp-logo-tile)',
+          // Data colours: charts, legends, category / sector markers only.
+          'data-1': 'var(--cp-data-1)',
+          'data-2': 'var(--cp-data-2)',
+          'data-3': 'var(--cp-data-3)',
+          'data-4': 'var(--cp-data-4)',
+          'data-5': 'var(--cp-data-5)',
+          'data-6': 'var(--cp-data-6)',
+          'data-7': 'var(--cp-data-7)',
+          'data-8': 'var(--cp-data-8)',
+          'data-other': 'var(--cp-data-other)',
         },
         // Remapped: primary ≈ accent blue #2563eb
         primary: {

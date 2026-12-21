@@ -33,6 +33,22 @@ export const darkPalette: Palette = {
   loss: '#ef4444',
 };
 
+/**
+ * Categorical data colours, in slot order (`--cp-data-1..8`). Charts, legends and
+ * category / sector markers only; see design_system.md, "Data colours".
+ * Keep in sync with src/styles/index.css.
+ */
+export const DATA_COLORS: Record<ThemeName, readonly string[]> = {
+  light: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'],
+  dark: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'],
+};
+
+/** Neutral grey for the folded "Other" series and for unknown entities. */
+export const DATA_COLOR_OTHER: Record<ThemeName, string> = {
+  light: '#aab0bb',
+  dark: '#6b7280',
+};
+
 /** OS light/dark preference. For the active app theme use `useTheme()` instead. */
 export function getSystemTheme(): ThemeName {
   if (

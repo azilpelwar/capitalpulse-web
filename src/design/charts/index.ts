@@ -8,5 +8,7 @@ export {
   FAMILY_ALLOCATION_COLORS,
   formatChartMoney,
   getChartColors,
+  getDataColor,
+  getDataColors,
   getTimeSeriesTheme,
 } from '@/design/charts/chartTheme';
