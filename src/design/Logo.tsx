@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { logoInitial, safeLogoUrl } from '@/design/logoUtils';
 
 export type LogoSize = 'xs' | 'sm' | 'md' | 'lg';
 
@@ -8,22 +9,6 @@ const SIZES: Record<LogoSize, { box: number; radius: number; font: number; pad: 
   md: { box: 32, radius: 8, font: 12, pad: 3 },
   lg: { box: 36, radius: 9, font: 14, pad: 4 },
 };
-
-/** Only https logo URLs are rendered; anything else falls back to the letter. */
-export function safeLogoUrl(url: string | null | undefined): string | null {
-  if (!url) return null;
-  try {
-    return new URL(url).protocol === 'https:' ? url : null;
-  } catch {
-    return null;
-  }
-}
-
-/** First letter or digit of a name, upper-cased; "?" when there is none. */
-export function logoInitial(name: string | null | undefined): string {
-  const match = String(name ?? '').match(/[\p{L}\p{N}]/u);
-  return match ? match[0].toUpperCase() : '?';
-}
 
 interface LogoProps {
   /** Logo image URL (security `logo_url`, institution logo). Missing, non-https or broken: the initial shows. */

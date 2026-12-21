@@ -1,5 +1,8 @@
 export { DonutChart, AllocationLegend } from '@/design/charts/DonutChart';
 export { BarList } from '@/design/charts/BarList';
+export { BarChart, type BarDatum } from '@/design/charts/BarChart';
+export { Treemap, type TreemapItem, type TreemapTone } from '@/design/charts/Treemap';
+export { squarify, type TreemapRect } from '@/design/charts/treemapLayout';
 export { TimeSeriesChart } from '@/design/charts/TimeSeriesChart';
 export { formatIndianCompact } from '@/design/charts/indianAxis';
 export { formatDistinctAxisTicks } from '@/design/charts/axisTicks';

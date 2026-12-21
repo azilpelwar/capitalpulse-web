@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { Logo, logoInitial, safeLogoUrl } from '@/design/Logo';
+import { Logo } from '@/design/Logo';
+import { logoInitial, safeLogoUrl } from '@/design/logoUtils';
 
 describe('Logo', () => {
   it('shows the image when the URL is https', () => {

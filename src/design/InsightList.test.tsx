@@ -15,7 +15,8 @@ vi.mock('@/services/insightPreferences', async (importOriginal) => {
   };
 });
 
-import { InsightList, InsightListView, visibleInsights, type Insight } from '@/design/InsightList';
+import { InsightList, InsightListView } from '@/design/InsightList';
+import { visibleInsights, type Insight } from '@/design/insights';
 import { resetInsightPreferencesStore } from '@/hooks/useInsightPreferences';
 
 const INSIGHTS: Insight[] = [
