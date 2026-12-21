@@ -18,6 +18,7 @@ export const TEST_INSTITUTIONS: ApiInstitution[] = [
   row({
     id: 'rbc',
     name: 'RBC Royal Bank',
+    logoUrl: 'https://logos.example.test/logos/inst-rbc-abc.png',
     group: 'ca-banks',
     method: 'plaid-spending',
     aliases: ['royal bank', 'rbc visa', 'avion'],

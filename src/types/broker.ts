@@ -27,6 +27,8 @@ export interface BrokerConnectionInfo {
   userName?: string;
   email?: string;
   connectedAt?: string;
+  /** Set when the user disconnected; the record stays so the row stays. */
+  disconnectedAt?: string | null;
 }
 export interface BrokerStatusResponse {
   brokers?: Partial<Record<BrokerId, BrokerConnectionInfo>>;
@@ -80,7 +82,11 @@ export interface PlaidInstitution {
   institution_name: string;
   /** Sent by the backend from Dec 2026; older responses omit it (= investments). */
   purpose?: ConnectionPurpose;
-  last_sync?: string;
+  /** Backend sends last_synced; last_sync kept for older responses. */
+  last_synced?: string | null;
+  last_sync?: string | null;
+  /** active, error or login_required. */
+  status?: string | null;
   accounts?: PlaidAccount[];
 }
 export interface PlaidInstitutionsResponse {

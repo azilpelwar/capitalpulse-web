@@ -39,6 +39,8 @@ export interface ApiInstitution {
   gmail: boolean;
   /** A rule-based parser reads its alerts (else they go to the review list). */
   gmailParser: boolean;
+  /** Public https logo (backend migration 014); older backends omit it. */
+  logoUrl?: string | null;
 }
 
 export interface CatalogEntry {
@@ -59,6 +61,8 @@ export interface CatalogEntry {
   fallback?: 'questrade';
   /** One line under the name in the plan. */
   hint?: string;
+  /** Institution logo; the name's first letter shows without one. */
+  logoUrl?: string;
 }
 
 export const GROUP_LABEL: Record<CatalogGroup, string> = {
@@ -88,6 +92,7 @@ export function toCatalog(rows: ApiInstitution[]): CatalogEntry[] {
       statementNote: r.statementNote ?? undefined,
       fallback: r.fallback ?? undefined,
       hint: r.hint ?? undefined,
+      logoUrl: r.logoUrl ?? undefined,
     });
   }
   return out;

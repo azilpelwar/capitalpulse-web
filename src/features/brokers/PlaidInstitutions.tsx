@@ -24,8 +24,6 @@ interface PlaidInstitutionsProps {
   onHoldingsSynced?: OnHoldingsSynced;
   /** Show only links that feed this part of the app. Omit to show every link. */
   purpose?: ConnectionPurpose;
-  /** Empty-state hint, e.g. where to add one. */
-  emptyHint?: string;
 }
 
 
@@ -37,7 +35,6 @@ const PlaidInstitutions = ({
   refreshTrigger,
   onHoldingsSynced,
   purpose,
-  emptyHint = 'Use "Add connection" above to link one.',
 }: PlaidInstitutionsProps) => {
   const [institutions, setInstitutions] = useState<PlaidInstitution[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -115,7 +112,7 @@ const PlaidInstitutions = ({
         setInstitutions(prev =>
           prev.map(inst =>
             inst.item_id === itemId
-              ? { ...inst, last_sync: new Date().toISOString() }
+              ? { ...inst, last_synced: new Date().toISOString() }
               : inst
           )
         );
@@ -163,12 +160,9 @@ const PlaidInstitutions = ({
     return <ConnectionSkeletonRow label="Loading connected institutions" />;
   }
 
+  // Nothing linked: no row. The table shows one "nothing connected" line if every source is empty.
   if (institutions.length === 0) {
-    return error ? (
-      <ConnectionNoteRow tone="error">{error}</ConnectionNoteRow>
-    ) : (
-      <ConnectionNoteRow>{emptyHint}</ConnectionNoteRow>
-    );
+    return error ? <ConnectionNoteRow tone="error">{error}</ConnectionNoteRow> : null;
   }
 
   const busy = syncingItemId !== null || disconnectingItemId !== null;
@@ -178,6 +172,8 @@ const PlaidInstitutions = ({
       {error ? <ConnectionNoteRow tone="error">{error}</ConnectionNoteRow> : null}
       {institutions.map((institution) => {
         const accounts = institution.accounts ?? [];
+        const lastSync = institution.last_synced ?? institution.last_sync ?? null;
+        const broken = institution.status === 'login_required' || institution.status === 'error';
         return (
           <ConnectionRow
             key={institution.item_id}
@@ -185,9 +181,18 @@ const PlaidInstitutions = ({
             name={institution.institution_name}
             via="Plaid"
             accounts={`${accounts.length} account${accounts.length !== 1 ? 's' : ''}`}
-            lastSynced={<SyncedAgo iso={institution.last_sync} />}
-            status="connected"
+            lastSynced={<SyncedAgo iso={lastSync} />}
+            status={broken ? 'attention' : 'connected'}
+            statusLabel={institution.status === 'login_required' ? 'Sign-in needed' : broken ? 'Connection error' : undefined}
+            defaultOpen={broken}
           >
+            {broken ? (
+              <p className="mb-3 text-sm text-cp-loss" role="status">
+                {institution.status === 'login_required'
+                  ? `${institution.institution_name} needs you to sign in again. Disconnect it, then add it again from "Add connection".`
+                  : `${institution.institution_name} stopped syncing. Try Sync, or disconnect and add it again.`}
+              </p>
+            ) : null}
             {accounts.length > 0 ? (
               <ul className="mb-4 divide-y divide-cp-border" aria-label={`${institution.institution_name} accounts`}>
                 {accounts.map((account, idx) => {
@@ -234,9 +239,9 @@ const PlaidInstitutions = ({
               >
                 Disconnect
               </Button>
-              {institution.last_sync ? (
+              {lastSync ? (
                 <span className="ml-auto text-xs text-cp-muted">
-                  Last synced {new Date(institution.last_sync).toLocaleString()}
+                  Last synced {new Date(lastSync).toLocaleString()}
                 </span>
               ) : null}
             </div>

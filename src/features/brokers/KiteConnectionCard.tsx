@@ -287,6 +287,13 @@ const KiteConnectionCard = ({
     }
   };
 
+  // Never connected: no row (Zerodha is offered in Add connection). A link that
+  // existed and was disconnected keeps its row, so the user knows it was there.
+  const everConnected = Boolean(brokerStatus?.brokers?.[brokerId]);
+  if (!everConnected && connectionStatus === 'disconnected') {
+    return null;
+  }
+
   const needsUser = connectionStatus === 'error' || requiresReconnection;
   const rowStatus: ConnectionRowStatus = needsUser
     ? 'attention'
@@ -296,6 +303,7 @@ const KiteConnectionCard = ({
         ? 'connecting'
         : 'not-connected';
   const comingSoon = brokerConfig.status === 'coming_soon';
+  const disconnectedAt = brokerStatus?.brokers?.[brokerId]?.disconnectedAt ?? null;
   const spinner = <AppIcon name="spinner" size={14} className="animate-spin" />;
 
   return (
@@ -307,7 +315,15 @@ const KiteConnectionCard = ({
       accounts={userInfo?.userName}
       lastSynced={<SyncedAgo iso={lastSync} />}
       status={rowStatus}
-      statusLabel={requiresReconnection ? 'Reconnect needed' : connectionStatus === 'error' ? 'Connection error' : undefined}
+      statusLabel={
+        requiresReconnection
+          ? 'Reconnect needed'
+          : connectionStatus === 'error'
+            ? 'Connection error'
+            : connectionStatus === 'disconnected'
+              ? 'Disconnected'
+              : undefined
+      }
       defaultOpen={needsUser}
     >
       {error && <ErrorNote error={error} shrinkIcon />}
@@ -340,7 +356,7 @@ const KiteConnectionCard = ({
         <p className="mb-3 text-sm text-cp-muted">
           {comingSoon
             ? `Support for ${brokerConfig.displayName} is coming soon.`
-            : `Connect your ${brokerConfig.displayName} account to sync your Indian holdings automatically.`}
+            : `Disconnected${disconnectedAt ? ` on ${new Date(disconnectedAt).toLocaleDateString()}` : ''}. Reconnect to sync your Indian holdings again.`}
         </p>
       ) : null}
 
@@ -353,7 +369,7 @@ const KiteConnectionCard = ({
             icon={isLoading ? spinner : <AppIcon name="external" size={14} />}
             onClick={() => void handleConnect()}
           >
-            {comingSoon ? `${brokerConfig.displayName} - Coming Soon` : `Connect ${brokerConfig.displayName} Account`}
+            {comingSoon ? `${brokerConfig.displayName} - Coming Soon` : `Reconnect ${brokerConfig.displayName}`}
           </Button>
         )}
 
