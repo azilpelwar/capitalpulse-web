@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { LandingChromeProps } from '@/features/marketing/sections/types';
-import { withAlpha } from '@/design/tokens';
+import { Eyebrow, btnPrimaryClass, sectionClass } from '@/features/marketing/publicUi';
 
 const LOOP_SRC = '/media/capitalpulse-loop.mp4';
 const TOUR_SRC = '/media/capitalpulse-tour.mp4';
@@ -20,11 +19,10 @@ function prefersReducedMotion(): boolean {
  * "Watch the full tour" (or clicking the loop itself) swaps the same player to the
  * narrated ~90s tour with controls and captions.
  */
-export function ProductTour({ p, btnPrimary }: LandingChromeProps) {
+export function ProductTour() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [mode, setMode] = useState<'loop' | 'tour'>('loop');
   const [reducedMotion] = useState(prefersReducedMotion);
-  const [overlayHover, setOverlayHover] = useState(false);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -38,63 +36,29 @@ export function ProductTour({ p, btnPrimary }: LandingChromeProps) {
   const isTour = mode === 'tour';
 
   return (
-    <section
-      id="product-tour"
-      aria-labelledby="product-tour-title"
-      style={{ maxWidth: 1180, margin: '0 auto', padding: '0 32px 96px' }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-end',
-          gap: 24,
-          flexWrap: 'wrap',
-          marginBottom: 24,
-        }}
-      >
-        <div>
-          <div
-            style={{
-              fontSize: 13,
-              fontWeight: 500,
-              color: p.textSecondary,
-              letterSpacing: '0.06em',
-              textTransform: 'uppercase',
-              marginBottom: 12,
-            }}
-          >
-            Product tour
-          </div>
+    <section id="product-tour" aria-labelledby="product-tour-title" className={`${sectionClass} scroll-mt-6 pb-20`}>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <div className="min-w-0">
+          <Eyebrow>Product tour</Eyebrow>
           <h2
             id="product-tour-title"
-            style={{ fontSize: 30, fontWeight: 500, letterSpacing: '-0.01em', margin: 0 }}
+            className="m-0 mt-2.5 text-pretty text-[26px] font-medium leading-tight tracking-[-0.01em] sm:text-[30px]"
           >
             See CapitalPulse in under 90 seconds
           </h2>
-          <p style={{ fontSize: 15, lineHeight: 1.6, color: p.textSecondary, marginTop: 10, maxWidth: 560 }}>
+          <p className="m-0 mt-2.5 max-w-[560px] text-[15px] leading-[1.6] text-cp-muted">
             Recorded from the live app with a real portfolio: multi-currency totals, the net-worth
             chart, holdings, read-only broker connections, and the AI assistant.
           </p>
         </div>
         {!isTour && (
-          <button type="button" onClick={() => setMode('tour')} style={btnPrimary}>
-            ▶&nbsp; Watch the full tour
+          <button type="button" onClick={() => setMode('tour')} className={`${btnPrimaryClass} w-full sm:w-auto`}>
+            <span aria-hidden="true">▶</span> Watch the full tour
           </button>
         )}
       </div>
 
-      <div
-        style={{
-          background: p.card,
-          border: `1px solid ${p.border}`,
-          borderRadius: 16,
-          overflow: 'hidden',
-          boxShadow: `0 30px 80px -40px ${withAlpha(p.textPrimary, 0.35)}`,
-          aspectRatio: '16 / 9',
-          position: 'relative',
-        }}
-      >
+      <div className="relative aspect-video overflow-hidden rounded-cp-lg border border-cp-border bg-cp-card">
         <video
           key={mode}
           ref={videoRef}
@@ -112,7 +76,7 @@ export function ProductTour({ p, btnPrimary }: LandingChromeProps) {
               ? 'CapitalPulse product tour with narration'
               : 'Silent preview of CapitalPulse: overview, currency switch, net-worth chart, holdings and AI chat'
           }
-          style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover', background: p.canvas }}
+          className="block h-full w-full bg-cp-canvas object-cover"
         >
           {isTour && <track kind="captions" src={CAPTIONS_SRC} srcLang="en" label="English" />}
         </video>
@@ -122,42 +86,11 @@ export function ProductTour({ p, btnPrimary }: LandingChromeProps) {
             data-testid="product-tour-overlay"
             aria-label="Play the tour with sound"
             onClick={() => setMode('tour')}
-            onMouseEnter={() => setOverlayHover(true)}
-            onMouseLeave={() => setOverlayHover(false)}
-            onFocus={() => setOverlayHover(true)}
-            onBlur={() => setOverlayHover(false)}
-            style={{
-              position: 'absolute',
-              inset: 0,
-              width: '100%',
-              height: '100%',
-              padding: 0,
-              border: 'none',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              background: overlayHover ? withAlpha(p.textPrimary, 0.08) : 'transparent',
-              transition: 'background 160ms ease',
-            }}
+            className="group absolute inset-0 flex h-full w-full cursor-pointer items-center justify-center border-0 bg-transparent p-0"
           >
             <span
               aria-hidden="true"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                width: 72,
-                height: 72,
-                borderRadius: '50%',
-                background: withAlpha(p.textPrimary, overlayHover ? 0.78 : 0.6),
-                color: p.card,
-                fontSize: 26,
-                paddingLeft: 4,
-                boxShadow: `0 10px 30px -10px ${withAlpha(p.textPrimary, 0.5)}`,
-                transform: overlayHover ? 'scale(1.06)' : 'scale(1)',
-                transition: 'transform 160ms ease, background 160ms ease',
-              }}
+              className="flex h-16 w-16 items-center justify-center rounded-full bg-cp-text pl-1 text-2xl text-cp-card opacity-60 transition-opacity duration-200 group-hover:opacity-80 group-focus-visible:opacity-80"
             >
               ▶
             </span>

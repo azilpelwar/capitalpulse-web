@@ -2,20 +2,6 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ProductTour } from '@/features/marketing/sections/ProductTour';
-import { lightPalette } from '@/design/tokens';
-import type { LandingChromeProps } from '@/features/marketing/sections/types';
-
-const chrome: LandingChromeProps = {
-  p: lightPalette,
-  isDark: false,
-  mounted: true,
-  openFaqIndex: null,
-  setOpenFaqIndex: vi.fn(),
-  handleJoinWaitlist: vi.fn(),
-  scrollToHow: vi.fn(),
-  btnPrimary: {},
-  btnSecondary: {},
-};
 
 describe('ProductTour', () => {
   beforeEach(() => {
@@ -27,7 +13,7 @@ describe('ProductTour', () => {
   });
 
   it('autoplays the silent loop by default', () => {
-    render(<ProductTour {...chrome} />);
+    render(<ProductTour />);
     const video = screen.getByTestId('product-tour-video') as HTMLVideoElement;
     expect(video.getAttribute('src')).toBe('/media/capitalpulse-loop.mp4');
     expect(video.muted).toBe(true);
@@ -38,7 +24,7 @@ describe('ProductTour', () => {
   });
 
   it('switches to the narrated tour with controls and captions', async () => {
-    render(<ProductTour {...chrome} />);
+    render(<ProductTour />);
     await userEvent.click(screen.getByRole('button', { name: /watch the full tour/i }));
     const video = screen.getByTestId('product-tour-video') as HTMLVideoElement;
     expect(video.getAttribute('src')).toBe('/media/capitalpulse-tour.mp4');
@@ -54,7 +40,7 @@ describe('ProductTour', () => {
   });
 
   it('clicking the silent loop opens the narrated tour', async () => {
-    render(<ProductTour {...chrome} />);
+    render(<ProductTour />);
     await userEvent.click(screen.getByRole('button', { name: /play the tour with sound/i }));
     const video = screen.getByTestId('product-tour-video') as HTMLVideoElement;
     expect(video.getAttribute('src')).toBe('/media/capitalpulse-tour.mp4');
