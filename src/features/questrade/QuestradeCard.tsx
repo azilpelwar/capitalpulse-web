@@ -36,7 +36,9 @@ export function QuestradeCard({ refreshTrigger = 0, onChanged }: QuestradeCardPr
     })();
   }, [load, refreshTrigger]);
 
-  if (!status || (!status.connected && !status.needsReconnect && status.holdings === 0)) return null;
+  // Never connected: no row. Connected once and then disconnected: keep a "Disconnected" row.
+  const disconnected = !!status && !status.connected && !status.needsReconnect && status.holdings === 0;
+  if (!status || (disconnected && !status.disconnectedAt)) return null;
 
   const sync = async () => {
     setBusy('sync');
@@ -75,14 +77,16 @@ export function QuestradeCard({ refreshTrigger = 0, onChanged }: QuestradeCardPr
       icon="holdings"
       accounts={`${status.holdings} holding${status.holdings === 1 ? '' : 's'}`}
       lastSynced={status.lastSyncAt ? formatAgo(status.lastSyncAt, clock) : undefined}
-      status={status.needsReconnect ? 'attention' : 'connected'}
-      statusLabel={status.needsReconnect ? 'Reconnect needed' : undefined}
+      status={status.needsReconnect ? 'attention' : disconnected ? 'not-connected' : 'connected'}
+      statusLabel={status.needsReconnect ? 'Reconnect needed' : disconnected ? 'Disconnected' : undefined}
       defaultOpen={status.needsReconnect}
     >
-      {status.needsReconnect ? (
+      {status.needsReconnect || disconnected ? (
         <>
           <p className="mb-3 text-sm text-cp-text" role="status">
-            Questrade stopped accepting the saved token. Generate a new one to reconnect.
+            {disconnected
+              ? `Disconnected${status.disconnectedAt ? ` on ${new Date(status.disconnectedAt).toLocaleDateString()}` : ''}. Paste a new token to connect again.`
+              : 'Questrade stopped accepting the saved token. Generate a new one to reconnect.'}
           </p>
           <QuestradeConnectPanel
             onConnected={(r) => {

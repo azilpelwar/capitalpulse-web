@@ -43,6 +43,7 @@ const SecurityAvatar = ({ symbol, logoUrl, className = '' }: SecurityAvatarProps
 
   return (
     <div
+      aria-hidden="true"
       className={`w-9 h-9 shrink-0 rounded-[9px] bg-cp-canvas border border-cp-border flex items-center justify-center ${className}`}
     >
       <span className="text-sm font-medium text-cp-muted">{letter}</span>

@@ -249,6 +249,18 @@ describe('ConnectionsPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('shows institution logos in Add connection, a letter where there is none', async () => {
+    getBrokerStatus.mockResolvedValue({ brokers: {} });
+    getPlaidInstitutions.mockResolvedValue({ institutions: [] });
+    renderAt('/connections?add=1');
+    const dialog = await screen.findByRole('dialog');
+    const rbc = within(dialog).getByRole('button', { name: 'RBC Royal Bank' });
+    expect(rbc.querySelector('img')).toHaveAttribute('src', 'https://logos.example.test/logos/inst-rbc-abc.png');
+    const td = within(dialog).getByRole('button', { name: 'TD Canada Trust' });
+    expect(td.querySelector('img')).toBeNull();
+    expect(td).toHaveTextContent('T');
+  });
+
   it('opens the dialog from ?add=1', async () => {
     getBrokerStatus.mockResolvedValue({ brokers: {} });
     getPlaidInstitutions.mockResolvedValue({ institutions: [] });
@@ -256,16 +268,73 @@ describe('ConnectionsPage', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
-  it('shows Zerodha as a row and opens its Connect button on click', async () => {
+  it('hides connections that were never added and shows the section hint instead', async () => {
     getBrokerStatus.mockResolvedValue({ brokers: {} });
     getPlaidInstitutions.mockResolvedValue({ institutions: [] });
     renderAt();
     const investments = screen.getByTestId('bucket-investments');
+    await waitFor(() => expect(getPlaidInstitutions).toHaveBeenCalled());
+    await waitFor(() => expect(within(investments).queryByRole('status')).not.toBeInTheDocument());
+    expect(within(investments).queryByTestId('kite-row')).not.toBeInTheDocument();
+    expect(within(investments).queryByText('Zerodha')).not.toBeInTheDocument();
+    expect(within(investments).getByTestId('connections-empty')).toHaveTextContent('No investment accounts yet');
+    expect(within(screen.getByTestId('bucket-spending')).getByTestId('connections-empty')).toHaveTextContent(
+      'No banks or cards yet',
+    );
+  });
+
+  it('keeps a Zerodha row after it was disconnected, with Reconnect', async () => {
+    getBrokerStatus.mockResolvedValue({
+      brokers: { kite: { connected: false, disconnectedAt: '2026-12-01T10:00:00Z', userName: 'AZ' } },
+    });
+    getPlaidInstitutions.mockResolvedValue({ institutions: [] });
+    renderAt();
+    const investments = screen.getByTestId('bucket-investments');
     const row = await within(investments).findByTestId('kite-row');
-    expect(within(row).getByText('Not connected')).toBeInTheDocument();
+    expect(within(row).getByText('Disconnected')).toBeInTheDocument();
     fireEvent.click(within(row).getByRole('button', { name: 'Zerodha' }));
-    expect(within(investments).getByRole('button', { name: /Connect Kite Account/ })).toBeInTheDocument();
-    expect(within(investments).getByText(/No US or Canadian brokerages yet/)).toBeInTheDocument();
+    expect(within(investments).getByRole('button', { name: /Reconnect Kite/ })).toBeInTheDocument();
+  });
+
+  it('keeps disconnected Plaid links as Disconnected rows in their section', async () => {
+    getBrokerStatus.mockResolvedValue({ brokers: {} });
+    getPlaidInstitutions.mockResolvedValue({
+      institutions: [],
+      disconnected: [
+        { ref: 'spending:ins_old', institution_name: 'Old Card', purpose: 'spending', disconnected_at: '2026-12-01T00:00:00Z' },
+      ],
+    });
+    renderAt();
+    const spending = screen.getByTestId('bucket-spending');
+    const row = await within(spending).findByTestId('plaid-disconnected-spending:ins_old');
+    expect(within(row).getByText('Disconnected')).toBeInTheDocument();
+    expect(within(screen.getByTestId('bucket-investments')).queryByText('Old Card')).not.toBeInTheDocument();
+    fireEvent.click(within(row).getByRole('button', { name: 'Old Card' }));
+    fireEvent.click(within(spending).getByRole('button', { name: /Connect again/ }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('flags a Plaid link that needs sign-in and shows its last sync', async () => {
+    getBrokerStatus.mockResolvedValue({ brokers: {} });
+    getPlaidInstitutions.mockResolvedValue({
+      institutions: [
+        {
+          item_id: '9',
+          institution_name: 'Wealthsimple',
+          purpose: 'investments',
+          status: 'login_required',
+          last_synced: new Date(Date.now() - 2 * 3600_000).toISOString(),
+          accounts: [],
+        },
+      ],
+    });
+    renderAt();
+    const investments = screen.getByTestId('bucket-investments');
+    const row = await within(investments).findByTestId('plaid-row-9');
+    expect(within(row).getByText('Sign-in needed')).toBeInTheDocument();
+    expect(within(row).getByText('2 h ago')).toBeInTheDocument();
+    // Opens by itself with what to do.
+    expect(within(investments).getByText(/needs you to sign in again/)).toBeInTheDocument();
   });
 
   it('syncs all brokerage holdings from the Investments section', async () => {

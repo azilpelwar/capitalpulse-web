@@ -26,7 +26,16 @@ const COLS = 5;
  * Compact list of connections: one line each, details open on click.
  * Rows come from each source's own component (Plaid, Kite, Questrade, Gmail).
  */
-export function ConnectionTable({ label, children }: { label: string; children: ReactNode }) {
+export function ConnectionTable({
+  label,
+  emptyHint,
+  children,
+}: {
+  label: string;
+  /** Shown only when no source renders a row (CSS :only-child, so sources stay independent). */
+  emptyHint?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div className="overflow-hidden rounded-cp-md border border-cp-border bg-cp-card">
       <table className="w-full text-left text-sm md:table-fixed" aria-label={label}>
@@ -49,7 +58,16 @@ export function ConnectionTable({ label, children }: { label: string; children: 
             </th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-cp-border">{children}</tbody>
+        <tbody className="divide-y divide-cp-border">
+          {children}
+          {emptyHint ? (
+            <tr data-testid="connections-empty" className="hidden only:table-row">
+              <td colSpan={COLS} className="px-4 py-3 text-sm text-cp-muted">
+                {emptyHint}
+              </td>
+            </tr>
+          ) : null}
+        </tbody>
       </table>
     </div>
   );

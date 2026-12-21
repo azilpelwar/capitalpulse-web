@@ -27,6 +27,8 @@ export interface GmailStatus {
   backfill: { status: 'pending' | 'running' | 'done' | 'error'; processed: number };
   counts: { parsed: number; unmatched: number; ignored: number };
   catalog: GmailBankOption[];
+  /** Gmail was connected once and then disconnected (older backends omit it). */
+  disconnected?: { email: string; at: string } | null;
 }
 
 export interface GmailSelection {

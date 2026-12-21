@@ -14,6 +14,8 @@ describe('connection catalog (from the API)', () => {
     expect(entry('questrade')).toMatchObject({ method: 'plaid-investments', fallback: 'questrade' });
     expect(entry('zerodha')?.method).toBe('kite');
     expect(entry('sbi')?.method).toBe('alerts');
+    expect(entry('rbc')?.logoUrl).toBe('https://logos.example.test/logos/inst-rbc-abc.png');
+    expect(entry('td')?.logoUrl).toBeUndefined();
   });
 
   it('drops rows this app version cannot show; ignores unknown CSV readers', () => {

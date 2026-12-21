@@ -261,12 +261,15 @@ export default function ConnectionsPage() {
           </Button>
         }
       >
-        <ConnectionTable label="Investment connections">
+        <ConnectionTable
+          label="Investment connections"
+          emptyHint='No investment accounts yet. Use "Add connection" and pick your broker, for example Wealthsimple or Zerodha.'
+        >
           <PlaidInstitutions
             purpose="investments"
             refreshTrigger={refreshKey}
             onHoldingsSynced={handleHoldingsSynced}
-            emptyHint='No US or Canadian brokerages yet. Use "Add connection" and pick your broker, for example Wealthsimple.'
+            onAddConnection={() => setAddOpen(true)}
           />
           <QuestradeCard refreshTrigger={refreshKey} onChanged={(m) => setNotice(m)} />
           <KiteConnectionCard
@@ -320,12 +323,11 @@ export default function ConnectionsPage() {
           </>
         }
       >
-        <ConnectionTable label="Spending connections">
-          <PlaidInstitutions
-            purpose="spending"
-            refreshTrigger={refreshKey}
-            emptyHint='No banks or cards linked through Plaid yet. Use "Add connection" and pick your bank or card.'
-          />
+        <ConnectionTable
+          label="Spending connections"
+          emptyHint='No banks or cards yet. Use "Add connection" and pick your bank or card.'
+        >
+          <PlaidInstitutions purpose="spending" refreshTrigger={refreshKey} onAddConnection={() => setAddOpen(true)} />
           <GmailSpendingCard refreshTrigger={refreshKey} onReconnect={() => setAddOpen(true, 'gmail')} />
         </ConnectionTable>
       </Bucket>

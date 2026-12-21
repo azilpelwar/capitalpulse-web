@@ -11,6 +11,7 @@ import { QuestradeConnectPanel } from '@/features/questrade/QuestradeConnectPane
 import { brokerService } from '@/services/broker';
 import { GROUP_LABEL, searchCatalog, statementBanks, type CatalogEntry, type CatalogGroup } from './catalog';
 import { useCatalog } from './useCatalog';
+import SecurityAvatar from '@/components/ui/SecurityAvatar';
 
 interface AddConnectionModalProps {
   open: boolean;
@@ -373,8 +374,9 @@ export function AddConnectionModal({
                           <button
                             type="button"
                             onClick={() => choose(e)}
-                            className="rounded-cp border border-cp-border px-3 py-2 text-sm text-cp-text transition-colors hover:border-cp-accent"
+                            className="flex items-center gap-2 rounded-cp border border-cp-border py-1.5 pl-1.5 pr-3 text-sm text-cp-text transition-colors hover:border-cp-accent"
                           >
+                            <SecurityAvatar symbol={e.name} logoUrl={e.logoUrl} className="!h-7 !w-7 !rounded-md" />
                             {e.name}
                           </button>
                         </li>

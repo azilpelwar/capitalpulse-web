@@ -5,6 +5,8 @@ export interface QuestradeStatus {
   needsReconnect: boolean;
   lastSyncAt: string | null;
   holdings: number;
+  /** Set after the user disconnected (older backends omit it). */
+  disconnectedAt?: string | null;
 }
 
 export interface QuestradeSyncResult {
