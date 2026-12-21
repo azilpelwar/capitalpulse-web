@@ -80,6 +80,7 @@ describe('GmailSpendingCard', () => {
       bankId: 'rbc',
       bankName: 'Example Bank',
       sample: 'Scheduled maintenance intimation',
+      latestId: '18abc',
       count: 2,
       latestAt: null,
       suggestion: 'ignore' as const,
@@ -92,6 +93,9 @@ describe('GmailSpendingCard', () => {
     fireEvent.click(await screen.findByRole('button', { name: /2 email\(s\) we couldn't read/ }));
     const list = await screen.findByRole('list', { name: 'Emails to review' });
     expect(within(list).getByText(/2 email\(s\) · Example Bank · looks like a notice/)).toBeInTheDocument();
+    const open = within(list).getByRole('link', { name: /Open the newest Scheduled maintenance intimation in Gmail/ });
+    expect(open).toHaveAttribute('href', 'https://mail.google.com/mail/?authuser=someone%40example.test#all/18abc');
+    expect(open).toHaveAttribute('target', '_blank');
     fireEvent.click(within(list).getByRole('button', { name: /Always ignore emails like Scheduled maintenance/ }));
     await waitFor(() => expect(ignoreGmailReviewGroup).toHaveBeenCalledWith(notice, true));
     expect(await screen.findByRole('status')).toHaveTextContent('Ignored 2 email(s). Future emails like these will be skipped.');

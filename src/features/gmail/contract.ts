@@ -55,6 +55,8 @@ export interface GmailReviewGroup {
   bankName: string | null;
   /** Newest subject in the group. */
   sample: string;
+  /** Gmail id of the newest email in the group (older backends: absent). */
+  latestId?: string | null;
   count: number;
   latestAt: string | null;
   /** 'ignore' when the wording looks like a notice (OTP, KYC, maintenance...). */
@@ -116,3 +118,9 @@ export interface PdfJobStatus {
 /** Backend limit (Lambda request size): base64 of the file must fit in 6 MB. */
 export const MAX_PDF_BYTES = 4_200_000;
 export const MAX_STATEMENT_ROWS = 5000;
+
+/** Link that opens one email in Gmail, in the connected account. */
+export function gmailMessageUrl(messageId: string, account: string | null): string {
+  const auth = account ? `?authuser=${encodeURIComponent(account)}` : '';
+  return `https://mail.google.com/mail/${auth}#all/${encodeURIComponent(messageId)}`;
+}

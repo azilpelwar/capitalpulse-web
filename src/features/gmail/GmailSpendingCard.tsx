@@ -6,7 +6,7 @@ import { friendlyError } from './friendlyError';
 import { gmailService } from '@/services/gmail';
 import { BankPicker } from './BankPicker';
 import type { GmailReview, GmailReviewGroup, GmailSelection, GmailStatus } from './contract';
-import { selectionIsEmpty } from './contract';
+import { gmailMessageUrl, selectionIsEmpty } from './contract';
 
 interface GmailSpendingCardProps {
   /** Bumped by the page to reload (after Refresh or a new connection). */
@@ -234,9 +234,10 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
             </button>
           </div>
           <p className="mb-2 text-xs leading-relaxed text-cp-muted">
-            These came from your banks but aren't transactions CapitalPulse can read. They're grouped by sender and
-            subject. Payments, transfers and deposits are read automatically, so most groups here are notices.
-            Ignore a group to clear it and skip future emails like it.
+            These came from your banks but CapitalPulse couldn't read them. They're grouped by sender and subject.
+            Open one in Gmail to check it. Always ignore clears the group and skips future emails like it; Dismiss
+            these clears only the ones here now. Neither adds a transaction, so leave real purchases here and they're
+            read once a parser supports their layout.
           </p>
           {review.groups.length === 0 ? (
             <p className="text-sm text-cp-muted">Nothing to review.</p>
@@ -275,6 +276,17 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
                       >
                         Dismiss these
                       </Button>
+                      {group.latestId ? (
+                        <a
+                          href={gmailMessageUrl(group.latestId, status.email)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="self-center text-xs text-cp-accent underline underline-offset-2"
+                          aria-label={`Open the newest ${group.sample || 'email'} in Gmail`}
+                        >
+                          Open in Gmail
+                        </a>
+                      ) : null}
                     </div>
                   </li>
                 );
