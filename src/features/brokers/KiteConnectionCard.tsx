@@ -1,7 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
 import { AppIcon } from '@/design/Icons';
-import { BrokerCardHeader } from '@/features/brokers/BrokerCardHeader';
-import { StatusPill } from '@/features/brokers/StatusPill';
+import { Button } from '@/components/ui/Button';
+import {
+  ConnectionRow,
+  ConnectionSkeletonRow,
+  SyncedAgo,
+  type ConnectionRowStatus,
+} from '@/features/connections/ConnectionTable';
 import { ErrorNote } from '@/features/brokers/ErrorNote';
 import { brokerService } from '@/services/broker';
 import { getBrokerConfig } from '@/config/brokers';
@@ -122,26 +127,7 @@ const KiteConnectionCard = ({
   }
 
   if (statusPending) {
-    return (
-      <div className="rounded-cp-md border border-cp-border bg-cp-card p-6" role="status">
-        <p className="sr-only">Loading Kite connection</p>
-        <div aria-hidden="true" className="animate-pulse">
-          <div className="mb-4 flex items-center gap-3">
-            <div className="h-12 w-12 rounded-cp bg-cp-canvas" />
-            <div className="flex-1 space-y-2">
-              <div className="h-4 w-24 rounded bg-cp-canvas" />
-              <div className="h-3 w-36 rounded bg-cp-canvas" />
-            </div>
-          </div>
-          <div className="mb-4 h-20 rounded-cp bg-cp-canvas" />
-          <div className="mb-4 h-12 rounded-cp bg-cp-canvas" />
-          <div className="space-y-2">
-            <div className="h-10 rounded-cp bg-cp-canvas" />
-            <div className="h-10 rounded-cp bg-cp-canvas" />
-          </div>
-        </div>
-      </div>
-    );
+    return <ConnectionSkeletonRow label="Loading Kite connection" />;
   }
 
   const checkConnectionStatus = async () => {
@@ -301,159 +287,138 @@ const KiteConnectionCard = ({
     }
   };
 
-  const primaryButtonClass = `w-full ${brokerConfig.colors.primary} ${brokerConfig.colors.primaryHover} disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium py-2.5 px-4 rounded-cp transition-opacity duration-200 flex items-center justify-center gap-2`;
-  const secondaryButtonClass = 'w-full px-4 py-2.5 border border-cp-border text-cp-text font-medium rounded-cp hover:bg-cp-canvas transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2';
-  const dangerButtonClass = 'w-full px-4 py-2.5 border border-cp-border text-cp-loss font-medium rounded-cp hover:bg-cp-canvas transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2';
+  const needsUser = connectionStatus === 'error' || requiresReconnection;
+  const rowStatus: ConnectionRowStatus = needsUser
+    ? 'attention'
+    : connectionStatus === 'connected'
+      ? 'connected'
+      : connectionStatus === 'connecting'
+        ? 'connecting'
+        : 'not-connected';
+  const comingSoon = brokerConfig.status === 'coming_soon';
+  const spinner = <AppIcon name="spinner" size={14} className="animate-spin" />;
 
   return (
-    <div className="bg-cp-card rounded-cp-md border border-cp-border p-6">
-      <BrokerCardHeader brokerConfig={brokerConfig} logoSizeClass="w-12 h-12">
-        <StatusPill status={connectionStatus} connectedLabel="Connected to Kite" />
-      </BrokerCardHeader>
-
+    <ConnectionRow
+      testId="kite-row"
+      name={brokerConfig.provider.replace(/ Trading Platform$/, '')}
+      via={brokerConfig.name}
+      logo={{ text: brokerConfig.logo, className: brokerConfig.colors.primary }}
+      accounts={userInfo?.userName}
+      lastSynced={<SyncedAgo iso={lastSync} />}
+      status={rowStatus}
+      statusLabel={requiresReconnection ? 'Reconnect needed' : connectionStatus === 'error' ? 'Connection error' : undefined}
+      defaultOpen={needsUser}
+    >
       {error && <ErrorNote error={error} shrinkIcon />}
 
-      {connectionStatus === 'connected' && (
-        <div className="mb-4 space-y-2">
-          {userInfo && (
-            <div className="p-3 bg-cp-canvas border border-cp-border rounded-cp">
-              <div className="flex items-start gap-2">
-                <AppIcon name="check" size={16} className="text-cp-gain mt-0.5" />
-                <div className="flex-1">
-                  <p className="text-sm font-medium text-cp-text">{userInfo.userName}</p>
-                  <p className="text-xs text-cp-muted">{userInfo.email}</p>
-                  {userInfo.connectedAt && (
-                    <p className="text-xs text-cp-muted mt-1">
-                      Connected: {new Date(userInfo.connectedAt).toLocaleString()}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {lastSync && (
-            <div className="p-3 bg-cp-canvas border border-cp-border rounded-cp">
-              <div className="flex items-center gap-2">
-                <AppIcon name="check" size={16} className="text-cp-gain" />
-                <p className="text-sm text-cp-muted">
-                  Last synced: {new Date(lastSync).toLocaleString()}
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      <div className="space-y-3">
-        {connectionStatus === 'disconnected' && (
-          <button
-            onClick={handleConnect}
-            disabled={isLoading || brokerConfig.status === 'coming_soon'}
-            className={primaryButtonClass}
-          >
-            {isLoading ? (
-              <AppIcon name="spinner" size={16} className="animate-spin" />
-            ) : (
-              <AppIcon name="external" size={16} />
-            )}
-            <span>
-              {brokerConfig.status === 'coming_soon'
-                ? `${brokerConfig.displayName} - Coming Soon`
-                : `Connect ${brokerConfig.displayName} Account`}
-            </span>
-          </button>
-        )}
-
-        {connectionStatus === 'connected' && (
-          <div className="space-y-2">
-            {requiresReconnection ? (
-              <button
-                onClick={handleConnect}
-                disabled={isLoading}
-                className={primaryButtonClass}
-              >
-                {isLoading ? (
-                  <AppIcon name="spinner" size={16} className="animate-spin" />
-                ) : (
-                  <AppIcon name="external" size={16} />
-                )}
-                <span>{isLoading ? 'Reconnecting...' : 'Reconnect'}</span>
-              </button>
-            ) : (
-              <>
-                <button
-                  onClick={handleSyncHoldings}
-                  disabled={isSyncing}
-                  className={primaryButtonClass}
-                >
-                  {isSyncing ? (
-                    <AppIcon name="spinner" size={16} className="animate-spin" />
-                  ) : (
-                    <AppIcon name="sync" size={16} />
-                  )}
-                  <span>{isSyncing ? 'Syncing...' : 'Sync Holdings'}</span>
-                </button>
-
-                <button
-                  onClick={handleDisconnect}
-                  disabled={isLoading}
-                  className={dangerButtonClass}
-                >
-                  {isLoading ? (
-                    <AppIcon name="spinner" size={16} className="animate-spin" />
-                  ) : (
-                    <AppIcon name="trash" size={16} />
-                  )}
-                  <span>Disconnect</span>
-                </button>
-              </>
-            )}
+      {connectionStatus === 'connected' && userInfo ? (
+        <dl className="mb-4 space-y-1 text-sm">
+          <div className="flex gap-2">
+            <dt className="text-cp-muted">Account:</dt>
+            <dd className="text-cp-text">
+              {userInfo.userName}
+              {userInfo.email ? <span className="text-cp-muted"> · {userInfo.email}</span> : null}
+            </dd>
           </div>
+          {userInfo.connectedAt ? (
+            <div className="flex gap-2">
+              <dt className="text-cp-muted">Connected:</dt>
+              <dd className="text-cp-text">{new Date(userInfo.connectedAt).toLocaleString()}</dd>
+            </div>
+          ) : null}
+          {lastSync ? (
+            <div className="flex gap-2">
+              <dt className="text-cp-muted">Last synced:</dt>
+              <dd className="text-cp-text">{new Date(lastSync).toLocaleString()}</dd>
+            </div>
+          ) : null}
+        </dl>
+      ) : null}
+
+      {connectionStatus === 'disconnected' ? (
+        <p className="mb-3 text-sm text-cp-muted">
+          {comingSoon
+            ? `Support for ${brokerConfig.displayName} is coming soon.`
+            : `Connect your ${brokerConfig.displayName} account to sync your Indian holdings automatically.`}
+        </p>
+      ) : null}
+
+      <div className="flex flex-wrap gap-2">
+        {connectionStatus === 'disconnected' && (
+          <Button
+            type="button"
+            size="sm"
+            disabled={isLoading || comingSoon}
+            icon={isLoading ? spinner : <AppIcon name="external" size={14} />}
+            onClick={() => void handleConnect()}
+          >
+            {comingSoon ? `${brokerConfig.displayName} - Coming Soon` : `Connect ${brokerConfig.displayName} Account`}
+          </Button>
         )}
+
+        {connectionStatus === 'connected' &&
+          (requiresReconnection ? (
+            <Button
+              type="button"
+              size="sm"
+              disabled={isLoading}
+              icon={isLoading ? spinner : <AppIcon name="external" size={14} />}
+              onClick={() => void handleConnect()}
+            >
+              {isLoading ? 'Reconnecting...' : 'Reconnect'}
+            </Button>
+          ) : (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={isSyncing}
+                icon={isSyncing ? spinner : <AppIcon name="sync" size={14} />}
+                onClick={() => void handleSyncHoldings()}
+              >
+                {isSyncing ? 'Syncing...' : 'Sync Holdings'}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="text-cp-loss"
+                disabled={isLoading}
+                icon={isLoading ? spinner : <AppIcon name="trash" size={14} />}
+                onClick={() => void handleDisconnect()}
+              >
+                Disconnect
+              </Button>
+            </>
+          ))}
 
         {connectionStatus === 'error' && (
-          <div className="space-y-2">
-            <button
-              onClick={handleConnect}
+          <>
+            <Button
+              type="button"
+              size="sm"
               disabled={isLoading}
-              className={primaryButtonClass}
+              icon={isLoading ? spinner : <AppIcon name="external" size={14} />}
+              onClick={() => void handleConnect()}
             >
-              {isLoading ? (
-                <AppIcon name="spinner" size={16} className="animate-spin" />
-              ) : (
-                <AppIcon name="external" size={16} />
-              )}
-              <span>Retry Connection</span>
-            </button>
-
-            <button
-              onClick={checkConnectionStatus}
+              Retry Connection
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
               disabled={isLoading}
-              className={secondaryButtonClass}
+              icon={isLoading ? spinner : <AppIcon name="sync" size={14} />}
+              onClick={() => void checkConnectionStatus()}
             >
-              {isLoading ? (
-                <AppIcon name="spinner" size={16} className="animate-spin" />
-              ) : (
-                <AppIcon name="sync" size={16} />
-              )}
-              <span>Check Status</span>
-            </button>
-          </div>
+              Check Status
+            </Button>
+          </>
         )}
       </div>
-
-      <div className="mt-4 pt-4 border-t border-cp-border">
-        <p className="text-xs text-cp-muted text-center">
-          Connect your {brokerConfig.displayName} account to automatically sync your holdings and get real-time portfolio data.
-        </p>
-        {brokerConfig.status === 'coming_soon' && (
-          <p className="text-xs text-cp-muted text-center mt-2 font-medium">
-            Support for {brokerConfig.displayName} is coming soon.
-          </p>
-        )}
-      </div>
-    </div>
+    </ConnectionRow>
   );
 };
 

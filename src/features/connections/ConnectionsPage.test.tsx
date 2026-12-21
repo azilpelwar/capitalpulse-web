@@ -5,13 +5,14 @@ import { MemoryRouter } from 'react-router-dom';
 const getBrokerStatus = vi.fn();
 const getPlaidInstitutions = vi.fn();
 const syncSpendingTransactions = vi.fn();
+const syncAllPlaidHoldings = vi.fn();
 
 vi.mock('@/services/broker', () => ({
   brokerService: {
     getBrokerStatus: (...a: unknown[]) => getBrokerStatus(...a),
     getPlaidInstitutions: (...a: unknown[]) => getPlaidInstitutions(...a),
     syncPlaidHoldings: vi.fn(),
-    syncAllPlaidHoldings: vi.fn(),
+    syncAllPlaidHoldings: (...a: unknown[]) => syncAllPlaidHoldings(...a),
     disconnectPlaidInstitution: vi.fn(),
     initiateKiteAuth: vi.fn(),
     createPlaidLinkToken: vi.fn().mockResolvedValue({ link_token: 'link-sandbox-inv' }),
@@ -191,10 +192,21 @@ describe('ConnectionsPage', () => {
 
     expect(await within(spending).findByText('MBNA')).toBeInTheDocument();
     expect(within(spending).queryByText('Wealthsimple')).not.toBeInTheDocument();
+    // One compact row per link; accounts and actions open on click.
+    expect(within(spending).getByText('2 accounts')).toBeInTheDocument();
+    expect(within(spending).queryByText('MBNA Mastercard (credit card)')).not.toBeInTheDocument();
+    const mbna = within(spending).getByRole('button', { name: 'MBNA' });
+    expect(mbna).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(mbna);
+    expect(mbna).toHaveAttribute('aria-expanded', 'true');
     expect(within(spending).getByText('MBNA Mastercard (credit card)')).toBeInTheDocument();
     expect(within(spending).getByText('Everyday (chequing)')).toBeInTheDocument();
     // Card links have no holdings to sync.
     expect(within(spending).queryByRole('button', { name: /^Sync$/ })).not.toBeInTheDocument();
+    expect(within(spending).getByRole('button', { name: /Disconnect/ })).toBeInTheDocument();
+    // Clicking anywhere on the row closes it again.
+    fireEvent.click(within(spending).getByTestId('plaid-row-2'));
+    expect(within(spending).queryByText('MBNA Mastercard (credit card)')).not.toBeInTheDocument();
     expect(within(spending).getByRole('link', { name: 'Spending dashboard' })).toHaveAttribute('href', '/spending');
   });
 
@@ -234,6 +246,27 @@ describe('ConnectionsPage', () => {
     getPlaidInstitutions.mockResolvedValue({ institutions: [] });
     renderAt('/connections?add=1');
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('shows Zerodha as a row and opens its Connect button on click', async () => {
+    getBrokerStatus.mockResolvedValue({ brokers: {} });
+    getPlaidInstitutions.mockResolvedValue({ institutions: [] });
+    renderAt();
+    const investments = screen.getByTestId('bucket-investments');
+    const row = await within(investments).findByTestId('kite-row');
+    expect(within(row).getByText('Not connected')).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole('button', { name: 'Zerodha' }));
+    expect(within(investments).getByRole('button', { name: /Connect Kite Account/ })).toBeInTheDocument();
+    expect(within(investments).getByText(/No US or Canadian brokerages yet/)).toBeInTheDocument();
+  });
+
+  it('syncs all brokerage holdings from the Investments section', async () => {
+    getBrokerStatus.mockResolvedValue({ brokers: {} });
+    getPlaidInstitutions.mockResolvedValue({ institutions });
+    syncAllPlaidHoldings.mockResolvedValue({ success: true, holdings: [{}, {}, {}] });
+    renderAt();
+    fireEvent.click(screen.getByRole('button', { name: /Sync holdings/ }));
+    expect(await screen.findByText('Synced 3 holding(s).')).toBeInTheDocument();
   });
 
   it('syncs card transactions from the Spending section', async () => {
