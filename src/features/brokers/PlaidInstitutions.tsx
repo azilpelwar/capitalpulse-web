@@ -1,6 +1,13 @@
 import { useState, useEffect, useRef } from 'react';
 import { brokerService } from '@/services/broker';
 import { AppIcon } from '@/design/Icons';
+import { Button } from '@/components/ui/Button';
+import {
+  ConnectionNoteRow,
+  ConnectionRow,
+  ConnectionSkeletonRow,
+  SyncedAgo,
+} from '@/features/connections/ConnectionTable';
 import { getErrorMessage } from '@/lib/api/errors';
 import type {
   ConnectionPurpose,
@@ -23,9 +30,8 @@ interface PlaidInstitutionsProps {
 
 
 /**
- * PlaidInstitutions Component - Displays connected Plaid institutions
- * @param refreshTrigger - Toggle to trigger refresh of institutions list
- * @param onHoldingsSynced - Callback when holdings are synced
+ * Connected Plaid institutions as rows of a ConnectionTable: one line each,
+ * accounts and Sync/Disconnect in the row's details.
  */
 const PlaidInstitutions = ({
   refreshTrigger,
@@ -36,7 +42,7 @@ const PlaidInstitutions = ({
   const [institutions, setInstitutions] = useState<PlaidInstitution[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [syncingItemId, setSyncingItemId] = useState<string | 'all' | null>(null);
+  const [syncingItemId, setSyncingItemId] = useState<string | null>(null);
   const [disconnectingItemId, setDisconnectingItemId] = useState<string | null>(null);
 
   const isLoadingRef = useRef(false);
@@ -124,40 +130,6 @@ const PlaidInstitutions = ({
     }
   };
 
-  // Handle sync all institutions
-  const handleSyncAll = async () => {
-    try {
-      setSyncingItemId('all');
-      setError(null);
-
-      const response = await brokerService.syncAllPlaidHoldings();
-
-      if (response?.success) {
-        // Calculate holdings count
-        const holdingsCount = holdingsSyncedCount(response);
-
-        // Create syncResult object
-        const syncResult: SyncResult = {
-          holdingsSynced: holdingsCount,
-          message: response.message || (holdingsCount > 0 ? `Synced ${holdingsCount} holding(s) from all institutions` : 'No holdings found'),
-          holdings: response.holdings
-        };
-
-        onHoldingsSynced?.(response.holdings, 'All Institutions', syncResult);
-
-        // Refresh institutions list to update sync times
-        await fetchInstitutions();
-      } else {
-        throw new Error(response?.message || 'Failed to sync all holdings');
-      }
-    } catch (err: unknown) {
-      console.error('Failed to sync all holdings:', err);
-      setError(`Failed to sync all institutions: ${getErrorMessage(err, '')}`);
-    } finally {
-      setSyncingItemId(null);
-    }
-  };
-
   // Handle disconnect institution
   const handleDisconnect = async (itemId: string, institutionName: string) => {
     if (!window.confirm(`Are you sure you want to disconnect ${institutionName}?`)) {
@@ -188,174 +160,90 @@ const PlaidInstitutions = ({
   const canSyncHoldings = purpose !== 'spending';
 
   if (isLoading) {
-    return (
-      <div className="relative flex flex-col gap-3" role="status">
-        <p className="sr-only">Loading connected institutions</p>
-        {[0, 1].map((row) => (
-          <div
-            key={row}
-            aria-hidden="true"
-            className="animate-pulse rounded-cp-md border border-cp-border bg-cp-card p-4"
-          >
-            <div className="mb-3 flex items-center gap-3">
-              <div className="h-10 w-10 rounded-cp bg-cp-canvas" />
-              <div className="flex-1 space-y-2">
-                <div className="h-4 w-1/3 rounded bg-cp-canvas" />
-                <div className="h-3 w-1/4 rounded bg-cp-canvas" />
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <div className="h-9 flex-1 rounded-cp bg-cp-canvas" />
-              <div className="h-9 flex-1 rounded-cp bg-cp-canvas" />
-            </div>
-          </div>
-        ))}
-      </div>
-    );
+    return <ConnectionSkeletonRow label="Loading connected institutions" />;
   }
 
   if (institutions.length === 0) {
-    return (
-      <div className="text-center p-6 bg-cp-canvas rounded-cp border border-cp-border">
-        <AppIcon name="bank" size={28} className="text-cp-muted mx-auto mb-2" />
-        <p className="text-sm text-cp-muted">Nothing connected yet</p>
-        <p className="text-xs text-cp-muted mt-1">{emptyHint}</p>
-      </div>
+    return error ? (
+      <ConnectionNoteRow tone="error">{error}</ConnectionNoteRow>
+    ) : (
+      <ConnectionNoteRow>{emptyHint}</ConnectionNoteRow>
     );
   }
 
+  const busy = syncingItemId !== null || disconnectingItemId !== null;
+
   return (
-    <div className="space-y-4">
-      {error && (
-        <div className="p-3 bg-cp-canvas border border-cp-border rounded-cp">
-          <div className="flex items-center gap-2">
-            <AppIcon name="comment" size={16} className="text-cp-loss flex-shrink-0" />
-            <p className="text-sm text-cp-loss">{error}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Sync All Button */}
-      {canSyncHoldings && institutions.length > 1 && (
-        <button
-          onClick={handleSyncAll}
-          disabled={syncingItemId !== null}
-          className="w-full bg-cp-accent hover:opacity-90 disabled:opacity-50 text-white font-medium py-2 px-4 rounded-cp transition-opacity duration-200 flex items-center justify-center gap-2"
-        >
-          {syncingItemId === 'all' ? (
-            <>
-              <AppIcon name="spinner" size={16} className="animate-spin" />
-              <span>Syncing All...</span>
-            </>
-          ) : (
-            <>
-              <AppIcon name="sync" size={16} />
-              <span>Sync All Institutions</span>
-            </>
-          )}
-        </button>
-      )}
-
-      {/* Connected Institutions List */}
-      <div className="space-y-3">
-        {institutions.map((institution) => (
-          <div
+    <>
+      {error ? <ConnectionNoteRow tone="error">{error}</ConnectionNoteRow> : null}
+      {institutions.map((institution) => {
+        const accounts = institution.accounts ?? [];
+        return (
+          <ConnectionRow
             key={institution.item_id}
-            className="bg-cp-card border border-cp-border rounded-cp-md p-4"
+            testId={`plaid-row-${institution.item_id}`}
+            name={institution.institution_name}
+            via="Plaid"
+            accounts={`${accounts.length} account${accounts.length !== 1 ? 's' : ''}`}
+            lastSynced={<SyncedAgo iso={institution.last_sync} />}
+            status="connected"
           >
-            <div className="flex items-start justify-between mb-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-cp-canvas border border-cp-border rounded-cp flex items-center justify-center">
-                  <AppIcon name="bank" size={18} className="text-cp-muted" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-medium text-cp-text">
-                    {institution.institution_name}
-                  </h4>
-                  {institution.accounts && (
-                    <p className="text-xs text-cp-muted">
-                      {institution.accounts.length} account{institution.accounts.length !== 1 ? 's' : ''}
-                    </p>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-center gap-1">
-                <AppIcon name="check" size={14} className="text-cp-gain" />
-                <span className="text-xs text-cp-gain font-medium">Connected</span>
-              </div>
-            </div>
-
-            {/* Last Sync Info */}
-            {institution.last_sync && (
-              <div className="mb-3 p-2 bg-cp-canvas rounded-cp text-xs text-cp-muted">
-                Last synced: {new Date(institution.last_sync).toLocaleString()}
-              </div>
-            )}
-
-            {/* Account Details */}
-            {institution.accounts && institution.accounts.length > 0 && (
-              <div className="mb-3 space-y-1">
-                {institution.accounts.map((account, idx) => {
+            {accounts.length > 0 ? (
+              <ul className="mb-4 divide-y divide-cp-border" aria-label={`${institution.institution_name} accounts`}>
+                {accounts.map((account, idx) => {
                   const { name: accountName, type: accountType } = normalizePlaidAccount(account);
-
                   return (
-                    <div key={idx} className="text-xs text-cp-muted flex items-center justify-between">
-                      <span>
-                        {accountName}{accountType ? ` (${accountType})` : ''}
+                    <li key={idx} className="flex items-center justify-between gap-3 py-1 text-sm">
+                      <span className="text-cp-text">
+                        {accountName}
+                        {accountType ? ` (${accountType})` : ''}
                       </span>
-                      {account.mask && (
-                        <span className="text-cp-muted tabular-nums">****{account.mask}</span>
-                      )}
-                    </div>
+                      {account.mask ? (
+                        <span className="tabular-nums text-cp-muted">••••{account.mask}</span>
+                      ) : null}
+                    </li>
                   );
                 })}
-              </div>
+              </ul>
+            ) : (
+              <p className="mb-4 text-sm text-cp-muted">No accounts reported yet.</p>
             )}
-
-            {/* Action Buttons */}
-            <div className="flex gap-2">
-              {canSyncHoldings && (
-              <button
-                onClick={() => handleSync(institution.item_id, institution.institution_name)}
-                disabled={syncingItemId !== null || disconnectingItemId !== null}
-                className="flex-1 bg-cp-accent hover:opacity-90 disabled:opacity-50 text-white text-sm font-medium py-2 px-3 rounded-cp transition-opacity duration-200 flex items-center justify-center gap-1"
+            <div className="flex flex-wrap items-center gap-2">
+              {canSyncHoldings ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy}
+                  loading={syncingItemId === institution.item_id}
+                  icon={<AppIcon name="sync" size={14} />}
+                  onClick={() => void handleSync(institution.item_id, institution.institution_name)}
+                >
+                  Sync
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="text-cp-loss"
+                disabled={busy}
+                loading={disconnectingItemId === institution.item_id}
+                icon={<AppIcon name="trash" size={14} />}
+                onClick={() => void handleDisconnect(institution.item_id, institution.institution_name)}
               >
-                {syncingItemId === institution.item_id ? (
-                  <>
-                    <AppIcon name="spinner" size={12} className="animate-spin" />
-                    <span>Syncing...</span>
-                  </>
-                ) : (
-                  <>
-                    <AppIcon name="sync" size={12} />
-                    <span>Sync</span>
-                  </>
-                )}
-              </button>
-              )}
-
-              <button
-                onClick={() => handleDisconnect(institution.item_id, institution.institution_name)}
-                disabled={syncingItemId !== null || disconnectingItemId !== null}
-                className="flex-1 border border-cp-border text-cp-loss hover:bg-cp-canvas disabled:opacity-50 text-sm font-medium py-2 px-3 rounded-cp transition-colors duration-200 flex items-center justify-center gap-1"
-              >
-                {disconnectingItemId === institution.item_id ? (
-                  <>
-                    <AppIcon name="spinner" size={12} className="animate-spin" />
-                    <span>Disconnecting...</span>
-                  </>
-                ) : (
-                  <>
-                    <AppIcon name="trash" size={12} />
-                    <span>Disconnect</span>
-                  </>
-                )}
-              </button>
+                Disconnect
+              </Button>
+              {institution.last_sync ? (
+                <span className="ml-auto text-xs text-cp-muted">
+                  Last synced {new Date(institution.last_sync).toLocaleString()}
+                </span>
+              ) : null}
             </div>
-          </div>
-        ))}
-      </div>
-    </div>
+          </ConnectionRow>
+        );
+      })}
+    </>
   );
 };
 

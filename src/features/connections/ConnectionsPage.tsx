@@ -9,6 +9,8 @@ import { brokerService } from '@/services/broker';
 import { spendingService } from '@/services/spending';
 import KiteConnectionCard from '@/features/brokers/KiteConnectionCard';
 import PlaidInstitutions from '@/features/brokers/PlaidInstitutions';
+import { holdingsSyncedCount } from '@/features/brokers/holdingsSyncedCount';
+import { ConnectionTable } from '@/features/connections/ConnectionTable';
 import { AddConnectionModal } from '@/features/connections/AddConnectionModal';
 import { GmailSpendingCard } from '@/features/gmail/GmailSpendingCard';
 import { StatementImportModal, type StatementBankChoice } from '@/features/gmail/StatementImportModal';
@@ -46,23 +48,6 @@ function Bucket({
   );
 }
 
-function PlaidListCard({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="rounded-cp-md border border-cp-border bg-cp-card p-6">
-      <div className="mb-4 flex items-center gap-3">
-        <div className="flex h-12 w-12 items-center justify-center rounded-cp border border-cp-border bg-cp-canvas">
-          <AppIcon name="bank" size={20} className="text-cp-muted" />
-        </div>
-        <div>
-          <h3 className="text-[17px] font-medium text-cp-text">{title}</h3>
-          <p className="text-xs text-cp-muted">via Plaid</p>
-        </div>
-      </div>
-      {children}
-    </div>
-  );
-}
-
 /**
  * Every account CapitalPulse reads from, in one place. A link is bucketed by
  * what it is: investment accounts feed Holdings; bank accounts and cards feed Spending.
@@ -75,6 +60,7 @@ export default function ConnectionsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [syncingCards, setSyncingCards] = useState(false);
+  const [syncingHoldings, setSyncingHoldings] = useState(false);
   const addParam = searchParams.get('add');
   const addOpen = addParam !== null;
   const [importOpen, setImportOpen] = useState(false);
@@ -154,6 +140,23 @@ export default function ConnectionsPage() {
         : result.message || 'Sync finished. Check Holdings for updates.',
     );
     void loadBrokerStatus();
+  };
+
+  // Every Plaid brokerage at once; Kite and Questrade sync from their own rows.
+  const syncAllHoldings = async () => {
+    setSyncingHoldings(true);
+    setNotice(null);
+    try {
+      const res = await brokerService.syncAllPlaidHoldings();
+      if (!res?.success) throw new Error(res?.message);
+      const count = holdingsSyncedCount(res);
+      setNotice(count > 0 ? `Synced ${count} holding(s).` : res.message || 'Sync finished. Check Holdings for updates.');
+      setRefreshKey((k) => k + 1);
+    } catch {
+      setNotice("The holdings sync didn't finish. Try again in a minute.");
+    } finally {
+      setSyncingHoldings(false);
+    }
   };
 
   const syncCards = async () => {
@@ -240,8 +243,31 @@ export default function ConnectionsPage() {
         </p>
       )}
 
-      <Bucket id="investments" title="Investments" feeds="Feeds Holdings and Overview.">
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <Bucket
+        id="investments"
+        title="Investments"
+        feeds="Feeds Holdings and Overview. Click a row for its accounts and actions."
+        actions={
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            loading={syncingHoldings}
+            icon={<AppIcon name="sync" size={16} />}
+            onClick={() => void syncAllHoldings()}
+          >
+            Sync holdings
+          </Button>
+        }
+      >
+        <ConnectionTable label="Investment connections">
+          <PlaidInstitutions
+            purpose="investments"
+            refreshTrigger={refreshKey}
+            onHoldingsSynced={handleHoldingsSynced}
+            emptyHint='No US or Canadian brokerages yet. Use "Add connection" and pick your broker, for example Wealthsimple.'
+          />
+          <QuestradeCard refreshTrigger={refreshKey} onChanged={(m) => setNotice(m)} />
           <KiteConnectionCard
             brokerStatus={brokerStatus}
             statusPending={statusPending}
@@ -250,16 +276,7 @@ export default function ConnectionsPage() {
               if (connected) void loadBrokerStatus();
             }}
           />
-          <PlaidListCard title="US & Canadian brokerages">
-            <PlaidInstitutions
-              purpose="investments"
-              refreshTrigger={refreshKey}
-              onHoldingsSynced={handleHoldingsSynced}
-              emptyHint='Use "Add connection" and pick your broker, for example Wealthsimple.'
-            />
-          </PlaidListCard>
-          <QuestradeCard refreshTrigger={refreshKey} onChanged={(m) => setNotice(m)} />
-        </div>
+        </ConnectionTable>
       </Bucket>
 
       <Bucket
@@ -271,7 +288,7 @@ export default function ConnectionsPage() {
             <Link to="/spending" className="text-cp-accent underline underline-offset-2">
               Spending dashboard
             </Link>
-            . Transfers and card payments are left out of the totals. Data can be a few hours behind your bank.
+            . Transfers and card payments are left out of the totals.
           </>
         }
         actions={
@@ -301,16 +318,14 @@ export default function ConnectionsPage() {
           </>
         }
       >
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <PlaidListCard title="Bank accounts & credit cards">
-            <PlaidInstitutions
-              purpose="spending"
-              refreshTrigger={refreshKey}
-              emptyHint='Use "Add connection" and pick your bank or card.'
-            />
-          </PlaidListCard>
+        <ConnectionTable label="Spending connections">
+          <PlaidInstitutions
+            purpose="spending"
+            refreshTrigger={refreshKey}
+            emptyHint='No banks or cards linked through Plaid yet. Use "Add connection" and pick your bank or card.'
+          />
           <GmailSpendingCard refreshTrigger={refreshKey} onReconnect={() => setAddOpen(true, 'gmail')} />
-        </div>
+        </ConnectionTable>
       </Bucket>
 
       <AddConnectionModal
