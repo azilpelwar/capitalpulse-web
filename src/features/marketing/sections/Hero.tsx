@@ -39,7 +39,7 @@ export function Hero({
             <span style={{ fontSize: 19, fontWeight: 500, letterSpacing: '-0.01em' }}>CapitalPulse</span>
           </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <ThemeToggle variant="switch" />
+          <ThemeToggle showLabel />
           <button
             type="button"
             onClick={handleSignIn}
