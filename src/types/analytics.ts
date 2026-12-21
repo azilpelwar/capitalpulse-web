@@ -28,15 +28,25 @@ export interface CurrencySlice {
   value: number;
   percentage?: number;
 }
+/** One currency's part of a broker or account-type slice, in that currency. */
+export interface SliceCurrencyAmount {
+  currency: string;
+  value: number;
+  holdingsCount?: number;
+}
 export interface BrokerSlice {
   broker: string;
   value: number;
   percentage?: number;
+  /** Per-currency amounts. When present, each is converted at its own rate. */
+  byCurrency?: SliceCurrencyAmount[];
 }
 export interface AccountTypeSlice {
   type: string;
   value: number;
   percentage?: number;
+  /** Per-currency amounts. When present, each is converted at its own rate. */
+  byCurrency?: SliceCurrencyAmount[];
 }
 export interface TopHolding {
   symbol: string;
