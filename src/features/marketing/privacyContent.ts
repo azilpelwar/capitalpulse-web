@@ -97,6 +97,14 @@ export const privacySections: PrivacySection[] = [
     ],
   },
   {
+    id: 'india-cas',
+    title: 'India investment statements (CAS, optional)',
+    paragraphs: [
+      'If you add India investments, you give us your PAN, and optionally your date of birth, because CDSL, NSDL, CAMS and KFintech lock their Consolidated Account Statements with them. Both are stored encrypted; only the last 4 characters of the PAN are shown back to you. A CAMS statement password CapitalPulse creates for you is stored encrypted too.',
+      'With Gmail connected, we read only emails from those statement senders and open the PDF attached. Statements for any other PAN in the same inbox (for example a family member) are skipped and not stored. PDFs are read by an open-source parser on our servers, not by AI, and are not kept once read. We store the holdings, folio balances and mutual fund transactions they contain. Removing India investments deletes all of it.',
+    ],
+  },
+  {
     id: 'plaid',
     title: 'Connecting accounts with Plaid',
     paragraphs: [

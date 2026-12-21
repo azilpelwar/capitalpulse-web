@@ -43,6 +43,7 @@ src/
     gmail/      Gmail bank alert emails (second spending source next to Plaid) + statement import (CSV/PDF; bankProfiles.ts reads RBC/MBNA/PC Financial with fixed rules; download steps come from the institutions list)
     iphone/     iPhone Shortcut setup (Apple Pay taps, bank texts) shown in Settings
     questrade/  Questrade personal-token connect panel and Connections card
+    cas/        India investments from CAS statements (PAN setup, Kite coverage, CAMS helper, uploads) on Connections
     spending/   Card spending dashboard (/spending) + public token-auth kiosk (/kiosk); widget links live on Settings
     chat/       AI assistant: streaming transport, tool trace, chart cards, confirm cards, conversations
     family/     Family view (UI only — backend not built yet)

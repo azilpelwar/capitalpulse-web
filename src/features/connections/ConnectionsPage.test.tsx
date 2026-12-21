@@ -50,6 +50,10 @@ vi.mock('@/services/questrade', () => ({
   },
 }));
 
+vi.mock('@/services/cas', () => ({
+  casService: { getCasStatus: vi.fn().mockRejectedValue(new Error('off')) },
+}));
+
 let plaidConfig: { onExit?: (err: unknown, meta: unknown) => void } | null = null;
 vi.mock('react-plaid-link', () => ({
   usePlaidLink: (config: { onExit?: (err: unknown, meta: unknown) => void }) => {
