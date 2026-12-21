@@ -1,5 +1,6 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { ALLOCATION_COLORS } from '@/design/charts/chartTheme';
+import { donutSegment } from '@/design/charts/donutPath';
 
 /**
  * Mercury-style donut: thin ring + center metric; legend lives beside, not on slices.
@@ -134,32 +135,6 @@ export function DonutChart<T extends object>({
       </div>
     </div>
   );
-}
-
-function donutSegment(
-  cx: number,
-  cy: number,
-  outer: number,
-  inner: number,
-  start: number,
-  end: number,
-): string {
-  const large = end - start > Math.PI ? 1 : 0;
-  const ox1 = cx + Math.cos(start) * outer;
-  const oy1 = cy + Math.sin(start) * outer;
-  const ox2 = cx + Math.cos(end) * outer;
-  const oy2 = cy + Math.sin(end) * outer;
-  const ix1 = cx + Math.cos(end) * inner;
-  const iy1 = cy + Math.sin(end) * inner;
-  const ix2 = cx + Math.cos(start) * inner;
-  const iy2 = cy + Math.sin(start) * inner;
-  return [
-    `M ${ox1} ${oy1}`,
-    `A ${outer} ${outer} 0 ${large} 1 ${ox2} ${oy2}`,
-    `L ${ix1} ${iy1}`,
-    `A ${inner} ${inner} 0 ${large} 0 ${ix2} ${iy2}`,
-    'Z',
-  ].join(' ');
 }
 
 interface AllocationLegendProps<T extends object> {
