@@ -25,12 +25,48 @@
           theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
         }
         document.documentElement.setAttribute('data-theme', theme);
+        document.documentElement.classList.add('js');
       })();
     </script>
   </head>
   <body>
-    <noscript>You need to enable JavaScript to run this app.</noscript>
-    <div id="root"></div>
+    <!--
+      Plain-HTML summary for visitors and crawlers that don't run JavaScript
+      (for example Google's OAuth homepage review). React replaces #root's
+      contents on load, and the .js class hides it before first paint, so the
+      live app looks unchanged. Keep in sync with landingContent.ts and /privacy.
+    -->
+    <style>
+      .js #static-home { display: none; }
+    </style>
+    <div id="root">
+      <main id="static-home" style="max-width: 720px; margin: 0 auto; padding: 32px 20px; font-family: system-ui, sans-serif; line-height: 1.6">
+        <h1>CapitalPulse</h1>
+        <p>
+          CapitalPulse is a personal portfolio tracker. It brings your stocks, ETFs,
+          cash and card spending from US, Canadian and Indian accounts into one dashboard, converted to the
+          currency you choose (USD, CAD or INR). An AI assistant answers questions about your own holdings
+          and spending. It never places trades.
+        </p>
+        <h2>How CapitalPulse uses your Google data</h2>
+        <p>
+          If you sign in with Google, we receive your name, email address and profile picture, and use them
+          only to create your account and sign you in. If you choose to connect Gmail for banks our other
+          providers can't link, CapitalPulse gets read-only access (gmail.readonly) to your bank's transaction
+          alert emails. Fixed rules in our code read those emails, not an AI model, and the results are used
+          only to show your own spending. Google data is not sold, not shared for advertising, and not used to
+          train AI models. CapitalPulse does not generate images. Our use of information received from Google
+          APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.
+        </p>
+        <p>
+          <a href="/privacy">Privacy Policy</a> ·
+          <a href="/login">Sign in</a> ·
+          <a href="/signup">Create an account</a>
+        </p>
+        <p>© 2026 CapitalPulse</p>
+      </main>
+    </div>
+    <noscript>You need to enable JavaScript to run the CapitalPulse app.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
