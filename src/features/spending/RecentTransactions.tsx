@@ -3,6 +3,14 @@ import type { SpendingCategory, SpendingTransaction } from '@/features/spending/
 import { CATEGORY_META, SPENDING_CATEGORIES, isSpendingCategory } from '@/features/spending/categories';
 import { formatMoney, formatShortDate } from '@/features/spending/format';
 
+const SOURCE_LABEL = { plaid: 'Plaid', gmail: 'Email', statement: 'Statement', shortcut: 'Phone' } as const;
+const SOURCE_TITLE = {
+  plaid: 'From Plaid',
+  gmail: 'From a bank alert email',
+  statement: 'From an imported statement',
+  shortcut: 'From your iPhone (Apple Pay or a bank text)',
+} as const;
+
 interface RecentTransactionsProps {
   transactions: SpendingTransaction[];
   currency: string;
@@ -54,6 +62,14 @@ export function RecentTransactions({ transactions, currency, onCategoryChange }:
                 </div>
                 <div className="text-xs text-cp-muted">
                   {formatShortDate(tx.date)} · {tx.cardLabel}
+                  {tx.source !== 'plaid' ? (
+                    <span
+                      className="ml-2 rounded border border-cp-border px-1 py-px text-[10px] uppercase tracking-[0.06em]"
+                      title={SOURCE_TITLE[tx.source]}
+                    >
+                      {SOURCE_LABEL[tx.source]}
+                    </span>
+                  ) : null}
                 </div>
               </div>
               <label className="sr-only" htmlFor={`cat-${tx.id}`}>

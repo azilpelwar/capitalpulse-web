@@ -3,7 +3,7 @@
  * Keep this true to what is deployed: if a provider or data type changes,
  * update the text and PRIVACY_LAST_UPDATED in the same PR.
  */
-export const PRIVACY_LAST_UPDATED = 'December 20, 2026';
+export const PRIVACY_LAST_UPDATED = 'December 21, 2026';
 
 /** Mailbox for privacy and deletion requests. Must be a monitored address. */
 export const PRIVACY_CONTACT_EMAIL = 'privacy@capitalpulse.app';
@@ -56,7 +56,44 @@ export const privacySections: PrivacySection[] = [
     id: 'google-sign-in',
     title: 'Signing in with Google',
     paragraphs: [
-      'If you sign in with Google, we receive your name, email address and profile picture from your Google account. We use them only to create your CapitalPulse account and sign you in. We do not request access to your Gmail, Drive, Calendar or any other Google data.',
+      'If you sign in with Google, we receive your name, email address and profile picture from your Google account. We use them only to create your CapitalPulse account and sign you in. Signing in does not give us access to your Gmail, Drive, Calendar or any other Google data.',
+    ],
+  },
+  {
+    id: 'gmail',
+    title: 'Bank alert emails from Gmail (optional)',
+    paragraphs: [
+      "For banks Plaid can't connect, you can choose to let CapitalPulse read your bank's transaction alert emails in Gmail. This is a separate, read-only permission (gmail.readonly) that you grant on Google's own screen.",
+      'We search only for emails from the bank sender addresses you pick. From those emails we keep the transaction details (date, amount, merchant, last 4 digits of the card or account) and, for each email, its sender, subject and date so it is not read twice. We do not store email bodies, and we never send, change or delete your email.',
+      'Emails are read by fixed rules in our code, not by an AI model. Gmail data is not used for the AI assistant\'s training or for any AI model training, is not shared or sold, and is used only to show your own spending. Our use of information received from Google APIs adheres to the Google API Services User Data Policy, including the Limited Use requirements.',
+      'You can disconnect Gmail on the Connections page at any time. That removes our Google access and, if you choose, deletes the transactions found in your email. You can also remove access in your Google Account settings.',
+    ],
+    links: [
+      { label: 'Google API Services User Data Policy', href: 'https://developers.google.com/terms/api-services-user-data-policy' },
+      { label: 'Google Account: third-party access', href: 'https://myaccount.google.com/connections' },
+    ],
+  },
+  {
+    id: 'statements',
+    title: 'Imported statements',
+    paragraphs: [
+      'You can import a bank statement to fill in past transactions. A CSV file is read in your browser and only the transaction rows are sent to us; account numbers are cut to their last 4 digits first. A PDF is sent to our server and read by an AI model on Amazon Bedrock inside our AWS account to pull out the transaction rows; the PDF is deleted once it has been read.',
+      'If CapitalPulse can\'t tell which CSV column is which, you can ask it to suggest the columns. That sends only the column names and a label for each column (such as "date" or "money") to the AI model, never the values. Column choices you confirm are saved so the next file from the same bank is read the same way.',
+    ],
+  },
+  {
+    id: 'iphone',
+    title: 'Apple Pay taps and bank texts from your iPhone (optional)',
+    paragraphs: [
+      'If you set up the Apple Shortcut, your iPhone sends each Apple Pay purchase (amount, merchant, card name) and, if you choose, each bank text alert to CapitalPulse using a phone token you create. The token can only add purchases to your account and you can revoke it at any time.',
+      'Texts are read by simple rules, not AI. Sign-in codes are dropped without being stored. Texts we can\'t read are kept for you to review (up to 500 characters) until you dismiss them.',
+    ],
+  },
+  {
+    id: 'questrade',
+    title: 'Questrade (optional)',
+    paragraphs: [
+      'If you connect Questrade with a personal API token, we store the token encrypted and use it only to read your accounts and positions. We never place trades. Disconnecting deletes the token and the Questrade holdings.',
     ],
   },
   {
@@ -74,9 +111,10 @@ export const privacySections: PrivacySection[] = [
     paragraphs: ['We share data only with the providers needed to run the service:'],
     bullets: [
       'Clerk: sign-in, sessions and account management.',
-      'Google: only if you choose Google sign-in.',
+      'Google: only if you choose Google sign-in or connect Gmail for bank alert emails.',
       'Plaid: connecting bank, card and brokerage accounts.',
       'Zerodha Kite: only if you connect a Zerodha account.',
+      'Questrade: only if you connect a Questrade account with its API token.',
       'Amazon Web Services (AWS): hosting, the database, and the AI models behind the assistant (Amazon Bedrock). Your data is stored in AWS data centres in the United States.',
       'Cloudflare: delivering the website and protecting it from attacks.',
     ],

@@ -10,6 +10,9 @@ import { spendingService } from '@/services/spending';
 import KiteConnectionCard from '@/features/brokers/KiteConnectionCard';
 import PlaidInstitutions from '@/features/brokers/PlaidInstitutions';
 import { AddConnectionModal } from '@/features/connections/AddConnectionModal';
+import { GmailSpendingCard } from '@/features/gmail/GmailSpendingCard';
+import { StatementImportModal, type StatementBankChoice } from '@/features/gmail/StatementImportModal';
+import { QuestradeCard } from '@/features/questrade/QuestradeCard';
 import { PlaidOAuthResume, type PlaidOAuthResult } from '@/features/connections/PlaidOAuthResume';
 import { OAUTH_STATE_PARAM, isPlaidOAuthReturn } from '@/features/connections/plaidOAuth';
 import type { BrokerStatusResponse, OnHoldingsSynced } from '@/types/broker';
@@ -72,7 +75,15 @@ export default function ConnectionsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [syncingCards, setSyncingCards] = useState(false);
-  const addOpen = searchParams.get('add') !== null;
+  const addParam = searchParams.get('add');
+  const addOpen = addParam !== null;
+  const [importOpen, setImportOpen] = useState(false);
+  const [importBank, setImportBank] = useState<StatementBankChoice | undefined>(undefined);
+  const [gmailNotice] = useState(() =>
+    searchParams.get('gmail') === 'connected'
+      ? 'Gmail connected. New bank alerts show up within about 10 minutes; past emails are read in the background.'
+      : null,
+  );
   const oauthReturn = isPlaidOAuthReturn(searchParams);
 
   const loadBrokerStatus = useCallback(async () => {
@@ -101,10 +112,11 @@ export default function ConnectionsPage() {
     void loadBrokerStatus();
   };
 
-  const setAddOpen = (open: boolean) => {
+  const setAddOpen = (open: boolean, view: 'choose' | 'gmail' = 'choose') => {
     const next = new URLSearchParams(searchParams);
-    if (open) next.set('add', '1');
+    if (open) next.set('add', view === 'gmail' ? 'gmail' : '1');
     else next.delete('add');
+    next.delete('gmail');
     setSearchParams(next, { replace: true });
   };
 
@@ -194,6 +206,12 @@ export default function ConnectionsPage() {
     >
       {oauthReturn ? <PlaidOAuthResume onDone={handleOAuthDone} /> : null}
 
+      {gmailNotice && searchParams.get('gmail') === 'connected' ? (
+        <div className="mb-6 rounded-cp-md border border-cp-border bg-cp-canvas p-4" role="status">
+          <p className="text-sm font-medium text-cp-text">{gmailNotice}</p>
+        </div>
+      ) : null}
+
       {notice ? (
         <div className="mb-6 flex items-start gap-3 rounded-cp-md border border-cp-border bg-cp-canvas p-4" role="status">
           <p className="flex-1 text-sm font-medium text-cp-text">{notice}</p>
@@ -237,9 +255,10 @@ export default function ConnectionsPage() {
               purpose="investments"
               refreshTrigger={refreshKey}
               onHoldingsSynced={handleHoldingsSynced}
-              emptyHint='Use "Add connection" and pick Investment account.'
+              emptyHint='Use "Add connection" and pick your broker, for example Wealthsimple.'
             />
           </PlaidListCard>
+          <QuestradeCard refreshTrigger={refreshKey} onChanged={(m) => setNotice(m)} />
         </div>
       </Bucket>
 
@@ -256,16 +275,30 @@ export default function ConnectionsPage() {
           </>
         }
         actions={
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            loading={syncingCards}
-            icon={<AppIcon name="sync" size={16} />}
-            onClick={() => void syncCards()}
-          >
-            Sync transactions
-          </Button>
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              icon={<AppIcon name="file" size={16} />}
+              onClick={() => {
+                setImportBank(undefined);
+                setImportOpen(true);
+              }}
+            >
+              Import statement
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              loading={syncingCards}
+              icon={<AppIcon name="sync" size={16} />}
+              onClick={() => void syncCards()}
+            >
+              Sync transactions
+            </Button>
+          </>
         }
       >
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -273,16 +306,34 @@ export default function ConnectionsPage() {
             <PlaidInstitutions
               purpose="spending"
               refreshTrigger={refreshKey}
-              emptyHint='Use "Add connection" and pick Bank account or credit card.'
+              emptyHint='Use "Add connection" and pick your bank or card.'
             />
           </PlaidListCard>
+          <GmailSpendingCard refreshTrigger={refreshKey} onReconnect={() => setAddOpen(true, 'gmail')} />
         </div>
       </Bucket>
 
       <AddConnectionModal
+        key={addParam ?? 'closed'}
         open={addOpen}
+        initialView={addParam === 'gmail' ? 'gmail' : 'choose'}
         onClose={() => setAddOpen(false)}
-        onConnected={refresh}
+        onConnected={(message) => {
+          if (message) setNotice(message);
+          refresh();
+        }}
+        onImportStatement={(bank) => {
+          setImportBank(bank);
+          setImportOpen(true);
+        }}
+      />
+
+      <StatementImportModal
+        key={importBank ?? 'any'}
+        open={importOpen}
+        initialBank={importBank}
+        onClose={() => setImportOpen(false)}
+        onImported={(r) => setNotice(`Statement imported: ${r.imported} transaction(s).`)}
       />
     </PageShell>
   );

@@ -65,8 +65,7 @@ export function AppLayout() {
 
                 <div className="flex items-center gap-3 pl-4 ml-4 border-l border-cp-border">
                   <HideAmountsToggle />
-                  <HideAmountsToggle />
-                <ThemeToggle />
+                  <ThemeToggle />
                   <UserButton
                     appearance={{
                       elements: {
@@ -81,7 +80,7 @@ export function AppLayout() {
               </div>
 
               <div className="flex md:hidden items-center gap-3">
-                <ThemeToggle />
+                  <ThemeToggle />
                 <UserButton
                   appearance={{
                     elements: {

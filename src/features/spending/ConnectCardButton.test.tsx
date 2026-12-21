@@ -48,6 +48,18 @@ describe('ConnectCardButton', () => {
     expect(onConnected).toHaveBeenCalled();
   });
 
+  it('tells the parent when Plaid closes without a connection', async () => {
+    createSpendingLinkToken.mockResolvedValue({ link_token: 'link-sandbox-example', expiration: '2026-12-15T00:00:00Z' });
+    const onNotConnected = vi.fn();
+    render(<ConnectCardButton onConnected={vi.fn()} onNotConnected={onNotConnected} />);
+    fireEvent.click(screen.getByRole('button', { name: /Connect a card/ }));
+    await waitFor(() => expect(open).toHaveBeenCalled());
+    act(() => lastConfig?.onExit?.(null, {} as never));
+    expect(onNotConnected).toHaveBeenLastCalledWith(false);
+    act(() => lastConfig?.onExit?.({ error_code: 'INSTITUTION_ERROR' } as never, {} as never));
+    expect(onNotConnected).toHaveBeenLastCalledWith(true);
+  });
+
   it('shows a friendly error when the link token fails', async () => {
     createSpendingLinkToken.mockRejectedValue(new Error('Network error: https://internal.example'));
     render(<ConnectCardButton onConnected={vi.fn()} />);

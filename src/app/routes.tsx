@@ -15,6 +15,7 @@ import PrivacyPage from '@/features/marketing/PrivacyPage';
 import LoginPage from '@/features/auth/LoginPage';
 import SignupPage from '@/features/auth/SignupPage';
 import OAuthCallback from '@/features/brokers/KiteOAuthCallback';
+import GmailCallbackPage from '@/features/gmail/GmailCallbackPage';
 import { AppLayout } from '@/app/AppLayout';
 import { useAmountsHidden } from '@/contexts/useAmountsHidden';
 
@@ -76,8 +77,8 @@ export function AppRoutes() {
       <Route path="/family" element={<Navigate to="/overview" replace />} />
 
       <Route path="/auth/broker/callback" element={<OAuthCallback />} />
-      {/* PARKED: Gmail is not deployed (src/features/bank/README.md). Old callback links land on Connections. */}
-      <Route path="/auth/gmail/callback" element={<Navigate to="/connections" replace />} />
+      {/* Google sends the user back here after allowing Gmail access (bank alert emails). */}
+      <Route path="/auth/gmail/callback" element={<GmailCallbackPage />} />
     </Routes>
   );
 }

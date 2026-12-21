@@ -1,5 +1,9 @@
 # Gmail bank tracking: parked
 
+> **Superseded (2026-12-21).** Gmail bank alerts are live again, rebuilt in
+> `src/features/gmail/` (connect panel, `/auth/gmail/callback`, Connections card,
+> statement import). This folder stays parked and unrouted.
+
 **Status (2026-12-19): parked.** Nothing in this folder is routed or imported by the app.
 The owner kept the code for a possible future use (Indian investments, spending).
 
