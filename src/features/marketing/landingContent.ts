@@ -171,6 +171,11 @@ export const faqs = [
       'Yes. AI chat on your real positions is live in beta: it answers from your holdings, draws charts, and asks you to confirm before it changes anything. It never places trades.',
   },
   {
+    question: 'How does CapitalPulse use my Google data?',
+    answer:
+      'Only for what you turn on. Google sign-in gives us your name, email and profile picture to create your account. If you choose to connect Gmail for banks Plaid can’t link, we get read-only access to your bank’s transaction alert emails. Fixed rules in our code read them, not an AI model, and they’re used only to show your own spending. Google data is never sold, shared for ads, or used to train AI. You can disconnect any time. Details are in our Privacy Policy.',
+  },
+  {
     question: 'Can I track my family’s portfolios?',
     answer:
       'Not yet — the family view is in progress. It will let you add a spouse and children, see consolidated household net worth, and keep privacy controls per portfolio.',
