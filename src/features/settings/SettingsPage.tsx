@@ -5,6 +5,7 @@ import PreferencesSection from '@/features/settings/PreferencesSection';
 import NotificationsSection from '@/features/settings/NotificationsSection';
 import { MemoriesSection } from '@/features/settings/MemoriesSection';
 import { AppearanceSection } from '@/features/settings/AppearanceSection';
+import { CurrencySection } from '@/features/settings/CurrencySection';
 import { WidgetLinksPanel } from '@/features/spending/WidgetLinksPanel';
 import { IphoneCapturePanel } from '@/features/iphone/IphoneCapturePanel';
 import type { ChatTransportValue } from '@/features/chat/useChatTransport';
@@ -14,7 +15,8 @@ import { Button } from '@/components/ui/Button';
 import { getErrorMessage } from '@/lib/api/errors';
 
 // LAUNCH-HIDDEN: these settings never reach the backend. Flip a flag to true once its save is wired.
-// - Preferences: Save is a fake 500ms delay (TODO), and currency/date/number format are not read anywhere.
+// - Preferences: Save is a fake 500ms delay (TODO), and date/number format are not read anywhere.
+//   Default currency lives in CurrencySection.
 // - Notifications: Save is a fake delay (TODO); no notification sender exists.
 // - Data & Privacy: Export shows "available soon" alert; Delete Account shows "contact support" alert (both TODO).
 const SHOW_PREFERENCES = false;
@@ -72,11 +74,12 @@ const SettingsPage = () => {
   return (
     <PageShell
       title="Settings"
-      description="Your profile, appearance, what the assistant remembers, and your spending display links"
+      description="Your profile, appearance, default currency, what the assistant remembers, and your spending display links"
     >
       <div className="max-w-3xl mx-auto space-y-6">
         <ProfileSection />
         <AppearanceSection />
+        <CurrencySection />
         {SHOW_PREFERENCES && <PreferencesSection />}
         {SHOW_NOTIFICATIONS && <NotificationsSection />}
         {memoriesReady ? <MemoriesSection transport={memoryTransport} /> : null}

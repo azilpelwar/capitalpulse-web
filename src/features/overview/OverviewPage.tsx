@@ -11,6 +11,7 @@ import ExportButtons from '@/features/overview/components/ExportButtons';
 import { SkeletonCard } from '@/components/ui/LoadingSkeleton';
 import { Alert } from '@/components/ui/Alert';
 import CurrencySwitch from '@/components/ui/CurrencySwitch';
+import { useCurrency } from '@/contexts/useCurrency';
 import { Button } from '@/components/ui/Button';
 import { PageShell } from '@/design/PageShell';
 import { AppIcon } from '@/design/Icons';
@@ -62,7 +63,10 @@ const OverviewPage = () => {
   const [analyticsData, setAnalyticsData] = useState<AnalyticsBundle | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [overviewCurrency, setOverviewCurrency] = useState<CurrencyCode>('USD');
+  // Starts in the default currency (Settings); the header switch overrides it for this visit.
+  const { defaultCurrency } = useCurrency();
+  const [currencyOverride, setCurrencyOverride] = useState<CurrencyCode | null>(null);
+  const overviewCurrency = currencyOverride ?? defaultCurrency;
   const [showEmpty, setShowEmpty] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -102,7 +106,11 @@ const OverviewPage = () => {
       description="Your total net worth across every currency, with allocation, performance and top holdings"
       actions={
         <>
-          <CurrencySwitch value={overviewCurrency} onChange={setOverviewCurrency} />
+          <CurrencySwitch
+            value={overviewCurrency}
+            onChange={setCurrencyOverride}
+            label="Overview display currency"
+          />
           <Button
             variant="secondary"
             size="sm"

@@ -3,7 +3,6 @@ import { AppIcon } from '@/design/Icons';
 import { Button } from '@/components/ui/Button';
 
 interface PreferencesState {
-  defaultCurrency: string;
   dateFormat: string;
   numberFormat: string;
 }
@@ -15,7 +14,6 @@ interface SaveMessage {
 
 const PreferencesSection = () => {
   const [preferences, setPreferences] = useState<PreferencesState>({
-    defaultCurrency: 'USD',
     dateFormat: 'MM/DD/YYYY',
     numberFormat: '1,234.56'
   });
@@ -48,25 +46,6 @@ const PreferencesSection = () => {
       <h2 className="text-xl font-medium text-cp-text tracking-tight mb-6">Preferences</h2>
 
       <div className="space-y-4">
-        <div>
-          <label className="flex items-center gap-2 text-[13px] font-medium text-cp-muted mb-2">
-            <AppIcon name="dollar" size={16} color="currentColor" />
-            Default Currency
-          </label>
-          <select
-            value={preferences.defaultCurrency}
-            onChange={(e: ChangeEvent<HTMLSelectElement>) => handleChange('defaultCurrency', e.target.value)}
-            className={fieldClass}
-          >
-            <option value="USD">USD - US Dollar</option>
-            <option value="CAD">CAD - Canadian Dollar</option>
-            <option value="INR">INR - Indian Rupee</option>
-          </select>
-          <p className="text-xs text-cp-muted mt-1">
-            This will be used for displaying totals and conversions
-          </p>
-        </div>
-
         <div>
           <label className="flex items-center gap-2 text-[13px] font-medium text-cp-muted mb-2">
             <AppIcon name="calendar" size={16} color="currentColor" />

@@ -7,7 +7,7 @@ import {
 import { currencyService } from '@/services/currency';
 import { getErrorMessage } from '@/lib/api/errors';
 import type { ConvertAmount, CurrencyCode, ExchangeRates, FxRateSource } from '@/types/currency';
-import { isCurrencyCode } from '@/utils/currency';
+import { readStoredDefaultCurrency, storeDefaultCurrency } from '@/utils/currency';
 import { convertCurrency } from '@/utils/fx';
 import { CurrencyContext, type CurrencyContextValue } from '@/contexts/useCurrency';
 
@@ -16,12 +16,9 @@ interface CurrencyProviderProps {
 }
 
 export const CurrencyProvider = ({ children }: CurrencyProviderProps) => {
-  const [displayCurrency, setDisplayCurrency] = useState<CurrencyCode>(() => {
-    // Get from localStorage or default to USD
-    // TYPE-FORCED: invalid stored values used to pass through; now fall back to USD
-    const stored = localStorage.getItem('displayCurrency');
-    return isCurrencyCode(stored) ? stored : 'USD';
-  });
+  // The app's default currency (Settings). Pages and chat start in it; a page switch
+  // (Overview) or a chart toggle (chat) can show another currency without changing it.
+  const [defaultCurrency, setDefaultCurrencyState] = useState<CurrencyCode>(readStoredDefaultCurrency);
   const [exchangeRates, setExchangeRates] = useState<ExchangeRates>({});
   const [ratesAsOf, setRatesAsOf] = useState<string | null>(null);
   const [ratesSource, setRatesSource] = useState<FxRateSource | null>(null);
@@ -77,15 +74,11 @@ export const CurrencyProvider = ({ children }: CurrencyProviderProps) => {
     [exchangeRates],
   );
 
-  // Update display currency and save to localStorage
-  const updateDisplayCurrency = useCallback((currency: CurrencyCode) => {
-    setDisplayCurrency(currency);
-    localStorage.setItem('displayCurrency', currency);
-    // BUG-08: always reload USD-based rates. convertAmount / convertCurrency assume
-    // rates are relative to USD (1 USD = X). Passing selected currency as baseCurrency
-    // would break cross-currency conversion after switching on Portfolio.
-    loadExchangeRates('USD');
-  }, [loadExchangeRates]);
+  // Rates are always USD-based (BUG-08), so changing the default needs no reload.
+  const setDefaultCurrency = useCallback((currency: CurrencyCode) => {
+    setDefaultCurrencyState(currency);
+    storeDefaultCurrency(currency);
+  }, []);
 
   // Load exchange rates on mount and when display currency changes
   // Always load rates relative to USD for consistency
@@ -119,8 +112,9 @@ export const CurrencyProvider = ({ children }: CurrencyProviderProps) => {
   }, [loadExchangeRates]);
 
   const value: CurrencyContextValue = {
-    displayCurrency,
-    setDisplayCurrency: updateDisplayCurrency,
+    defaultCurrency,
+    setDefaultCurrency,
+    displayCurrency: defaultCurrency,
     exchangeRates,
     ratesAsOf,
     ratesSource,

@@ -6,6 +6,30 @@ export const SUPPORTED_CURRENCIES = ['USD', 'CAD', 'INR'] as const satisfies rea
 export const isCurrencyCode = (v: unknown): v is CurrencyCode =>
   typeof v === 'string' && (SUPPORTED_CURRENCIES as readonly string[]).includes(v);
 
+/**
+ * Default currency setting, saved per device. A new key on purpose: the old
+ * `displayCurrency` key could hold a stale pick from an earlier global switch.
+ */
+export const DEFAULT_CURRENCY_STORAGE_KEY = 'cp-default-currency';
+export const FALLBACK_DEFAULT_CURRENCY: CurrencyCode = 'CAD';
+
+export function readStoredDefaultCurrency(): CurrencyCode {
+  try {
+    const stored = window.localStorage.getItem(DEFAULT_CURRENCY_STORAGE_KEY);
+    return isCurrencyCode(stored) ? stored : FALLBACK_DEFAULT_CURRENCY;
+  } catch {
+    return FALLBACK_DEFAULT_CURRENCY;
+  }
+}
+
+export function storeDefaultCurrency(currency: CurrencyCode): void {
+  try {
+    window.localStorage.setItem(DEFAULT_CURRENCY_STORAGE_KEY, currency);
+  } catch {
+    // Storage blocked (private mode): the choice lasts for this visit only.
+  }
+}
+
 export const CURRENCY_SYMBOLS: Record<string, string> = {
   USD: '$',
   CAD: 'C$',
