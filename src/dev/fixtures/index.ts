@@ -12,7 +12,7 @@
  * "[fixtures] no fixture for METHOD /path" in the browser console.
  * Sample data must be invented: no real people, accounts, merchants or amounts.
  */
-import { any, get, post, type FixtureRoute } from '@/dev/fixtureFetch';
+import { any, del, get, post, put, type FixtureRoute } from '@/dev/fixtureFetch';
 import { chatFixture, memoriesFixture } from '@/dev/fixtures/chat';
 import {
   brokerStatusFixture,
@@ -24,13 +24,17 @@ import {
   plaidFixture,
   questradeStatusFixture,
 } from '@/dev/fixtures/connections';
+import { holdingsPortfolioFixture, holdingsWriteFixture } from '@/dev/fixtures/holdings';
 import { insightPreferencesGetFixture, insightPreferencesPostFixture } from '@/dev/fixtures/insights';
-import { analyticsFixture, exchangeRatesFixture, portfolioFixture } from '@/dev/fixtures/portfolio';
+import { analyticsFixture, exchangeRatesFixture } from '@/dev/fixtures/portfolio';
 import { spendingSummaryFixture, widgetTokensFixture } from '@/dev/fixtures/spending';
 
 export const FIXTURES: readonly FixtureRoute[] = [
   // Overview, Holdings
-  get('/portfolio', portfolioFixture),
+  get('/portfolio', holdingsPortfolioFixture),
+  post('/portfolio', holdingsWriteFixture),
+  put('/portfolio/:symbol', holdingsWriteFixture),
+  del('/portfolio/:symbol', holdingsWriteFixture),
   get('/analytics', analyticsFixture),
   post('/currency-convert', exchangeRatesFixture),
 
