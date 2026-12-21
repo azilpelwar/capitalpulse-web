@@ -24,7 +24,7 @@ function sourceLine(source: SpendingSource, now: number): string {
 
 function Panel({ title, children, className = '' }: { title: string; children: ReactNode; className?: string }) {
   return (
-    <section className={`bg-cp-card border border-cp-border rounded-cp-md p-5 md:p-6 ${className}`}>
+    <section className={`min-w-0 bg-cp-card border border-cp-border rounded-cp-md p-5 md:p-6 ${className}`}>
       <h2 className="text-base font-medium text-cp-text tracking-tight mb-4">{title}</h2>
       {children}
     </section>

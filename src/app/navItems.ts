@@ -3,6 +3,8 @@ import type { AppIconName } from '@/design/Icons';
 export interface NavItem {
   id: string;
   label: string;
+  /** Label under the icon in the mobile bottom bar, when `label` is too long for a 360px screen. */
+  shortLabel?: string;
   icon: AppIconName;
 }
 
@@ -14,7 +16,7 @@ export const navItems: NavItem[] = [
   { id: 'connections', label: 'Connections', icon: 'brokers' },
   // LAUNCH-HIDDEN: Family view is UI-only (data fetch + add member are TODOs, no backend). Restore with the /family route in routes.tsx.
   // { id: 'family', label: 'Family', icon: 'family' },
-  { id: 'chat', label: 'AI Chat', icon: 'chat' },
+  { id: 'chat', label: 'AI Chat', shortLabel: 'AI', icon: 'chat' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
 ];
 

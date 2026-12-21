@@ -14,7 +14,7 @@ export function ConnectionStatusBadge({ status, label }: { status: ConnectionRow
   const s = STATUS_STYLE[status];
   return (
     <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-medium ${s.text}`}>
-      <span aria-hidden className={`inline-block h-1.5 w-1.5 rounded-full ${s.dot}`} />
+      <span aria-hidden className={`inline-block h-1.5 w-1.5 shrink-0 rounded-full ${s.dot}`} />
       {label ?? s.label}
     </span>
   );
@@ -36,12 +36,16 @@ export function ConnectionTable({
   emptyHint?: ReactNode;
   children: ReactNode;
 }) {
+  // Below `md` the layout is automatic and the name column is the flexible one
+  // (`w-full max-w-0`), so a long name wraps instead of widening the page.
+  // `overflow-x-auto` + `relative` are the safety net: anything that still does not
+  // fit scrolls inside the card, including the visually hidden header text.
   return (
-    <div className="overflow-hidden rounded-cp-md border border-cp-border bg-cp-card">
+    <div className="relative overflow-x-auto rounded-cp-md border border-cp-border bg-cp-card">
       <table className="w-full text-left text-sm md:table-fixed" aria-label={label}>
         <thead className="border-b border-cp-border bg-cp-canvas text-xs text-cp-muted">
           <tr>
-            <th scope="col" className="px-4 py-2 font-medium">
+            <th scope="col" className="px-4 py-2 font-medium max-md:w-full max-md:max-w-0">
               Connection
             </th>
             <th scope="col" className="hidden px-4 py-2 font-medium sm:table-cell md:w-[18%]">
@@ -50,7 +54,7 @@ export function ConnectionTable({
             <th scope="col" className="hidden px-4 py-2 font-medium md:table-cell md:w-[16%]">
               Last synced
             </th>
-            <th scope="col" className="px-4 py-2 font-medium md:w-[18%]">
+            <th scope="col" className="px-2 py-2 font-medium sm:px-4 md:w-[18%]">
               Status
             </th>
             <th scope="col" className="w-10 px-2 py-2">
@@ -115,7 +119,7 @@ export function ConnectionRow({
         onClick={toggle}
         className={`cursor-pointer transition-colors hover:bg-cp-canvas ${open ? 'bg-cp-canvas' : ''}`}
       >
-        <td className="px-4 py-2.5">
+        <td className="px-4 py-2.5 max-md:w-full max-md:max-w-0">
           <div className="flex min-w-0 items-center gap-3">
             {logo ? (
               <span
@@ -141,7 +145,7 @@ export function ConnectionRow({
                   e.stopPropagation();
                   toggle();
                 }}
-                className="block max-w-full truncate text-left font-medium text-cp-text focus:outline-none focus-visible:underline"
+                className="block max-w-full truncate text-left font-medium text-cp-text focus:outline-none focus-visible:underline max-md:whitespace-normal max-md:break-words"
               >
                 {name}
               </button>
@@ -151,7 +155,7 @@ export function ConnectionRow({
         </td>
         <td className="hidden px-4 py-2.5 text-cp-muted sm:table-cell">{accounts ?? '—'}</td>
         <td className="hidden px-4 py-2.5 text-cp-muted md:table-cell">{lastSynced ?? '—'}</td>
-        <td className="px-4 py-2.5">
+        <td className="px-2 py-2.5 sm:px-4">
           <ConnectionStatusBadge status={status} label={statusLabel} />
         </td>
         <td className="px-2 py-2.5 text-cp-muted">

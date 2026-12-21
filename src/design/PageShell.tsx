@@ -21,13 +21,13 @@ export function PageShell({
   contentClassName = '',
 }: PageShellProps) {
   return (
-    <div className={`min-h-screen bg-cp-canvas animate-fade-in ${className}`}>
+    <div className={`min-h-screen min-w-0 bg-cp-canvas animate-fade-in ${className}`}>
       {(title || actions) && (
         <header className="border-b border-cp-border bg-cp-card">
-          <div className="max-w-cp mx-auto px-6 py-6 flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-cp mx-auto px-4 py-5 sm:px-6 sm:py-6 flex flex-wrap items-start justify-between gap-4">
             <div className="min-w-0">
               {title && (
-                <h1 className="text-[28px] sm:text-[30px] font-medium text-cp-text tracking-tight">
+                <h1 className="text-[26px] sm:text-[30px] font-medium text-cp-text tracking-tight">
                   {title}
                 </h1>
               )}
@@ -37,11 +37,11 @@ export function PageShell({
                 </p>
               )}
             </div>
-            {actions && <div className="flex items-center gap-2 flex-wrap">{actions}</div>}
+            {actions && <div className="flex min-w-0 max-w-full items-center gap-2 flex-wrap">{actions}</div>}
           </div>
         </header>
       )}
-      <div className={`max-w-cp mx-auto px-6 py-8 ${contentClassName}`}>{children}</div>
+      <div className={`max-w-cp mx-auto px-4 py-6 sm:px-6 sm:py-8 ${contentClassName}`}>{children}</div>
     </div>
   );
 }

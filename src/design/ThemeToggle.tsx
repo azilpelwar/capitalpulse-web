@@ -36,7 +36,7 @@ export function ThemeToggle({ showLabel = false, className = '' }: ThemeTogglePr
       aria-label={label}
       title={label}
       onClick={() => setPreference(nextPreference(preference))}
-      className={`inline-flex h-9 ${showLabel ? 'gap-1.5 px-3' : 'w-9'} items-center justify-center rounded-cp border border-cp-border bg-transparent text-sm font-medium text-cp-muted transition-colors duration-200 hover:bg-cp-canvas hover:text-cp-text ${className}`}
+      className={`inline-flex h-10 md:h-9 ${showLabel ? 'gap-1.5 px-3' : 'w-10 md:w-9'} items-center justify-center rounded-cp border border-cp-border bg-transparent text-sm font-medium text-cp-muted transition-colors duration-200 hover:bg-cp-canvas hover:text-cp-text ${className}`}
     >
       <AppIcon name={current.icon} size={18} color="currentColor" />
       {showLabel && <span aria-hidden>{current.name}</span>}
