@@ -139,5 +139,10 @@ export interface NetWorthHistory {
   firstActualDate: string | null;
   /** First day rebuilt from Plaid transactions; missing from older servers. */
   firstRebuiltDate?: string | null;
+  /**
+   * Today's total, the same number as the summary's investments total. Null
+   * with no holdings; missing from servers older than the redesign API.
+   */
+  current?: { date: string; value: number } | null;
   method: string;
 }
