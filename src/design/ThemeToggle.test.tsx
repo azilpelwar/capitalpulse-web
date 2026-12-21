@@ -19,42 +19,51 @@ beforeEach(() => {
 });
 
 describe('ThemeToggle', () => {
-  it('icon variant flips the theme and its label', () => {
+  it('cycles System → Light → Dark → System', () => {
     render(
       <ThemeProvider>
         <ThemeToggle />
       </ThemeProvider>,
     );
-    const button = screen.getByRole('button', { name: 'Switch to dark theme' });
+    const button = screen.getByRole('button', { name: /Theme: System \(follows your device\)\. Switch to Light/ });
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
+
     act(() => button.click());
+    expect(button).toHaveAccessibleName('Theme: Light. Switch to Dark.');
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+
+    act(() => button.click());
+    expect(button).toHaveAccessibleName('Theme: Dark. Switch to System.');
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
-    expect(screen.getByRole('button', { name: 'Switch to light theme' })).toBeInTheDocument();
+
+    act(() => button.click());
+    expect(button).toHaveAccessibleName(/Theme: System/);
+    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
   });
 
-  it('switch variant reports state via aria-checked', () => {
+  it('starts from a saved choice and shows its name when labelled', () => {
     window.localStorage.setItem(THEME_STORAGE_KEY, 'dark');
     render(
       <ThemeProvider>
-        <ThemeToggle variant="switch" />
+        <ThemeToggle showLabel />
       </ThemeProvider>,
     );
-    const toggle = screen.getByRole('switch', { name: 'Dark theme' });
-    expect(toggle).toHaveAttribute('aria-checked', 'true');
-    act(() => toggle.click());
-    expect(toggle).toHaveAttribute('aria-checked', 'false');
-    expect(document.documentElement).toHaveAttribute('data-theme', 'light');
-    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+    const button = screen.getByRole('button', { name: 'Theme: Dark. Switch to System.' });
+    expect(button).toHaveTextContent('Dark');
   });
 
   it('two toggles share one source of truth', () => {
     render(
       <ThemeProvider>
-        <ThemeToggle variant="switch" />
+        <ThemeToggle showLabel />
         <ThemeToggle />
       </ThemeProvider>,
     );
-    act(() => screen.getByRole('switch').click());
-    expect(screen.getByRole('button', { name: 'Switch to light theme' })).toBeInTheDocument();
+    const [first, second] = screen.getAllByRole('button');
+    act(() => first!.click());
+    expect(second).toHaveAccessibleName('Theme: Light. Switch to Dark.');
   });
 });
