@@ -111,8 +111,122 @@ export const ROUTES = [
       { tap: 'role=button[name="Dismiss"] >> nth=0' },
     ],
   },
-  { name: 'home', path: '/dev/app/home', steps: [{ scroll: 'bottom' }] },
-  { name: 'privacy', path: '/dev/app/privacy' },
-  { name: 'login', path: '/dev/app/login' },
-  { name: 'signup', path: '/dev/app/signup' },
+  // ---- Public pages (home, privacy, sign-in, sign-up) -------------------------------------
+  {
+    name: 'home',
+    path: '/dev/app/home',
+    steps: [
+      { expectNoText: 'Plaid' },
+      { expectVisible: 'role=region[name="Connects to"]' },
+      // Product cards are the real charts: a treemap tile and a bar open their tooltip on tap.
+      { scroll: 'text=See what moves your money' },
+      { tap: '[data-tile] >> nth=0' },
+      { expectVisible: 'role=tooltip >> visible=true' },
+      { screenshot: 'product-cards' },
+      { press: 'Escape' },
+      { scroll: 'text=Family wealth view' },
+      { expectText: 'COMING SOON' },
+      // FAQ accordion opens and closes.
+      { scroll: 'role=button[name="Which brokers do you support?"]' },
+      { tap: 'role=button[name="Which brokers do you support?"]' },
+      { expectVisible: 'role=button[name="Which brokers do you support?"][expanded]' },
+      { expectText: 'secure, read-only connections' },
+      { screenshot: 'faq-open' },
+      { tap: 'role=button[name="Which brokers do you support?"]' },
+      { expectNoText: 'Search for yours when you connect an account' },
+      // Footer: note, credit and links, reachable at the very bottom.
+      { scroll: 'bottom' },
+      { expectText: 'trademarks of their owners' },
+      { expectVisible: 'role=link[name="Logos provided by Logo.dev"]' },
+      { screenshot: 'footer' },
+      { tap: 'role=contentinfo >> role=link[name="Privacy"]' },
+      { expectUrl: '/dev/app/privacy' },
+    ],
+  },
+  {
+    name: 'privacy',
+    path: '/dev/app/privacy',
+    steps: [
+      { expectText: 'The short version' },
+      { expectText: 'Last updated: December 21, 2026' },
+      // Phone: the compact jump list opens, jumps and closes itself.
+      { tap: 'summary:has-text("On this page")', only: 'mobile' },
+      { expectVisible: 'details[open] >> role=link[name="Connecting accounts with Plaid"]', only: 'mobile' },
+      { screenshot: 'jump-list-open', only: 'mobile' },
+      { tap: 'details >> role=link[name="Connecting accounts with Plaid"]', only: 'mobile' },
+      { expectHidden: 'details[open]', only: 'mobile' },
+      // Desktop: the sticky nav jumps and marks where you are.
+      { click: 'role=navigation[name="On this page"] >> role=link[name="Connecting accounts with Plaid"]', only: 'desktop' },
+      { expectUrl: '#plaid' },
+      async function sectionIsInView({ page }) {
+        // The desktop jump scrolls smoothly, so give it time to arrive.
+        let top = Infinity;
+        for (let attempt = 0; attempt < 30; attempt += 1) {
+          top = await page.locator('section#plaid').evaluate((node) => node.getBoundingClientRect().top);
+          if (top >= -4 && top <= 200) return;
+          await page.waitForTimeout(100);
+        }
+        throw new Error(`#plaid is ${Math.round(top)}px from the top after the jump`);
+      },
+      {
+        expectVisible: 'role=navigation[name="On this page"] >> a[aria-current="location"]:has-text("Connecting accounts with Plaid")',
+        only: 'desktop',
+      },
+      { screenshot: 'jumped' },
+      { scroll: 'bottom' },
+      { expectVisible: 'role=link[name="privacy@capitalpulse.app"]' },
+      { tap: 'role=link[name="Back to home"]' },
+      { expectUrl: '/dev/app' },
+    ],
+  },
+  ...['login', 'signup'].map((name) => ({
+    name,
+    path: `/dev/app/${name}`,
+    steps: [
+      // The form is usable straight away: it sits in the first screen, above the previews.
+      async function formIsInFirstScreen({ page, viewport }) {
+        const box = await page.getByText('form (Clerk) renders here').boundingBox();
+        if (!box) throw new Error('form placeholder not found');
+        if (box.y + box.height > viewport.height) {
+          throw new Error(`form ends at ${Math.round(box.y + box.height)}px, below the ${viewport.height}px screen`);
+        }
+      },
+      // Carousel: next, previous, dots, arrow keys; each shows its own caption.
+      { scroll: 'role=button[name="Next preview"]' },
+      { expectText: 'One net worth, in your currency' },
+      { tap: 'role=button[name="Next preview"]' },
+      { expectText: 'See what moves your money' },
+      { tap: '[data-tile] >> nth=0' },
+      { expectVisible: 'role=tooltip >> visible=true' },
+      { screenshot: 'slide-holdings' },
+      { tap: 'role=button[name="Next preview"]' },
+      { expectText: 'Spending, with what a statement hides' },
+      { screenshot: 'slide-spending' },
+      { tap: 'role=button[name^="Show preview 4 of 4"]' },
+      { expectText: 'Ask your portfolio anything' },
+      { screenshot: 'slide-chat' },
+      { press: 'ArrowRight' },
+      { expectText: 'One net worth, in your currency' },
+      { press: 'ArrowLeft' },
+      { expectText: 'Ask your portfolio anything' },
+      { tap: 'role=button[name="Previous preview"]' },
+      { expectText: 'Spending, with what a statement hides' },
+      // Phone: a sideways swipe on the slide moves on.
+      async function swipeMovesOn({ page, viewport }) {
+        if (!viewport.mobile) return;
+        const slide = page.locator('[data-slide]');
+        const box = await slide.boundingBox();
+        if (!box) throw new Error('slide not found');
+        const y = box.y + box.height / 2;
+        const touch = (x) => [{ identifier: 1, clientX: x, clientY: y, pageX: x, pageY: y }];
+        await slide.dispatchEvent('touchstart', { touches: touch(box.x + box.width - 30), changedTouches: touch(box.x + box.width - 30) });
+        await slide.dispatchEvent('touchend', { touches: [], changedTouches: touch(box.x + 30) });
+        await page.getByText('Ask your portfolio anything').first().waitFor({ state: 'visible', timeout: 2000 });
+      },
+      { scroll: 'bottom' },
+      { expectText: 'trademarks of their owners' },
+      { tap: 'role=link[name="Back to home"]' },
+      { expectUrl: '/dev/app' },
+    ],
+  })),
 ];
