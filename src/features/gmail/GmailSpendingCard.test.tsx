@@ -128,9 +128,16 @@ describe('GmailSpendingCard', () => {
     await openRow();
     fireEvent.click(await screen.findByRole('button', { name: /Disconnect/ }));
     fireEvent.click(screen.getByLabelText(/Also delete the transactions/));
+    getGmailStatus.mockResolvedValue(
+      gmailStatus({ connected: false, disconnected: { email: 'someone@example.test', at: '2026-12-21T10:00:00Z' } }),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
     await waitFor(() => expect(disconnectGmail).toHaveBeenCalledWith(true));
-    await waitFor(() => expect(screen.queryByTestId('gmail-card')).not.toBeInTheDocument());
+    // The row stays, marked Disconnected, with a way back.
+    expect(await screen.findByText('Disconnected')).toBeInTheDocument();
+    // Still open from before, so the way back is right there.
+    expect(screen.getByRole('button', { name: 'Bank alert emails' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /Connect Gmail again/ })).toBeInTheDocument();
   });
 
   it('offers reconnect when Google access expired', async () => {

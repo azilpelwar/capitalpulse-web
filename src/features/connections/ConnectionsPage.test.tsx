@@ -296,6 +296,24 @@ describe('ConnectionsPage', () => {
     expect(within(investments).getByRole('button', { name: /Reconnect Kite/ })).toBeInTheDocument();
   });
 
+  it('keeps disconnected Plaid links as Disconnected rows in their section', async () => {
+    getBrokerStatus.mockResolvedValue({ brokers: {} });
+    getPlaidInstitutions.mockResolvedValue({
+      institutions: [],
+      disconnected: [
+        { ref: 'spending:ins_old', institution_name: 'Old Card', purpose: 'spending', disconnected_at: '2026-12-01T00:00:00Z' },
+      ],
+    });
+    renderAt();
+    const spending = screen.getByTestId('bucket-spending');
+    const row = await within(spending).findByTestId('plaid-disconnected-spending:ins_old');
+    expect(within(row).getByText('Disconnected')).toBeInTheDocument();
+    expect(within(screen.getByTestId('bucket-investments')).queryByText('Old Card')).not.toBeInTheDocument();
+    fireEvent.click(within(row).getByRole('button', { name: 'Old Card' }));
+    fireEvent.click(within(spending).getByRole('button', { name: /Connect again/ }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
   it('flags a Plaid link that needs sign-in and shows its last sync', async () => {
     getBrokerStatus.mockResolvedValue({ brokers: {} });
     getPlaidInstitutions.mockResolvedValue({

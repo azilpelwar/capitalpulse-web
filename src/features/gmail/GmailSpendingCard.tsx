@@ -71,7 +71,28 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
     return () => ctrl.abort();
   }, [load, refreshTrigger]);
 
-  if (!status?.connected) return null;
+  if (!status?.connected) {
+    // Connected once, then disconnected: keep a row so the user knows it existed.
+    const gone = status?.disconnected;
+    if (!gone) return null;
+    return (
+      <ConnectionRow
+        testId="gmail-card"
+        name="Bank alert emails"
+        via={`Gmail · ${gone.email}`}
+        icon="mail"
+        status="not-connected"
+        statusLabel="Disconnected"
+      >
+        <p className="mb-3 text-sm text-cp-muted">
+          Disconnected on {new Date(gone.at).toLocaleDateString()}. CapitalPulse no longer reads your bank alert emails.
+        </p>
+        <Button type="button" size="sm" icon={<AppIcon name="mail" size={14} />} onClick={onReconnect}>
+          Connect Gmail again
+        </Button>
+      </ConnectionRow>
+    );
+  }
 
   const run = async (fn: () => Promise<void>, fallback: string) => {
     setError(null);
@@ -144,6 +165,7 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
         await gmailService.disconnectGmail(deleteData);
         setConfirmDisconnect(false);
         setStatus(null);
+        await load();
       } finally {
         setDisconnecting(false);
       }

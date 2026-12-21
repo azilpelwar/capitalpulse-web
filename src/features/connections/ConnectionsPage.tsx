@@ -265,7 +265,12 @@ export default function ConnectionsPage() {
           label="Investment connections"
           emptyHint='No investment accounts yet. Use "Add connection" and pick your broker, for example Wealthsimple or Zerodha.'
         >
-          <PlaidInstitutions purpose="investments" refreshTrigger={refreshKey} onHoldingsSynced={handleHoldingsSynced} />
+          <PlaidInstitutions
+            purpose="investments"
+            refreshTrigger={refreshKey}
+            onHoldingsSynced={handleHoldingsSynced}
+            onAddConnection={() => setAddOpen(true)}
+          />
           <QuestradeCard refreshTrigger={refreshKey} onChanged={(m) => setNotice(m)} />
           <KiteConnectionCard
             brokerStatus={brokerStatus}
@@ -322,7 +327,7 @@ export default function ConnectionsPage() {
           label="Spending connections"
           emptyHint='No banks or cards yet. Use "Add connection" and pick your bank or card.'
         >
-          <PlaidInstitutions purpose="spending" refreshTrigger={refreshKey} />
+          <PlaidInstitutions purpose="spending" refreshTrigger={refreshKey} onAddConnection={() => setAddOpen(true)} />
           <GmailSpendingCard refreshTrigger={refreshKey} onReconnect={() => setAddOpen(true, 'gmail')} />
         </ConnectionTable>
       </Bucket>

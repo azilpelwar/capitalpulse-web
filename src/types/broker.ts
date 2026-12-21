@@ -89,6 +89,16 @@ export interface PlaidInstitution {
   status?: string | null;
   accounts?: PlaidAccount[];
 }
+/** A Plaid link the user disconnected (backend migration 017): name and dates only. */
+export interface DisconnectedPlaidLink {
+  ref: string;
+  institution_name: string;
+  purpose: ConnectionPurpose;
+  connected_at?: string | null;
+  disconnected_at: string;
+}
 export interface PlaidInstitutionsResponse {
   institutions?: PlaidInstitution[];
+  /** Older backends omit it. */
+  disconnected?: DisconnectedPlaidLink[];
 }

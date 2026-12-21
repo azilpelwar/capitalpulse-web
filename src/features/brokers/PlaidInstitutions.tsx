@@ -11,6 +11,7 @@ import {
 import { getErrorMessage } from '@/lib/api/errors';
 import type {
   ConnectionPurpose,
+  DisconnectedPlaidLink,
   OnHoldingsSynced,
   PlaidInstitution,
   SyncResult,
@@ -24,6 +25,8 @@ interface PlaidInstitutionsProps {
   onHoldingsSynced?: OnHoldingsSynced;
   /** Show only links that feed this part of the app. Omit to show every link. */
   purpose?: ConnectionPurpose;
+  /** "Connect again" on a disconnected row: open Add connection. */
+  onAddConnection?: () => void;
 }
 
 
@@ -35,8 +38,10 @@ const PlaidInstitutions = ({
   refreshTrigger,
   onHoldingsSynced,
   purpose,
+  onAddConnection,
 }: PlaidInstitutionsProps) => {
   const [institutions, setInstitutions] = useState<PlaidInstitution[]>([]);
+  const [disconnected, setDisconnected] = useState<DisconnectedPlaidLink[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [syncingItemId, setSyncingItemId] = useState<string | null>(null);
@@ -58,6 +63,7 @@ const PlaidInstitutions = ({
       setError(null);
       const response = await brokerService.getPlaidInstitutions();
 
+      setDisconnected((response?.disconnected ?? []).filter((d) => !purpose || d.purpose === purpose));
       if (response?.institutions) {
         setInstitutions(
           purpose
@@ -140,8 +146,9 @@ const PlaidInstitutions = ({
       const response = await brokerService.disconnectPlaidInstitution(itemId);
 
       if (response?.success) {
-        // Remove from local state
+        // Reload: the link moves to a "Disconnected" row.
         setInstitutions(prev => prev.filter(inst => inst.item_id !== itemId));
+        void fetchInstitutions();
       } else {
         throw new Error(response?.message || 'Failed to disconnect institution');
       }
@@ -161,7 +168,7 @@ const PlaidInstitutions = ({
   }
 
   // Nothing linked: no row. The table shows one "nothing connected" line if every source is empty.
-  if (institutions.length === 0) {
+  if (institutions.length === 0 && disconnected.length === 0) {
     return error ? <ConnectionNoteRow tone="error">{error}</ConnectionNoteRow> : null;
   }
 
@@ -248,6 +255,26 @@ const PlaidInstitutions = ({
           </ConnectionRow>
         );
       })}
+      {disconnected.map((d) => (
+        <ConnectionRow
+          key={d.ref}
+          testId={`plaid-disconnected-${d.ref}`}
+          name={d.institution_name}
+          via="Plaid"
+          status="not-connected"
+          statusLabel="Disconnected"
+        >
+          <p className="mb-3 text-sm text-cp-muted">
+            Disconnected on {new Date(d.disconnected_at).toLocaleDateString()}. Its accounts and data were removed. Add it
+            again to pick up where you left off.
+          </p>
+          {onAddConnection ? (
+            <Button type="button" size="sm" icon={<AppIcon name="plus" size={14} />} onClick={onAddConnection}>
+              Connect again
+            </Button>
+          ) : null}
+        </ConnectionRow>
+      ))}
     </>
   );
 };
