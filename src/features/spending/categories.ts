@@ -1,4 +1,4 @@
-import type { SpendingCategory } from '@/features/spending/contract';
+import type { CustomCategory, SpendingCategory } from '@/features/spending/contract';
 
 export interface CategoryMeta {
   /** Full label for lists and the signed-in page. */
@@ -30,12 +30,26 @@ export function isSpendingCategory(value: unknown): value is SpendingCategory {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(CATEGORY_META, value);
 }
 
-export function categoryLabel(category: SpendingCategory | string): string {
-  return isSpendingCategory(category) ? CATEGORY_META[category].label : CATEGORY_META.other.label;
+/** Option value in the category dropdown that opens "New category". */
+export const NEW_CATEGORY_VALUE = '__new__';
+
+/** Built-in key, or one of the user's custom keys. */
+export function isKnownCategory(value: unknown, custom: readonly CustomCategory[] = []): value is string {
+  return isSpendingCategory(value) || (typeof value === 'string' && custom.some((c) => c.key === value));
 }
 
-export function categoryShortLabel(category: SpendingCategory | string): string {
-  return isSpendingCategory(category) ? CATEGORY_META[category].short : CATEGORY_META.other.short;
+export function categoryLabel(category: SpendingCategory | string, custom: readonly CustomCategory[] = []): string {
+  if (isSpendingCategory(category)) return CATEGORY_META[category].label;
+  const own = custom.find((c) => c.key === category);
+  return own ? own.label : CATEGORY_META.other.label;
+}
+
+/** Compact label: built-ins have a short form; custom labels are cut to 8 characters. */
+export function categoryShortLabel(category: SpendingCategory | string, custom: readonly CustomCategory[] = []): string {
+  if (isSpendingCategory(category)) return CATEGORY_META[category].short;
+  const own = custom.find((c) => c.key === category);
+  if (!own) return CATEGORY_META.other.short;
+  return own.label.length > 8 ? `${own.label.slice(0, 7).trimEnd()}…` : own.label;
 }
 
 /**

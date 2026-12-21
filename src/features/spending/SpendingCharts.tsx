@@ -1,4 +1,5 @@
 import type {
+  CustomCategory,
   SpendingCardTotal,
   SpendingCategoryTotal,
   SpendingDay,
@@ -14,6 +15,8 @@ interface CategoryBarsProps {
   /** Kiosk / compact: short labels, whole-dollar amounts. */
   variant?: 'default' | 'kiosk';
   className?: string;
+  /** The user's own categories, for labels. */
+  customCategories?: readonly CustomCategory[];
 }
 
 /** Horizontal bars, widths relative to the biggest category. Plain CSS. */
@@ -23,6 +26,7 @@ export function CategoryBars({
   limit,
   variant = 'default',
   className = '',
+  customCategories = [],
 }: CategoryBarsProps) {
   const rows = typeof limit === 'number' ? items.slice(0, limit) : items;
   const max = rows.reduce((m, r) => Math.max(m, r.total), 0);
@@ -36,7 +40,9 @@ export function CategoryBars({
     <ul className={`flex flex-col ${kiosk ? 'gap-[1.6vmin]' : 'gap-3'} ${className}`} aria-label="Spending by category">
       {rows.map((row, i) => {
         const pct = max > 0 ? Math.max(2, (Math.max(0, row.total) / max) * 100) : 0;
-        const label = kiosk ? categoryShortLabel(row.category) : categoryLabel(row.category);
+        const label = kiosk
+          ? categoryShortLabel(row.category, customCategories)
+          : categoryLabel(row.category, customCategories);
         return (
           <li key={row.category} data-testid={`category-row-${row.category}`}>
             <div className="flex items-baseline justify-between gap-3">
