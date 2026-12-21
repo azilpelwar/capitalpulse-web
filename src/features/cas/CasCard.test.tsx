@@ -105,6 +105,11 @@ describe('CasCard', () => {
     open();
     fireEvent.click(screen.getByRole('button', { name: 'Create CAMS password' }));
     expect(await screen.findByTestId('cams-password')).toHaveTextContent('Kx7pQ2m9a#');
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith('Kx7pQ2m9a#');
     expect(screen.getByRole('link', { name: /Open CAMS/ })).toHaveAttribute('target', '_blank');
   });
 

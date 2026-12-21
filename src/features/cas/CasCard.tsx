@@ -6,6 +6,7 @@ import { friendlyError } from '@/features/gmail/friendlyError';
 import { casService } from '@/services/cas';
 import { CAMS_CAS_URL, MAX_CAS_PDF_BYTES, type CasAccount, type CasImport, type CasStatus } from './contract';
 import { CasSetupForm } from './CasSetupForm';
+import { copyText } from '@/utils/copyText';
 
 interface CasCardProps {
   refreshTrigger?: number;
@@ -59,6 +60,7 @@ export function CasCard({ refreshTrigger = 0, onChanged }: CasCardProps) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [camsPassword, setCamsPassword] = useState<string | null>(null);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [file, setFile] = useState<File | null>(null);
   const [filePassword, setFilePassword] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -271,14 +273,19 @@ export function CasCard({ refreshTrigger = 0, onChanged }: CasCardProps) {
             </p>
             {camsPassword ? (
               <p className="text-xs text-cp-text" data-testid="cams-password">
-                Password: <code className="rounded bg-cp-canvas px-1.5 py-0.5 font-mono">{camsPassword}</code>{' '}
+                Password: <code className="select-all rounded bg-cp-canvas px-1.5 py-0.5 font-mono">{camsPassword}</code>{' '}
                 <button
                   type="button"
                   className="text-cp-accent underline underline-offset-2"
-                  onClick={() => void navigator.clipboard?.writeText(camsPassword).catch(() => undefined)}
+                  onClick={() => void copyText(camsPassword).then((ok) => setCopyState(ok ? 'copied' : 'failed'))}
                 >
-                  Copy
+                  {copyState === 'copied' ? 'Copied' : 'Copy'}
                 </button>
+                {copyState === 'failed' ? (
+                  <span className="ml-2 text-cp-loss" role="status">
+                    Couldn't copy. Select the password and copy it.
+                  </span>
+                ) : null}
                 <span className="block text-cp-muted">Shown once. A new one replaces it.</span>
               </p>
             ) : null}
@@ -291,7 +298,10 @@ export function CasCard({ refreshTrigger = 0, onChanged }: CasCardProps) {
                 onClick={() =>
                   void run(
                     'cams',
-                    async () => setCamsPassword(await casService.createCamsPassword()),
+                    async () => {
+                      setCamsPassword(await casService.createCamsPassword());
+                      setCopyState('idle');
+                    },
                     "Couldn't create a password. Try again.",
                   )
                 }
