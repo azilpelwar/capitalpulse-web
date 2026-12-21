@@ -39,3 +39,25 @@ Use the **compact** link from the same panel (`/kiosk?compact=1#t=…`): today, 
 ## Security
 
 Anyone holding a link can read your totals, merchant names and categories (read-only; it can't change anything). Only open it on your own devices. Revoke a link from the panel if a device is lost; the kiosk then shows that the link no longer works.
+
+## Redesigned page: date range, comparison, recurring charges, insights
+
+The `/spending` page now draws from three requests (contract: backend `docs/UI_REDESIGN_API.md`,
+types in `src/features/spending/periodContract.ts`, client in `src/services/spendingPeriod.ts`):
+
+| Request | Used for | If it answers 404 (not deployed) | If it fails otherwise |
+| --- | --- | --- | --- |
+| `GET /spending/summary` | freshness line, empty state, the fallback view | n/a | the page's error with "Try again" |
+| `GET /spending/period` | everything about the chosen range and its previous period | the page shows this month from the summary; the date range control is hidden | a notice with "Try again"; this month from the summary meanwhile |
+| `GET /spending/recurring` | "Worth a look" cards, "Recurring and subscriptions" | both sections are left out | a one-line note with "Try again" |
+
+- `spendingView.ts` turns either answer into one `SpendingView`; the components only know that shape.
+- Insight sentences are templates in `spendingInsights.ts`, one per flag kind, filled through
+  `formatMoney` so "hide amounts" masks them. A kind without a template renders with the generic
+  sentence. Dismiss stores the flag id, "Don't show this kind again" stores the kind
+  (`useInsightPreferences`).
+- "Plan to cancel" calls `POST /spending/recurring/cancel-plan`. Nothing is cancelled anywhere.
+- The purchase rows are still `RecentTransactions` (category editing lives there). `PurchasesFrame`
+  adds search, the category filter and paging around it; day headings and the category marker come
+  from `PurchaseRowParts.tsx` through context, so the row list is unchanged outside the page.
+- Preview: `/dev/app/spending`, `?scenario=legacy` (endpoints answer 404), `?scenario=empty`.
