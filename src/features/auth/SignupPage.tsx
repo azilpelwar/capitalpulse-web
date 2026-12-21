@@ -1,10 +1,16 @@
+import type { ReactNode } from 'react';
 import { SignUp } from '@clerk/clerk-react';
 import { getPalette } from '@/design/tokens';
 import { useSystemTheme } from '@/hooks/useSystemTheme';
 import { getClerkAppearance } from '@/design/clerkAppearance';
 import { AuthLayout } from '@/features/auth/AuthLayout';
 
-const SignupPage = () => {
+interface SignupPageProps {
+  /** Stand-in for Clerk's sign-up widget. Only the DEV preview (`/dev/app/signup`) passes this. */
+  authForm?: ReactNode;
+}
+
+const SignupPage = ({ authForm }: SignupPageProps = {}) => {
   const [theme] = useSystemTheme();
   const p = getPalette(theme);
 
@@ -26,11 +32,13 @@ const SignupPage = () => {
         </p>
       }
     >
-      <SignUp
-        appearance={getClerkAppearance(p)}
-        forceRedirectUrl="/overview"
-        signInUrl="/login"
-      />
+      {authForm ?? (
+        <SignUp
+          appearance={getClerkAppearance(p)}
+          forceRedirectUrl="/overview"
+          signInUrl="/login"
+        />
+      )}
     </AuthLayout>
   );
 };

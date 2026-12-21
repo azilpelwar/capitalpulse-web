@@ -8,10 +8,6 @@ import { ThemedClerkProvider } from '@/design/ThemedClerkProvider';
 
 const clerkPubKey = env.clerkPublishableKey;
 
-if (!clerkPubKey) {
-  throw new Error('Missing REACT_APP_CLERK_PUBLISHABLE_KEY');
-}
-
 const root = createRoot(document.getElementById('root')!);
 
 async function boot(): Promise<void> {
@@ -39,6 +35,25 @@ async function boot(): Promise<void> {
       </StrictMode>,
     );
     return;
+  }
+
+  // DEV-only: the real pages inside the real AppLayout, with fixture data and no Clerk
+  // (`/dev/app/overview`, `/dev/app/components`, ...). See docs/UI_REDESIGN_FOUNDATIONS.md.
+  if (import.meta.env.DEV && window.location.pathname.startsWith('/dev/app')) {
+    const { DevApp } = await import('@/dev/DevApp');
+    root.render(
+      <StrictMode>
+        <ThemeProvider>
+          <DevApp />
+        </ThemeProvider>
+      </StrictMode>,
+    );
+    return;
+  }
+
+  // Checked after the DEV previews above, which run without Clerk.
+  if (!clerkPubKey) {
+    throw new Error('Missing REACT_APP_CLERK_PUBLISHABLE_KEY');
   }
 
   root.render(

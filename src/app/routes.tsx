@@ -1,13 +1,7 @@
-import { cloneElement, useState, type ReactElement } from 'react';
+import { useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import OverviewPage from '@/features/overview/OverviewPage';
-import PortfolioPage from '@/features/portfolio/PortfolioPage';
-import ConnectionsPage from '@/features/connections/ConnectionsPage';
 // LAUNCH-HIDDEN: Family view is UI-only (no backend). Restore this import and the /family route.
 // import FamilyPage from '@/features/family/FamilyPage';
-import { ChatPage } from '@/features/chat/ChatPage';
-import SettingsPage from '@/features/settings/SettingsPage';
-import SpendingPage from '@/features/spending/SpendingPage';
 import KioskPage from '@/features/spending/KioskPage';
 import IphoneSetupPage from '@/features/iphone/IphoneSetupPage';
 import LandingPage from '@/features/marketing/LandingPage';
@@ -18,7 +12,8 @@ import SignupPage from '@/features/auth/SignupPage';
 import OAuthCallback from '@/features/brokers/KiteOAuthCallback';
 import GmailCallbackPage from '@/features/gmail/GmailCallbackPage';
 import { AppLayout } from '@/app/AppLayout';
-import { useAmountsHidden } from '@/contexts/useAmountsHidden';
+import { AmountsAware } from '@/app/AmountsAware';
+import { APP_PAGE_ROUTES } from '@/app/appPages';
 
 function PublicApp() {
   const [currentPage, setCurrentPage] = useState('landing');
@@ -36,16 +31,6 @@ function PublicApp() {
   return <LandingPage onNavigate={handleNavigate} />;
 }
 
-/**
- * Re-renders a page when "hide amounts" flips. The money formatters read the
- * flag directly, so a fresh render is all a page needs; cloning gives the page
- * a new props object so React does not bail out on the stable route element.
- */
-function AmountsAware({ children }: { children: ReactElement }) {
-  useAmountsHidden();
-  return cloneElement(children);
-}
-
 export function AppRoutes() {
   return (
     <Routes>
@@ -56,14 +41,9 @@ export function AppRoutes() {
       <Route path="/signup" element={<SignupPage />} />
 
       <Route element={<AppLayout />}>
-        <Route path="/overview" element={<AmountsAware><OverviewPage /></AmountsAware>} />
-        <Route path="/portfolio" element={<AmountsAware><PortfolioPage /></AmountsAware>} />
-        <Route path="/connections" element={<AmountsAware><ConnectionsPage /></AmountsAware>} />
-        {/* LAUNCH-HIDDEN: Family view is UI-only (no backend); /family redirects to /overview below. */}
-        {/* <Route path="/family" element={<FamilyPage />} /> */}
-        <Route path="/chat" element={<AmountsAware><ChatPage /></AmountsAware>} />
-        <Route path="/settings" element={<SettingsPage />} />
-        <Route path="/spending" element={<AmountsAware><SpendingPage /></AmountsAware>} />
+        {APP_PAGE_ROUTES.map((page) => (
+          <Route key={page.path} path={page.path} element={page.element} />
+        ))}
       </Route>
 
       {/* Public, no Clerk: read-only spending display authenticated by a widget token. */}
