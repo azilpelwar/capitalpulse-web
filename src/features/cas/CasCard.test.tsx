@@ -1,0 +1,134 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { ApiError } from '@/lib/api/errors';
+import type { CasStatus } from './contract';
+
+const svc = vi.hoisted(() => ({
+  getCasStatus: vi.fn(),
+  saveCasIdentity: vi.fn(),
+  deleteCasIdentity: vi.fn(),
+  createCamsPassword: vi.fn(),
+  setCasAccountCoverage: vi.fn(),
+  uploadCasStatement: vi.fn(),
+  syncCasEmail: vi.fn(),
+}));
+vi.mock('@/services/cas', () => ({ casService: svc }));
+
+import { CasCard } from './CasCard';
+import { ConnectionTable } from '@/features/connections/ConnectionTable';
+
+// Synthetic identifier in the right shape.
+const PAN = 'ABCDE1234F';
+
+function status(over: Partial<CasStatus> = {}): CasStatus {
+  return {
+    identity: { panLast4: '234F', holds: 'both', hasDob: false, hasCamsPassword: false },
+    gmail: { connected: true, needsReconnect: false, backfillDone: true },
+    accounts: [
+      { id: 1, kind: 'demat', depository: 'CDSL', brokerName: 'Example Broker', accountLast4: '1371', coveredBy: 'cas', suggested: null, lastStatementDate: '2026-11-30', holdings: 4 },
+      { id: 2, kind: 'mf_folios', depository: null, brokerName: null, accountLast4: null, coveredBy: 'cas', suggested: null, lastStatementDate: '2026-11-30', holdings: 3 },
+    ],
+    imports: [],
+    otherInvestorStatements: 2,
+    running: false,
+    lastStatementDate: '2026-11-30',
+    attention: [],
+    ...over,
+  };
+}
+
+const renderCard = (onChanged = vi.fn()) =>
+  render(
+    <ConnectionTable label="t">
+      <CasCard onChanged={onChanged} />
+    </ConnectionTable>,
+  );
+
+const open = () => fireEvent.click(screen.getByText('India investments'));
+
+describe('CasCard', () => {
+  afterEach(() => vi.clearAllMocks());
+
+  it('renders nothing while the feature is off', async () => {
+    svc.getCasStatus.mockRejectedValue(new ApiError('x', { status: 404 }));
+    const { container } = renderCard();
+    await waitFor(() => expect(svc.getCasStatus).toHaveBeenCalled());
+    expect(container.querySelector('[data-testid="cas-card"]')).toBeNull();
+  });
+
+  it('saves the PAN in capitals, only when it has the right shape', async () => {
+    svc.getCasStatus.mockResolvedValue(status({ identity: null, accounts: [], gmail: { connected: false, needsReconnect: false, backfillDone: false } }));
+    svc.saveCasIdentity.mockResolvedValue({ saved: true, panChanged: false });
+    const onChanged = vi.fn();
+    renderCard(onChanged);
+    await screen.findByText('India investments');
+    open();
+    const input = screen.getByLabelText('PAN');
+    fireEvent.change(input, { target: { value: 'abcd1234' } });
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    fireEvent.change(input, { target: { value: ' abcde1234f ' } });
+    fireEvent.change(screen.getByLabelText('What do you hold?'), { target: { value: 'mf' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(svc.saveCasIdentity).toHaveBeenCalledWith({ pan: PAN, holds: 'mf' }));
+    expect(onChanged).toHaveBeenCalledWith(expect.stringContaining('Connect Gmail or upload'));
+  });
+
+  it('shows accounts masked and the skipped-statement count, never the PAN', async () => {
+    svc.getCasStatus.mockResolvedValue(status());
+    renderCard();
+    await screen.findByText('India investments');
+    open();
+    expect(screen.getByText('Example Broker ••1371 (CDSL)')).toBeInTheDocument();
+    expect(screen.getByText('Mutual fund folios')).toBeInTheDocument();
+    expect(screen.getByText(/2 statements in your inbox for another PAN/)).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain(PAN);
+  });
+
+  it('asks the user to confirm a Kite-matching account and sends the choice', async () => {
+    const pending = status({
+      attention: ['confirm_accounts'],
+      accounts: [{ id: 9, kind: 'demat', depository: 'CDSL', brokerName: 'Example Broker', accountLast4: '0001', coveredBy: 'pending', suggested: 'kite', lastStatementDate: null, holdings: 2 }],
+    });
+    svc.getCasStatus.mockResolvedValue(pending);
+    svc.setCasAccountCoverage.mockResolvedValue(undefined);
+    renderCard();
+    // Opens by itself because it needs the user.
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, Kite covers it' }));
+    await waitFor(() => expect(svc.setCasAccountCoverage).toHaveBeenCalledWith(9, 'kite'));
+  });
+
+  it('creates a CAMS password and shows it once', async () => {
+    svc.getCasStatus.mockResolvedValue(status());
+    svc.createCamsPassword.mockResolvedValue('Kx7pQ2m9a#');
+    renderCard();
+    await screen.findByText('India investments');
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Create CAMS password' }));
+    expect(await screen.findByTestId('cams-password')).toHaveTextContent('Kx7pQ2m9a#');
+    expect(screen.getByRole('link', { name: /Open CAMS/ })).toHaveAttribute('target', '_blank');
+  });
+
+  it('uploads a PDF with its password', async () => {
+    svc.getCasStatus.mockResolvedValue(status());
+    svc.uploadCasStatement.mockResolvedValue({ importId: 'i1' });
+    const onChanged = vi.fn();
+    renderCard(onChanged);
+    await screen.findByText('India investments');
+    open();
+    const file = new File(['%PDF-1.7'], 'cas.pdf', { type: 'application/pdf' });
+    fireEvent.change(screen.getByLabelText('Statement (PDF, up to 4 MB)'), { target: { files: [file] } });
+    fireEvent.change(screen.getByLabelText('Password (if not your PAN)'), { target: { value: 'Secret1#' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Upload' }));
+    await waitFor(() =>
+      expect(svc.uploadCasStatement).toHaveBeenCalledWith({ fileName: 'cas.pdf', dataBase64: btoa('%PDF-1.7'), password: 'Secret1#' }),
+    );
+    expect(onChanged).toHaveBeenCalledWith(expect.stringContaining('Statement uploaded'));
+  });
+
+  it('explains what to do when no CAS email arrives', async () => {
+    svc.getCasStatus.mockResolvedValue(status({ accounts: [], lastStatementDate: null, attention: ['no_statements_found'] }));
+    renderCard();
+    // Opens by itself because it needs attention.
+    expect(await screen.findByTestId('cas-no-email')).toHaveTextContent('No CAS emails found in your inbox');
+  });
+});

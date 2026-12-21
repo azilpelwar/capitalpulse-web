@@ -15,6 +15,7 @@ import { AddConnectionModal } from '@/features/connections/AddConnectionModal';
 import { GmailSpendingCard } from '@/features/gmail/GmailSpendingCard';
 import { StatementImportModal, type StatementBankChoice } from '@/features/gmail/StatementImportModal';
 import { QuestradeCard } from '@/features/questrade/QuestradeCard';
+import { CasCard } from '@/features/cas/CasCard';
 import { PlaidOAuthResume, type PlaidOAuthResult } from '@/features/connections/PlaidOAuthResume';
 import { OAUTH_STATE_PARAM, isPlaidOAuthReturn } from '@/features/connections/plaidOAuth';
 import type { BrokerStatusResponse, OnHoldingsSynced } from '@/types/broker';
@@ -276,6 +277,7 @@ export default function ConnectionsPage() {
               if (connected) void loadBrokerStatus();
             }}
           />
+          <CasCard refreshTrigger={refreshKey} onChanged={(m) => setNotice(m)} />
         </ConnectionTable>
       </Bucket>
 
