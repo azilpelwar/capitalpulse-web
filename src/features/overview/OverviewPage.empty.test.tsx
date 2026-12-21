@@ -20,6 +20,9 @@ vi.mock('@/features/overview/components/AllocationCharts', () => ({ default: () 
 vi.mock('@/features/overview/components/PerformanceCharts', () => ({ default: () => null }));
 vi.mock('@/features/overview/components/TopHoldingsChart', () => ({ default: () => null }));
 vi.mock('@/features/overview/components/ExportButtons', () => ({ default: () => null }));
+vi.mock('@/contexts/useCurrency', () => ({
+  useCurrency: () => ({ defaultCurrency: 'INR' }),
+}));
 vi.mock('@/components/ui/CurrencySwitch', () => ({
   default: () => <div data-testid="currency-switch" />,
 }));

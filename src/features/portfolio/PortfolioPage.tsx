@@ -6,7 +6,6 @@ import { getErrorMessage } from '@/lib/api/errors';
 import HoldingsTable from '@/features/portfolio/HoldingsTable';
 import HoldingForm from '@/features/portfolio/HoldingForm';
 import HoldingsFilters from '@/features/portfolio/HoldingsFilters';
-import CurrencySwitch from '@/components/ui/CurrencySwitch';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { PageShell } from '@/design/PageShell';
@@ -95,7 +94,6 @@ const PortfolioPage = () => {
         description="Every stock and ETF you own, in its own currency. Add, edit or remove holdings here."
         actions={
           <>
-            <CurrencySwitch />
             {/* LAUNCH-HIDDEN: PortfolioSelector only shows one hardcoded "My Growth Portfolio"; multiple portfolios aren't built. */}
             <Button
               variant="secondary"

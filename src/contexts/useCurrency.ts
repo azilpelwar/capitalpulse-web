@@ -2,8 +2,11 @@ import { createContext, useContext } from 'react';
 import type { ConvertAmount, CurrencyCode, ExchangeRates, FxRateSource } from '@/types/currency';
 
 export interface CurrencyContextValue {
+  /** The user's default currency from Settings, saved on this device. */
+  defaultCurrency: CurrencyCode;
+  setDefaultCurrency: (currency: CurrencyCode) => void;
+  /** Currency amounts start in. Same as defaultCurrency; pages that offer a switch keep their own override. */
   displayCurrency: CurrencyCode;
-  setDisplayCurrency: (currency: CurrencyCode) => void;
   exchangeRates: ExchangeRates;
   /** YYYY-MM-DD from the latest getRates quote, or null before rates load. */
   ratesAsOf: string | null;

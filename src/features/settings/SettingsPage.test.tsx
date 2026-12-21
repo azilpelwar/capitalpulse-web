@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import SettingsPage from '@/features/settings/SettingsPage';
 import { AuthContext, type AuthContextValue } from '@/contexts/useAuth';
+import { CurrencyProvider } from '@/contexts/CurrencyContext';
 
 vi.mock('@/services/spending', () => ({
   spendingService: {
@@ -30,9 +31,11 @@ const auth: AuthContextValue = {
 function renderPage() {
   return render(
     <AuthContext.Provider value={auth}>
-      <MemoryRouter initialEntries={['/settings']}>
-        <SettingsPage />
-      </MemoryRouter>
+      <CurrencyProvider>
+        <MemoryRouter initialEntries={['/settings']}>
+          <SettingsPage />
+        </MemoryRouter>
+      </CurrencyProvider>
     </AuthContext.Provider>,
   );
 }
@@ -43,6 +46,11 @@ describe('SettingsPage (launch)', () => {
     expect(screen.getByText('Test User')).toBeInTheDocument();
     expect(screen.getByText('test@example.com')).toBeInTheDocument();
     expect(screen.getByText('What the assistant remembers')).toBeInTheDocument();
+  });
+
+  it('has the default currency setting', () => {
+    renderPage();
+    expect(screen.getByRole('radiogroup', { name: 'Default currency' })).toBeInTheDocument();
   });
 
   it('has the fridge tablet and phone widget links section', async () => {

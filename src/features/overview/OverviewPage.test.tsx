@@ -34,8 +34,11 @@ vi.mock('@/features/overview/components/TopHoldingsChart', () => ({
 vi.mock('@/features/overview/components/ExportButtons', () => ({
   default: () => null,
 }));
+vi.mock('@/contexts/useCurrency', () => ({
+  useCurrency: () => ({ defaultCurrency: 'INR' }),
+}));
 vi.mock('@/components/ui/CurrencySwitch', () => ({
-  default: () => <div data-testid="currency-switch" />,
+  default: ({ value }: { value: string }) => <div data-testid="currency-switch">{value}</div>,
 }));
 
 const bundle = {
@@ -65,6 +68,17 @@ describe('OverviewPage', () => {
     expect(screen.getByTestId('net-worth-trend')).toBeInTheDocument();
     expect(screen.getByTestId('allocation')).toBeInTheDocument();
     expect(screen.getByTestId('performance')).toBeInTheDocument();
+  });
+
+  it('starts the currency switch in the default currency from Settings', async () => {
+    fetchAllAnalytics.mockResolvedValue(bundle);
+
+    render(<OverviewPage />);
+
+    expect(screen.getByTestId('currency-switch')).toHaveTextContent('INR');
+    await waitFor(() => {
+      expect(screen.getByTestId('summary-stats')).toBeInTheDocument();
+    });
   });
 
   it('shows an error alert when analytics fail to load', async () => {

@@ -6,39 +6,31 @@ import { isCurrencyCode, SUPPORTED_CURRENCY_OPTIONS } from '@/utils/currency';
 
 interface CurrencySwitchProps {
   className?: string;
-  value?: CurrencyCode;
-  onChange?: (c: CurrencyCode) => void;
+  value: CurrencyCode;
+  onChange: (c: CurrencyCode) => void;
+  /** Accessible name; says which view the switch changes. */
+  label?: string;
 }
 
-const CurrencySwitch = ({ className = '', value, onChange }: CurrencySwitchProps) => {
-  const {
-    displayCurrency: contextCurrency,
-    setDisplayCurrency,
-    isLoadingRates,
-  } = useCurrency();
-  const isControlled = value != null && typeof onChange === 'function';
-  const displayCurrency = isControlled ? value : contextCurrency;
+/** Per-page currency switch. It never changes the default currency (Settings). */
+const CurrencySwitch = ({ className = '', value, onChange, label = 'Display currency' }: CurrencySwitchProps) => {
+  const { isLoadingRates } = useCurrency();
 
   const handleChange = (event: ChangeEvent<HTMLSelectElement>) => {
     const next = event.target.value;
-    if (!isCurrencyCode(next)) {
-      return;
-    }
-    if (isControlled && onChange) {
+    if (isCurrencyCode(next)) {
       onChange(next);
-      return;
     }
-    setDisplayCurrency(next);
   };
 
   return (
     <div className={`flex items-center gap-2 ${className}`}>
       <AppIcon name="exchange" color="var(--cp-text-muted)" size={16} />
       <select
-        value={displayCurrency}
+        value={value}
         onChange={handleChange}
         disabled={isLoadingRates}
-        aria-label={isControlled ? 'Overview display currency' : 'Display currency'}
+        aria-label={label}
         className="
           pl-3 pr-8 py-1.5
           border border-cp-border rounded-cp
