@@ -3,6 +3,8 @@ import type { CurrencyAmounts, CurrencyCode } from '@/types/currency';
 export interface Holding {
   symbol: string;
   companyName?: string;
+  /** Company logo (our S3 copy), set by the backend's nightly logos job. */
+  logoUrl?: string | null;
   /** Read by ChatInterface + PortfolioPage search; NOT confirmed in API (BUG-04, BUG-06). */
   name?: string;
   shares: number;

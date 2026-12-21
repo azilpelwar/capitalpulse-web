@@ -22,6 +22,7 @@ module.exports = {
           loss: 'var(--cp-loss)',
           'loss-soft': 'var(--cp-loss-soft)',
           'loss-border': 'var(--cp-loss-border)',
+          'logo-tile': 'var(--cp-logo-tile)',
         },
         // Remapped: primary ≈ accent blue #2563eb
         primary: {
