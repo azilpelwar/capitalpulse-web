@@ -27,6 +27,7 @@ import {
 import { insightPreferencesGetFixture, insightPreferencesPostFixture } from '@/dev/fixtures/insights';
 import { analyticsFixture, exchangeRatesFixture, portfolioFixture } from '@/dev/fixtures/portfolio';
 import { spendingSummaryFixture, widgetTokensFixture } from '@/dev/fixtures/spending';
+import { cancelPlanFixture, spendingPeriodFixture, spendingRecurringFixture } from '@/dev/fixtures/spendingPeriod';
 
 export const FIXTURES: readonly FixtureRoute[] = [
   // Overview, Holdings
@@ -39,6 +40,9 @@ export const FIXTURES: readonly FixtureRoute[] = [
   get('/spending/widget-tokens', widgetTokensFixture),
   get('/spending/capture-tokens', captureTokensFixture),
   get('/spending/capture/review', captureReviewFixture),
+  get('/spending/period', spendingPeriodFixture),
+  get('/spending/recurring', spendingRecurringFixture),
+  post('/spending/recurring/cancel-plan', cancelPlanFixture),
 
   // Connections
   get('/connections/catalog', catalogFixture),
