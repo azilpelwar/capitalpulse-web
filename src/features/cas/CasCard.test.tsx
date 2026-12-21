@@ -8,6 +8,7 @@ const svc = vi.hoisted(() => ({
   saveCasIdentity: vi.fn(),
   deleteCasIdentity: vi.fn(),
   createCamsPassword: vi.fn(),
+  saveOwnCamsPassword: vi.fn(),
   setCasAccountCoverage: vi.fn(),
   uploadCasStatement: vi.fn(),
   syncCasEmail: vi.fn(),
@@ -111,6 +112,23 @@ describe('CasCard', () => {
     expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
     expect(writeText).toHaveBeenCalledWith('Kx7pQ2m9a#');
     expect(screen.getByRole('link', { name: /Open CAMS/ })).toHaveAttribute('target', '_blank');
+  });
+
+  it('saves the user’s own CAMS password only when CAMS would accept it, then checks email', async () => {
+    svc.getCasStatus.mockResolvedValue(status());
+    svc.saveOwnCamsPassword.mockResolvedValue(undefined);
+    svc.syncCasEmail.mockResolvedValue(undefined);
+    renderCard();
+    await screen.findByText('India investments');
+    open();
+    const input = screen.getByLabelText('Or save the password you used on CAMS');
+    fireEvent.change(input, { target: { value: 'nodigits#' } });
+    expect(screen.getByRole('button', { name: 'Save password' })).toBeDisabled();
+    expect(screen.getByText(/8-15 letters and digits/)).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: 'Mine2026#' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save password' }));
+    await waitFor(() => expect(svc.saveOwnCamsPassword).toHaveBeenCalledWith('Mine2026#'));
+    await waitFor(() => expect(svc.syncCasEmail).toHaveBeenCalled());
   });
 
   it('uploads a PDF with its password', async () => {

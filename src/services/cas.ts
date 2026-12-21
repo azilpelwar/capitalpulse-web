@@ -30,6 +30,15 @@ export async function createCamsPassword(): Promise<string> {
   return required(res, "Couldn't create a password").password;
 }
 
+/** Save the password the user typed on the CAMS / KFintech form. Never returned. */
+export async function saveOwnCamsPassword(password: string): Promise<void> {
+  await apiRequest<{ saved: boolean }>('/cas/cams-password', {
+    method: 'POST',
+    body: { password },
+    fallbackMessage: "Couldn't save the password",
+  });
+}
+
 export async function setCasAccountCoverage(id: number, coveredBy: Exclude<CasCoverage, 'pending'>): Promise<void> {
   await apiRequest(`/cas/accounts/${encodeURIComponent(String(id))}`, {
     method: 'PUT',
@@ -56,6 +65,7 @@ export const casService = {
   saveCasIdentity,
   deleteCasIdentity,
   createCamsPassword,
+  saveOwnCamsPassword,
   setCasAccountCoverage,
   uploadCasStatement,
   syncCasEmail,
