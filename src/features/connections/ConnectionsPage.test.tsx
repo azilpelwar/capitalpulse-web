@@ -14,7 +14,7 @@ vi.mock('@/services/broker', () => ({
     syncAllPlaidHoldings: vi.fn(),
     disconnectPlaidInstitution: vi.fn(),
     initiateKiteAuth: vi.fn(),
-    createPlaidLinkToken: vi.fn(),
+    createPlaidLinkToken: vi.fn().mockResolvedValue({ link_token: 'link-sandbox-inv' }),
     exchangePlaidPublicToken: vi.fn(),
   },
 }));
@@ -96,52 +96,64 @@ describe('ConnectionsPage', () => {
     });
   });
 
-  it('RBC: the app picks statements, alert emails and iPhone taps, with RBC preselected for Gmail', async () => {
+  async function rbcAfterPlaidFails() {
     getBrokerStatus.mockResolvedValue({ brokers: {} });
     getPlaidInstitutions.mockResolvedValue({ institutions: [] });
     renderAt('/connections?add=1');
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'RBC Royal Bank' }));
+    // Plaid first: no fallback until Plaid fails.
+    expect(within(dialog).queryByTestId('alert-steps')).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: /Connect/ }));
+    await waitFor(() => expect(plaidConfig?.onExit).toBeDefined());
+    act(() => plaidConfig?.onExit?.({ error_code: 'INSTITUTION_ERROR' }, {}));
+    expect(await within(dialog).findByTestId('plaid-fallback')).toHaveTextContent("Plaid couldn't connect RBC Royal Bank.");
+    return dialog;
+  }
+
+  it('RBC: Plaid first; after it fails, statements, alert emails and iPhone taps with RBC preselected', async () => {
+    const dialog = await rbcAfterPlaidFails();
     const steps = within(dialog).getByTestId('alert-steps');
     expect(steps).toHaveTextContent('Import past transactions');
     expect(steps).toHaveTextContent('Keep up with alert emails');
     expect(steps).toHaveTextContent('Apple Pay taps on iPhone');
-    expect(within(dialog).queryByRole('button', { name: 'Connect' })).not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Set up Gmail' }));
     expect(await within(dialog).findByText('Which banks should we look for?')).toBeInTheDocument();
     expect(within(dialog).getByRole('checkbox', { name: /RBC Royal Bank/ })).toBeChecked();
   });
 
   it('RBC: Import statement opens the importer on RBC download steps', async () => {
-    getBrokerStatus.mockResolvedValue({ brokers: {} });
-    getPlaidInstitutions.mockResolvedValue({ institutions: [] });
-    renderAt('/connections?add=1');
-    const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'RBC Royal Bank' }));
+    const dialog = await rbcAfterPlaidFails();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Import statement' }));
     expect(await screen.findByTestId('download-steps')).toHaveTextContent('Get your RBC Royal Bank CSV');
   });
 
-  it('a Plaid bank falls back to statements and alerts when Plaid fails', async () => {
-    getBrokerStatus.mockResolvedValue({ brokers: {} });
-    getPlaidInstitutions.mockResolvedValue({ institutions: [] });
-    renderAt('/connections?add=1');
-    const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: 'TD Canada Trust' }));
-    expect(within(dialog).queryByTestId('plaid-fallback')).not.toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole('button', { name: /Connect/ }));
-    await waitFor(() => expect(plaidConfig?.onExit).toBeDefined());
-    act(() => plaidConfig?.onExit?.({ error_code: 'INSTITUTION_ERROR' }, {}));
-    expect(await within(dialog).findByTestId('plaid-fallback')).toHaveTextContent("Plaid couldn't connect TD Canada Trust.");
-  });
-
-  it('banks Plaid often fails show the fallback up front', async () => {
+  it('closing Plaid without connecting also offers the other options', async () => {
     getBrokerStatus.mockResolvedValue({ brokers: {} });
     getPlaidInstitutions.mockResolvedValue({ institutions: [] });
     renderAt('/connections?add=1');
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'MBNA' }));
-    expect(within(dialog).getByTestId('plaid-fallback')).toHaveTextContent('Plaid often can');
+    expect(within(dialog).queryByTestId('plaid-fallback')).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: /Connect/ }));
+    await waitFor(() => expect(plaidConfig?.onExit).toBeDefined());
+    act(() => plaidConfig?.onExit?.(null, {}));
+    expect(await within(dialog).findByTestId('plaid-fallback')).toHaveTextContent("Didn't find MBNA in Plaid?");
+  });
+
+  it('Questrade: Plaid first, then its own API if Plaid fails', async () => {
+    getBrokerStatus.mockResolvedValue({ brokers: {} });
+    getPlaidInstitutions.mockResolvedValue({ institutions: [] });
+    renderAt('/connections?add=1');
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Questrade' }));
+    expect(within(dialog).getByTestId('plan-plaid-investments')).toBeInTheDocument();
+    expect(within(dialog).queryByTestId('questrade-panel')).not.toBeInTheDocument();
+    plaidConfig = null;
+    fireEvent.click(within(dialog).getByRole('button', { name: /Connect Questrade/ }));
+    await waitFor(() => expect(plaidConfig?.onExit).toBeDefined());
+    act(() => plaidConfig?.onExit?.({ error_code: 'INTERNAL_SERVER_ERROR' }, {}));
+    expect(await within(dialog).findByTestId('questrade-panel')).toBeInTheDocument();
   });
 
   it('opens straight on the Gmail step from ?add=gmail', async () => {
@@ -202,7 +214,7 @@ describe('ConnectionsPage', () => {
     expect(within(dialog).getByRole('searchbox')).toHaveValue('wealth');
     fireEvent.change(within(dialog).getByRole('searchbox'), { target: { value: '' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Questrade' }));
-    expect(within(dialog).getByTestId('questrade-panel')).toBeInTheDocument();
+    expect(within(dialog).getByTestId('plan-plaid-investments')).toBeInTheDocument();
 
     fireEvent.click(within(dialog).getByRole('button', { name: '← Choose something else' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Zerodha' }));

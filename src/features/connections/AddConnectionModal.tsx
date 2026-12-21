@@ -72,8 +72,8 @@ function StepRow({
 
 /**
  * One "Add connection" flow: the user says WHAT they want to connect and the
- * app picks HOW (Plaid, Questrade API, Kite, or statements + alerts + iPhone
- * for banks Plaid can't link). See catalog.ts.
+ * app picks HOW. Plaid first for everything Plaid lists; statements + alerts +
+ * iPhone (or Questrade's API) only after Plaid fails. See catalog.ts.
  */
 export function AddConnectionModal({
   open,
@@ -201,29 +201,45 @@ export function AddConnectionModal({
     switch (entry.method) {
       case 'plaid-investments':
         return (
-          <div className="space-y-3">
+          <div className="space-y-4">
             <p className="text-sm text-cp-muted">
               Connects through Plaid: search for {entry.name} and sign in on its own page. Holdings show on Holdings and
               Overview.
             </p>
             {plaidStarted ? (
               <div className="rounded-cp border border-cp-border bg-cp-canvas p-4">
-                <PlaidLink onSuccess={() => done(`${entry.name} connected.`)} onExit={() => setPlaidStarted(false)} />
+                <PlaidLink
+                  onSuccess={() => done(`${entry.name} connected.`)}
+                  onExit={(err) => {
+                    setPlaidStarted(false);
+                    setPlaidMissed(err ? 'failed' : 'closed');
+                  }}
+                />
               </div>
             ) : (
               <Button type="button" size="sm" icon={<AppIcon name="plus" size={16} />} onClick={() => setPlaidStarted(true)}>
                 Connect {entry.name}
               </Button>
             )}
-            {entry.plaidUnreliable ? (
-              <p className="text-xs text-cp-muted">
-                Plaid doesn't always connect {entry.name}. If it fails, add the holdings by hand on Holdings.
-              </p>
+            {plaidMissed ? (
+              <div data-testid="plaid-fallback">
+                <p className="mb-3 text-sm text-cp-text" role="status">
+                  {plaidMissed === 'failed' ? `Plaid couldn't connect ${entry.name}.` : `Didn't find ${entry.name} in Plaid?`}{' '}
+                  {entry.fallback === 'questrade'
+                    ? "Connect with Questrade's own API instead:"
+                    : 'Try again, or add the holdings by hand on Holdings.'}
+                </p>
+                {entry.fallback === 'questrade' ? (
+                  <QuestradeConnectPanel
+                    onConnected={(r) => done(`Questrade connected: ${r.holdings} holding(s) from ${r.accounts} account(s).`)}
+                  />
+                ) : null}
+              </div>
             ) : null}
           </div>
         );
       case 'plaid-spending': {
-        const showFallback = entry.plaidUnreliable || plaidMissed !== null;
+        const showFallback = plaidMissed !== null;
         return (
           <div className="space-y-4">
             <ol className="space-y-3">
@@ -245,12 +261,10 @@ export function AddConnectionModal({
             </ol>
             {showFallback ? (
               <div data-testid="plaid-fallback">
-                <p className="mb-3 text-sm text-cp-text" role={plaidMissed ? 'status' : undefined}>
+                <p className="mb-3 text-sm text-cp-text" role="status">
                   {plaidMissed === 'failed'
                     ? `Plaid couldn't connect ${entry.name}. These work instead:`
-                    : plaidMissed === 'closed'
-                      ? `Didn't find ${entry.name} in Plaid? These work instead:`
-                      : `Plaid often can't connect ${entry.name}. If it fails, these work instead:`}
+                    : `Didn't find ${entry.name} in Plaid? These work instead:`}
                 </p>
                 {alertSteps(entry, 2)}
               </div>
@@ -260,12 +274,6 @@ export function AddConnectionModal({
       }
       case 'alerts':
         return alertSteps(entry);
-      case 'questrade':
-        return (
-          <QuestradeConnectPanel
-            onConnected={(r) => done(`Questrade connected: ${r.holdings} holding(s) from ${r.accounts} account(s).`)}
-          />
-        );
       case 'kite':
         return (
           <div className="space-y-3">

@@ -4,22 +4,19 @@
  * Kite or a statement import is.
  *
  * Methods:
- * - plaid-investments: Plaid investments link → Holdings
- * - plaid-spending:    Plaid transactions link (cards, chequing, savings) → Spending,
- *                      with statement / alert fallbacks if the bank won't link
- * - alerts:            banks Plaid can't link: past statements + Gmail alerts + iPhone taps
- * - questrade:         Questrade personal API token → Holdings
- * - kite:              Zerodha Kite sign-in → Holdings
- *
- * Notes on specific banks (from our own tests and public reports, Dec 2026):
- * RBC fails in Plaid (its mandatory 2-step verification); MBNA and PC
- * Financial are unreliable in Plaid, so the plan shows the statement and
- * alert fallbacks right away.
+ * Plaid first (Ankur, Dec 21): every institution Plaid lists starts with
+ * Plaid. Other options appear only after Plaid fails or is closed:
+ * - plaid-investments: Plaid investments link → Holdings. Fallback: `fallback`
+ *                      ('questrade' = Questrade's own API), else add by hand.
+ * - plaid-spending:    Plaid transactions link (cards, chequing, savings) → Spending.
+ *                      Fallback: past statements + Gmail alerts + iPhone taps.
+ * - alerts:            banks not on Plaid at all (Indian banks): those three steps.
+ * - kite:              Zerodha Kite sign-in → Holdings (not on Plaid).
  */
 import type { GmailBankId } from '@/features/gmail/contract';
 import type { BankProfileId } from '@/features/gmail/bankProfiles';
 
-export type ConnectMethod = 'plaid-investments' | 'plaid-spending' | 'alerts' | 'questrade' | 'kite';
+export type ConnectMethod = 'plaid-investments' | 'plaid-spending' | 'alerts' | 'kite';
 export type CatalogGroup = 'ca-banks' | 'in-banks' | 'brokers';
 
 export interface CatalogEntry {
@@ -33,8 +30,8 @@ export interface CatalogEntry {
   gmailBank?: GmailBankId;
   /** Known CSV export reader. */
   statementProfile?: BankProfileId;
-  /** Plaid often fails here: show fallbacks up front. */
-  plaidUnreliable?: boolean;
+  /** Investments: what to offer when Plaid fails. */
+  fallback?: 'questrade';
   /** One line under the name in the plan. */
   hint?: string;
 }
@@ -51,20 +48,18 @@ export const CATALOG: CatalogEntry[] = [
     id: 'rbc',
     name: 'RBC Royal Bank',
     group: 'ca-banks',
-    method: 'alerts',
+    method: 'plaid-spending',
     aliases: ['royal bank', 'rbc visa', 'avion'],
     gmailBank: 'rbc',
     statementProfile: 'rbc',
-    hint: "Plaid can't connect RBC (its 2-step verification), so CapitalPulse uses your statements, RBC alert emails and Apple Pay taps.",
   },
-  { id: 'mbna', name: 'MBNA', group: 'ca-banks', method: 'plaid-spending', statementProfile: 'mbna', plaidUnreliable: true, aliases: ['mbna mastercard'] },
+  { id: 'mbna', name: 'MBNA', group: 'ca-banks', method: 'plaid-spending', statementProfile: 'mbna', aliases: ['mbna mastercard'] },
   {
     id: 'pcf',
     name: 'PC Financial',
     group: 'ca-banks',
     method: 'plaid-spending',
     statementProfile: 'pcf',
-    plaidUnreliable: true,
     aliases: ['pc mastercard', 'president', 'loblaw', 'pc optimum'],
   },
   { id: 'td', name: 'TD Canada Trust', group: 'ca-banks', method: 'plaid-spending', aliases: ['td bank', 'toronto dominion'] },
@@ -92,11 +87,11 @@ export const CATALOG: CatalogEntry[] = [
     id: 'questrade',
     name: 'Questrade',
     group: 'brokers',
-    method: 'questrade',
-    hint: "Uses Questrade's own API with a token you create. Read-only.",
+    method: 'plaid-investments',
+    fallback: 'questrade',
   },
   { id: 'zerodha', name: 'Zerodha', group: 'brokers', method: 'kite', aliases: ['kite', 'india stocks'], hint: "You'll sign in on Zerodha's Kite page." },
-  { id: 'rbc-di', name: 'RBC Direct Investing', group: 'brokers', method: 'plaid-investments', plaidUnreliable: true },
+  { id: 'rbc-di', name: 'RBC Direct Investing', group: 'brokers', method: 'plaid-investments' },
   { id: 'td-di', name: 'TD Direct Investing', group: 'brokers', method: 'plaid-investments', aliases: ['td webbroker', 'webbroker'] },
   { id: 'ibkr', name: 'Interactive Brokers', group: 'brokers', method: 'plaid-investments', aliases: ['ibkr'] },
   { id: 'nbdb', name: 'National Bank Direct Brokerage', group: 'brokers', method: 'plaid-investments', aliases: ['nbdb'] },
