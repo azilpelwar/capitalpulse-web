@@ -3,18 +3,20 @@
  * The capture itself is posted by the user's Apple Shortcut, not by this app.
  */
 import { apiRequest } from '@/lib/api/client';
-import type { CaptureReviewItem, CaptureTokenInfo, CreatedCaptureToken } from '@/features/iphone/contract';
+import type { CaptureReviewItem, CaptureSetup, CaptureTokenInfo, CreatedCaptureToken } from '@/features/iphone/contract';
 
 function required<T>(value: T | undefined, message: string): T {
   if (value === undefined) throw new Error(message);
   return value;
 }
 
-export async function listCaptureTokens(): Promise<CaptureTokenInfo[]> {
-  const res = await apiRequest<{ tokens: CaptureTokenInfo[] }>('/spending/capture-tokens', {
+/** Phone tokens plus the shared Shortcut link (null on an older backend or before the owner sets it). */
+export async function listCaptureTokens(): Promise<CaptureSetup> {
+  const res = await apiRequest<{ tokens: CaptureTokenInfo[]; shortcutUrl?: string | null }>('/spending/capture-tokens', {
     fallbackMessage: "Couldn't load your phone tokens",
   });
-  return required(res, "Couldn't load your phone tokens").tokens;
+  const body = required(res, "Couldn't load your phone tokens");
+  return { tokens: body.tokens, shortcutUrl: body.shortcutUrl ?? null };
 }
 
 export async function createCaptureToken(label: string): Promise<CreatedCaptureToken> {
