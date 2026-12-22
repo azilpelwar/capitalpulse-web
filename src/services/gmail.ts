@@ -1,5 +1,5 @@
 /**
- * Gmail bank alerts and statement import endpoints. Thin wrappers over apiRequest.
+ * Gmail bank alerts, spending accounts and CSV column mappings. Statement imports are in statementImports.ts. Thin wrappers over apiRequest.
  */
 import { apiRequest } from '@/lib/api/client';
 import type {
@@ -11,11 +11,7 @@ import type {
   GmailSelection,
   GmailStatus,
   GmailSyncResult,
-  PdfJobStatus,
   SpendingAccount,
-  StatementAccountInput,
-  StatementImportResult,
-  StatementRow,
 } from '@/features/gmail/contract';
 import type { CsvShape } from '@/features/gmail/bankProfiles';
 import type { CsvMapping } from '@/features/gmail/statementCsv';
@@ -139,35 +135,6 @@ export async function listSpendingAccounts(): Promise<SpendingAccount[]> {
   return required(res, "Couldn't load your accounts").accounts;
 }
 
-export async function importStatement(
-  account: StatementAccountInput,
-  rows: StatementRow[],
-): Promise<StatementImportResult> {
-  const res = await apiRequest<StatementImportResult>('/spending/statements/import', {
-    method: 'POST',
-    body: { account, rows },
-    fallbackMessage: "Couldn't import the statement",
-  });
-  return required(res, "Couldn't import the statement");
-}
-
-export async function uploadStatementPdf(fileName: string, dataBase64: string): Promise<string> {
-  const res = await apiRequest<{ jobId: string }>('/spending/statements/pdf', {
-    method: 'POST',
-    body: { fileName, dataBase64 },
-    fallbackMessage: "Couldn't upload the PDF",
-  });
-  return required(res, "Couldn't upload the PDF").jobId;
-}
-
-export async function getStatementPdfJob(jobId: string, signal?: AbortSignal): Promise<PdfJobStatus> {
-  const res = await apiRequest<PdfJobStatus>(`/spending/statements/pdf/${encodeURIComponent(jobId)}`, {
-    signal,
-    fallbackMessage: "Couldn't read the PDF",
-  });
-  return required(res, "Couldn't read the PDF");
-}
-
 export interface SavedCsvMapping {
   formatKey: string;
   bankName: string;
@@ -215,7 +182,4 @@ export const gmailService = {
   mapGmailReview,
   disconnectGmail,
   listSpendingAccounts,
-  importStatement,
-  uploadStatementPdf,
-  getStatementPdfJob,
 };

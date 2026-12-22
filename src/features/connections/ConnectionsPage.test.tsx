@@ -41,6 +41,14 @@ vi.mock('@/services/gmail', () => ({
   },
 }));
 
+const listImports = vi.fn();
+vi.mock('@/services/statementImports', () => ({
+  statementImportService: {
+    listImports: (...a: unknown[]) => listImports(...a),
+    listAccountKinds: vi.fn().mockResolvedValue([]),
+  },
+}));
+
 vi.mock('@/services/questrade', () => ({
   questradeService: {
     getQuestradeStatus: vi.fn().mockResolvedValue({ connected: false, needsReconnect: false, lastSyncAt: null, holdings: 0 }),
@@ -131,10 +139,11 @@ describe('ConnectionsPage', () => {
     expect(within(dialog).getByRole('checkbox', { name: /RBC Royal Bank/ })).toBeChecked();
   });
 
-  it('RBC: Import statement opens the importer on RBC download steps', async () => {
+  it('RBC: Import statements opens the importer on adding files, with where to get an RBC file', async () => {
     const dialog = await rbcAfterPlaidFails();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Import statement' }));
-    expect(await screen.findByTestId('download-steps')).toHaveTextContent('Get your RBC Royal Bank CSV');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Import statements' }));
+    expect(await screen.findByTestId('download-steps')).toHaveTextContent('Where to get a file from RBC Royal Bank');
+    expect(screen.getByText('Drop statements here, or choose files')).toBeInTheDocument();
   });
 
   it('closing Plaid without connecting also offers the other options', async () => {
@@ -183,8 +192,22 @@ describe('ConnectionsPage', () => {
     getBrokerStatus.mockResolvedValue({ brokers: {} });
     getPlaidInstitutions.mockResolvedValue({ institutions: [] });
     renderAt();
-    fireEvent.click(screen.getByRole('button', { name: /Import statement/ }));
-    expect(await screen.findByRole('heading', { name: 'Import a statement' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Import statements' }));
+    expect(await screen.findByRole('heading', { name: 'Import statements' })).toBeInTheDocument();
+    expect(screen.queryByTestId('imported-statements')).not.toBeInTheDocument();
+  });
+
+  it('lists imported statements under Spending once there are some', async () => {
+    getBrokerStatus.mockResolvedValue({ brokers: {} });
+    getPlaidInstitutions.mockResolvedValue({ institutions: [] });
+    listImports.mockResolvedValue({
+      imports: [{ id: 'imp-1', status: 'applied', createdAt: '2026-05-20T10:00:00Z', appliedAt: '2026-05-20T10:05:00Z', files: ['jan.pdf'], added: 40, known: 0, accounts: 1, questions: 0 }],
+      coverage: [],
+    });
+    renderAt();
+    const section = await screen.findByTestId('imported-statements');
+    expect(within(section).getByRole('heading', { name: 'Imported statements' })).toBeInTheDocument();
+    expect(section).toHaveTextContent('40 transactions added');
   });
 
   it('buckets Plaid links into Investments and Spending', async () => {

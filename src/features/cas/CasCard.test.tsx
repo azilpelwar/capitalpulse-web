@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ApiError } from '@/lib/api/errors';
 import type { CasStatus } from './contract';
 
@@ -12,6 +12,7 @@ const svc = vi.hoisted(() => ({
   setCasAccountCoverage: vi.fn(),
   uploadCasStatement: vi.fn(),
   syncCasEmail: vi.fn(),
+  dismissCasImport: vi.fn(),
 }));
 vi.mock('@/services/cas', () => ({ casService: svc }));
 
@@ -146,6 +147,24 @@ describe('CasCard', () => {
       expect(svc.uploadCasStatement).toHaveBeenCalledWith({ fileName: 'cas.pdf', dataBase64: btoa('%PDF-1.7'), password: 'Secret1#' }),
     );
     expect(onChanged).toHaveBeenCalledWith(expect.stringContaining('Statement uploaded'));
+  });
+
+  it('lets a statement that could not be opened be dismissed, but not one that imported', async () => {
+    const row = (id: string, st: string) => ({
+      id, source: 'gmail' as const, issuer: 'CDSL', status: st, errorCode: null, periodFrom: null, periodTo: '2026-10-31',
+      receivedAt: '2026-11-02T08:00:00Z', createdAt: '2026-11-02T08:00:00Z', fileName: null, accounts: 0, positions: 0,
+    });
+    svc.getCasStatus.mockResolvedValue(status({ imports: [row('i1', 'wrong_password'), row('i2', 'imported')] }));
+    svc.dismissCasImport.mockResolvedValue(undefined);
+    renderCard();
+    await screen.findByText('India investments');
+    open();
+    // The list sits in a closed <details>, so it is looked up as hidden.
+    const list = await screen.findByRole('list', { name: 'Recent statements', hidden: true });
+    const buttons = within(list).getAllByRole('button', { name: /^Dismiss/, hidden: true });
+    expect(buttons).toHaveLength(1);
+    fireEvent.click(buttons[0]!);
+    await waitFor(() => expect(svc.dismissCasImport).toHaveBeenCalledWith('i1'));
   });
 
   it('explains what to do when no CAS email arrives', async () => {

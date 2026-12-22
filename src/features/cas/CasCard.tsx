@@ -26,6 +26,9 @@ const STATUS_TEXT: Record<string, string> = {
   failed: "Couldn't read",
 };
 
+/** Statements that did not import can be cleared from the list. */
+const DISMISSABLE = new Set(['wrong_password', 'failed', 'not_cas']);
+
 const ISSUER: Record<string, string> = { CDSL: 'CDSL', NSDL: 'NSDL', CAMS: 'CAMS', KFINTECH: 'KFintech' };
 
 async function fileToBase64(file: File): Promise<string> {
@@ -110,6 +113,9 @@ export function CasCard({ refreshTrigger = 0, onChanged }: CasCardProps) {
   const holdings = covered.reduce((n, a) => n + a.holdings, 0);
   const attention = status.attention.length > 0 || status.gmail.needsReconnect;
   const noEmailPath = !status.gmail.connected || status.attention.includes('no_statements_found') || status.attention.includes('statements_stale');
+
+  const dismiss = (importId: string) =>
+    run(`dismiss-${importId}`, () => casService.dismissCasImport(importId), "Couldn't dismiss the statement. Try again.");
 
   const upload = () =>
     run(
@@ -416,8 +422,21 @@ export function CasCard({ refreshTrigger = 0, onChanged }: CasCardProps) {
                 {status.imports.slice(0, 10).map((i) => (
                   <li key={i.id} className="flex flex-wrap justify-between gap-2">
                     <span className="text-cp-text">{importLabel(i)}</span>
-                    <span className={i.status === 'wrong_password' || i.status === 'failed' ? 'text-cp-loss' : 'text-cp-muted'}>
-                      {STATUS_TEXT[i.status] ?? i.status}
+                    <span className="flex items-center gap-2">
+                      <span className={i.status === 'wrong_password' || i.status === 'failed' ? 'text-cp-loss' : 'text-cp-muted'}>
+                        {STATUS_TEXT[i.status] ?? i.status}
+                      </span>
+                      {DISMISSABLE.has(i.status) ? (
+                        <button
+                          type="button"
+                          className="text-cp-muted underline underline-offset-2 hover:text-cp-text"
+                          aria-label={`Dismiss ${importLabel(i)}`}
+                          disabled={busy !== null}
+                          onClick={() => void dismiss(i.id)}
+                        >
+                          Dismiss
+                        </button>
+                      ) : null}
                     </span>
                   </li>
                 ))}

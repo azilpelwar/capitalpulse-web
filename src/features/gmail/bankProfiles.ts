@@ -9,20 +9,24 @@
  *   Date (M/D/YYYY), Cheque Number, Description 1, Description 2, CAD$, USD$.
  *   Money out and card purchases are negative. One file can hold several
  *   accounts, so rows are grouped by account. Only the last 4 digits of the
- *   account number are kept.
+ *   account number are kept. The Account Type text is passed on as it is, so
+ *   a line of credit or an investment account is not mistaken for a card.
  * - MBNA: Posted Date (MM/DD/YYYY), Payee, Address, Amount. Purchases negative.
  * - PC Financial Mastercard: Description, Type, Card Holder Name, Date
  *   (MM/DD/YYYY), Time, Amount. Direction comes from Type (payments and
  *   credits are money in).
  */
-import type { StatementAccountType, StatementRow } from './contract';
+import type { StatementRow } from './contract';
 import { parseStatementAmount, parseStatementDate } from './statementCsv';
 
 export type BankProfileId = 'rbc' | 'mbna' | 'pcf';
 
 export interface ProfileAccount {
   bankName: string;
-  accountType: StatementAccountType;
+  /** The kind of account, when the format itself settles it (a card-only export). */
+  kind: string | null;
+  /** The file's own words for the account ("Visa", "Credit Line"); the server works out the kind from them. */
+  kindText: string | null;
   last4: string | null;
   currency: string;
 }
@@ -74,13 +78,6 @@ function rowFrom(date: string | null, description: string, signed: number | null
   };
 }
 
-function rbcAccountType(type: string): StatementAccountType {
-  const t = type.toLowerCase();
-  if (t.includes('saving')) return 'savings';
-  if (t.includes('chequing') || t.includes('checking')) return 'checking';
-  return 'credit_card';
-}
-
 const FOREIGN_NOTE = /^\d[\d,.]*\s+[A-Z]{3}\s+@\s+[\d.]+$/;
 
 const rbc: BankProfile = {
@@ -114,7 +111,7 @@ const rbc: BankProfile = {
       let g = groups.get(key);
       if (!g) {
         g = {
-          account: { bankName: 'RBC', accountType: rbcAccountType(type), last4, currency },
+          account: { bankName: 'RBC', kind: null, kindText: type, last4, currency },
           label: `${type}${last4 ? ` ••${last4}` : ''}${currency !== 'CAD' ? ` (${currency})` : ''}`,
           rows: [],
         };
@@ -142,7 +139,7 @@ const mbna: BankProfile = {
       else skipped += 1;
     }
     return {
-      groups: [{ account: { bankName: 'MBNA', accountType: 'credit_card', last4: null, currency: 'CAD' }, label: 'MBNA card', rows }],
+      groups: [{ account: { bankName: 'MBNA', kind: 'credit_card', kindText: null, last4: null, currency: 'CAD' }, label: 'MBNA card', rows }],
       skipped,
     };
   },
@@ -177,7 +174,7 @@ const pcf: BankProfile = {
     }
     return {
       groups: [
-        { account: { bankName: 'PC Financial', accountType: 'credit_card', last4: null, currency: 'CAD' }, label: 'PC Financial Mastercard', rows },
+        { account: { bankName: 'PC Financial', kind: 'credit_card', kindText: null, last4: null, currency: 'CAD' }, label: 'PC Financial Mastercard', rows },
       ],
       skipped,
     };

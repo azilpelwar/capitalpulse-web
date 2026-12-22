@@ -6,7 +6,6 @@ import { AppIcon, type AppIconName } from '@/design/Icons';
 import PlaidLink from '@/features/brokers/PlaidLink';
 import { ConnectCardButton } from '@/features/spending/ConnectCardButton';
 import { GmailConnectPanel } from '@/features/gmail/GmailConnectPanel';
-import type { StatementBankChoice } from '@/features/gmail/StatementImportModal';
 import { QuestradeConnectPanel } from '@/features/questrade/QuestradeConnectPanel';
 import { brokerService } from '@/services/broker';
 import { GROUP_LABEL, searchCatalog, statementBanks, type CatalogEntry, type CatalogGroup } from './catalog';
@@ -21,7 +20,7 @@ interface AddConnectionModalProps {
   /** Open straight on the Gmail bank-alerts step (Reconnect). */
   initialView?: 'choose' | 'gmail';
   /** Open the statement import for this bank (the page owns that dialog). */
-  onImportStatement?: (bank: StatementBankChoice) => void;
+  onImportStatement?: (bank: string) => void;
 }
 
 type View =
@@ -133,7 +132,7 @@ export function AddConnectionModal({
   };
 
   const importStatement = (entry: CatalogEntry) => {
-    const bank: StatementBankChoice = statementBanks([entry]).length ? entry.id : 'other';
+    const bank: string = statementBanks([entry]).length ? entry.id : 'other';
     close();
     onImportStatement?.(bank);
   };
@@ -162,7 +161,7 @@ export function AddConnectionModal({
           title="Import past transactions"
           action={
             <Button type="button" size="sm" variant="secondary" onClick={() => importStatement(entry)}>
-              Import statement
+              Import statements
             </Button>
           }
         >
