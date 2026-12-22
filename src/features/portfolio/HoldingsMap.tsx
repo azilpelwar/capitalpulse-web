@@ -47,21 +47,27 @@ export function HoldingsMap({ rows, ctx, hasSectors, height = 380, width }: Hold
                 ? row.dayPercent === null
                   ? { kind: 'neutral' }
                   : { kind: 'change', percent: row.dayPercent }
-                : { kind: 'change', percent: row.gainPercent };
+                : row.gainPercent === null
+                  ? { kind: 'neutral' }
+                  : { kind: 'change', percent: row.gainPercent };
           return {
             id: row.id,
             value: row.valueBase,
-            label: row.symbol,
+            label: row.title,
             sublabel: wholeMoney(row.valueBase, ctx.currency),
             tone,
             logoUrl: row.holding.logoUrl,
             tooltip: (
               <>
-                {row.name !== row.symbol && <div className="truncate">{row.name}</div>}
+                {row.subtitle && <div className="truncate">{row.subtitle}</div>}
                 <div className="truncate">{row.account.label}</div>
                 <div>
-                  {percent(row.share)} of total · gain {signedMoney(row.gainBase, ctx.currency)} (
-                  {signedPercent(row.gainPercent)})
+                  {percent(row.share)} of total ·{' '}
+                  {row.gainBase === null
+                    ? 'cost unknown'
+                    : `gain ${signedMoney(row.gainBase, ctx.currency)}${
+                        row.gainPercent === null ? '' : ` (${signedPercent(row.gainPercent)})`
+                      }`}
                 </div>
                 {ctx.showToday && row.dayPercent !== null && <div>Today {signedPercent(row.dayPercent)}</div>}
                 {hasSectors && <div>{row.sector ?? UNCLASSIFIED_LABEL}</div>}

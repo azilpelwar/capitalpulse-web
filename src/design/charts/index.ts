@@ -21,3 +21,5 @@ export {
   getDataColors,
   getTimeSeriesTheme,
 } from '@/design/charts/chartTheme';
+export { Sparkline } from '@/design/charts/Sparkline';
+export { sparklineChange, sparklineLabel, sparklinePoints, type SparklineChange } from '@/design/charts/sparklineMath';

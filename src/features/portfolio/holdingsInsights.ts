@@ -78,7 +78,7 @@ function mergeBySymbol(rows: readonly HoldingRow[]): Merged[] {
     if (!key) continue;
     const entry = map.get(key) ?? { symbol: row.symbol, valueBase: 0, costBase: 0, share: 0, accounts: [] };
     entry.valueBase += row.valueBase;
-    entry.costBase += row.costBase;
+    entry.costBase += row.costBase ?? 0;
     entry.share += row.share;
     if (!entry.accounts.includes(row.account.label)) entry.accounts.push(row.account.label);
     map.set(key, entry);

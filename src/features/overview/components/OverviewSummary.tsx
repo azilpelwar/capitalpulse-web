@@ -77,8 +77,8 @@ export function OverviewSummary({ summary, allocation, performance, positions, l
 
   const { best, worst } = bestAndWorstToday(positions);
   const todayParts = [
-    best ? `Best: ${best.symbol} ${formatSignedPercent(best.dayChangePercent)}` : null,
-    worst ? `Worst: ${worst.symbol} ${formatSignedPercent(worst.dayChangePercent)}` : null,
+    best ? `Best: ${best.title ?? best.symbol} ${formatSignedPercent(best.dayChangePercent)}` : null,
+    worst ? `Worst: ${worst.title ?? worst.symbol} ${formatSignedPercent(worst.dayChangePercent)}` : null,
   ].filter(Boolean);
 
   const hasCost = standing.above + standing.below + standing.level > 0;
@@ -185,7 +185,7 @@ export function OverviewSummary({ summary, allocation, performance, positions, l
               className="flex min-h-10 min-w-0 items-center gap-2 rounded-md text-cp-text hover:underline"
             >
               <Logo src={largest.logoUrl} name={largest.name ?? largest.symbol} size="sm" />
-              <span className="min-w-0 truncate text-lg font-medium leading-6 sm:text-[22px]">{largest.symbol}</span>
+              <span className="min-w-0 truncate text-lg font-medium leading-6 sm:text-[22px]">{largest.title ?? largest.symbol}</span>
             </Link>
             <TileNote>
               {formatShare(largest.share)} of investments

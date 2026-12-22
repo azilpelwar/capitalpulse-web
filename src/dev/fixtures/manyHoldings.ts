@@ -10,7 +10,13 @@
  *     `information_technology`, a lower-case institution name)
  *   - holdings whose account has no account type (null), and hand-entered ones (`manual`)
  *   - holdings whose cost is not known (`costKnown: false`, null cost and gain)
- *   - long security and fund names, and scheme-code style symbols
+ *   - long security and fund names, and scheme-code style symbols (`MF:<code>`,
+ *     `BOND:<isin>`, `CUR:<currency>`, a bare ISIN) with the headline the API sends
+ *     for them (`displaySymbol`, `symbolIsSynthetic`, `name`)
+ *   - numbers that are wide on screen: fund units with three decimals in the
+ *     tens of thousands, a six-digit price, a quantity in the millions
+ *   - `priceKey` for the 30-day lines: one per security (shared across accounts),
+ *     null for funds, bonds and cash (`sparklines.ts` builds the series)
  *   - holdings more than 10% below cost, in one account but not when merged
  */
 import type {
@@ -63,24 +69,66 @@ const BY_HAND: Account = { broker: 'manual', accountType: 'manual', currency: 'C
 
 let serial = 0;
 
+interface MakeOptions {
+  /** Price per unit; by default something between 20 and 500. */
+  price?: number;
+  /** Decimals of the quantity (fund units have three). */
+  decimals?: number;
+  /** False: the security is not linked to a price series (`priceKey: null`). */
+  priced?: boolean;
+}
+
+/** One key per security, the same in every account that holds it (what the API calls `priceKey`). */
+const priceKeys = new Map<string, string>();
+function priceKeyOf(symbol: string, currency: string): string {
+  const id = `${symbol}|${currency}`;
+  const key = priceKeys.get(id) ?? `sec_${priceKeys.size + 1}`;
+  priceKeys.set(id, key);
+  return key;
+}
+
+/** The API's rule for `symbolIsSynthetic`: `<SCHEME>:<code>` or a bare ISIN. */
+const isSynthetic = (symbol: string) => /^[A-Za-z0-9]+:.+$/.test(symbol) || /^[A-Z]{2}[A-Z0-9]{9}\d$/.test(symbol);
+
+/** The API's rule for `displaySymbol` of a synthetic symbol. */
+function displaySymbolOf(symbol: string, name: string | null): string {
+  if (!isSynthetic(symbol)) return symbol;
+  if (!name) return symbol.includes(':') ? symbol.slice(symbol.indexOf(':') + 1) : symbol;
+  const head = name.split(' - ')[0] ?? name;
+  if (head.length <= 28) return head;
+  const cut = head.slice(0, 29);
+  return `${cut.slice(0, cut.lastIndexOf(' ')).trimEnd()}…`;
+}
+
 function make(
   account: Account,
   symbol: string,
-  companyName: string,
+  /** Null: no table holds a name for it. */
+  companyName: string | null,
   value: number,
   /** Gain over cost in percent; null: the cost is not known. */
   gainPercent: number | null,
   assetType: string,
+  options: MakeOptions = {},
 ): ManyHolding {
   serial += 1;
-  const price = round(20 + noise(serial, 3) * 480);
-  const shares = round(value / price);
+  const price = options.price ?? round(20 + noise(serial, 3) * 480);
+  const scale = 10 ** (options.decimals ?? 2);
+  const shares = Math.round((value / price) * scale) / scale;
   const currentValue = round(shares * price);
   const dayPercent = noise(serial, 5) < 0.2 ? null : round((noise(serial, 7) - 0.47) * 6);
   const cost = gainPercent == null ? null : round(currentValue / (1 + gainPercent / 100));
+  const synthetic = isSynthetic(symbol);
+  // Funds, bonds and cash have no daily price history; neither has anything marked `priced: false`.
+  const priced = options.priced ?? !symbol.includes(':');
   return {
     symbol,
-    companyName,
+    companyName: companyName ?? undefined,
+    name: companyName,
+    displaySymbol: displaySymbolOf(symbol, companyName),
+    symbolIsSynthetic: synthetic,
+    securityKey: `${symbol}|${account.currency}`,
+    priceKey: priced ? priceKeyOf(symbol, account.currency) : null,
     logoUrl: null,
     shares,
     currentPrice: price,
@@ -98,6 +146,7 @@ function make(
     totalInvested: cost,
     averagePurchasePrice: cost == null ? null : round(cost / shares),
     pnl: cost == null ? null : round(currentValue - cost),
+    pnlPercent: cost == null || cost <= 0 ? null : round(((currentValue - cost) / cost) * 100),
   };
 }
 
@@ -111,9 +160,16 @@ function build(): ManyHolding[] {
 
   // Funds: scheme-code symbols, long names. Two are large; a few have no cost on record.
   for (let i = 0; i < 24; i += 1) {
-    const name = `${pick(FIRST, i * 3)} ${pick(FUND_STYLES, i)} Fund Direct Plan Growth Option`;
+    const name = `${pick(FIRST, i * 3)} ${pick(FUND_STYLES, i)} Fund - Direct Plan - Growth Option`;
     const unknownCost = i % 6 === 4;
-    list.push(make(FUNDS, `MF:${700100 + i * 37}`, name, tail(2_400_000, i * 2), unknownCost ? null : gainOf(i), 'mutual_fund'));
+    // Net asset values with three-decimal units: quantities such as 18,203.417.
+    const nav = round(18 + noise(i, 29) * 160);
+    list.push(
+      make(FUNDS, `MF:${700100 + i * 37}`, name, tail(2_400_000, i * 2), unknownCost ? null : gainOf(i), 'mutual_fund', {
+        price: nav,
+        decimals: 3,
+      }),
+    );
   }
 
   // Stocks from a statement import: the long tail.
@@ -124,6 +180,15 @@ function build(): ManyHolding[] {
     const unknownCost = i % 19 === 7;
     list.push(make(STATEMENT, symbol, `${first} ${second} Limited`, tail(520_000, i + 1), unknownCost ? null : gainOf(i + 40), 'stock'));
   }
+
+  // Numbers that are wide on screen, and the other internal-code symbols.
+  list.push(make(STATEMENT, 'ZENTYRE.XN', 'Zenith Tyre and Rubber Company Limited', 385_351.65, gainOf(501), 'stock', { price: 128_450.55 }));
+  list.push(make(STATEMENT, 'PENNYINFRA', 'Pennant Infrastructure Developers Limited', 2_312_500, gainOf(502), 'stock', { price: 1.85, decimals: 0 }));
+  // A share the statement names only by ISIN: with a name (linked to prices) and without one (not linked).
+  list.push(make(STATEMENT, 'XX000A1B2C34', 'Larkspur Speciality Chemicals Limited - Equity Shares', 96_400, null, 'stock'));
+  list.push(make(STATEMENT, 'XX000Z9Y8X76', null, 41_250, null, 'stock', { priced: false }));
+  list.push(make(STATEMENT, 'BOND:XX000B0ND071', 'Harbourline Infrastructure 7.4% 2031 - Series II Tax Free Bond', 250_000, null, 'bond', { price: 1_000, decimals: 0 }));
+  list.push(make(FHSA, 'CUR:USD', 'US Dollar', 1_250.5, null, 'cash', { price: 1 }));
 
   // Brokerage accounts: the same funds and stocks in up to three accounts.
   const shared: readonly [string, string, string][] = [

@@ -27,6 +27,7 @@
  */
 
 import { OVERVIEW_ROUTES } from './ui-check.overview.mjs';
+import { HOLDINGS_REVIEW_ROUTES } from './ui-check.holdings.mjs';
 import {
   CHAT_EXTRA_ROUTES,
   CHAT_STEPS,
@@ -473,6 +474,8 @@ export const ROUTES = [
     waitFor: 'text=No holdings yet',
     steps: [{ tap: 'role=button[name="Add your first holding"]' }, { expectVisible: 'role=dialog' }, { press: 'Escape' }],
   },
+  // Holdings review fixes (many holdings, wide numbers, pages, 30-day lines): scripts/ui-check.holdings.mjs
+  ...HOLDINGS_REVIEW_ROUTES,
   // ---- end Holdings page ----------------------------------------------------------------
   {
     name: 'spending',
