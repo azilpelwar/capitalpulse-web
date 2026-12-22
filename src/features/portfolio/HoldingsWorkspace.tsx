@@ -53,7 +53,8 @@ import { HoldingsSummary } from '@/features/portfolio/HoldingsSummary';
 import { HoldingsToolbar } from '@/features/portfolio/HoldingsToolbar';
 import { HoldingsGroups } from '@/features/portfolio/HoldingsGroups';
 import { HoldingsMap } from '@/features/portfolio/HoldingsMap';
-import { GainByAccount, MixPanel, type MixItem } from '@/features/portfolio/HoldingsSidebar';
+import { HoldingsBreakdown, type BreakdownView } from '@/features/portfolio/HoldingsSidebar';
+import { Logo } from '@/design/Logo';
 import type { RowContext } from '@/features/portfolio/HoldingRowViews';
 import { rowTexts } from '@/features/portfolio/holdingsRowText';
 import { planTable } from '@/features/portfolio/holdingsColumns';
@@ -72,8 +73,8 @@ const MAX_INSIGHTS = 3;
 
 /**
  * Everything on the Holdings page below the header once there are holdings:
- * summary, controls, the list in its three views, then insights and the mix
- * and gain panels. Filters, grouping, view, sort, page and page size live in
+ * a slim summary strip, one line of controls, then the list in its three
+ * views with a side panel (Breakdown, What stands out) beside it. Filters, grouping, view, sort, page and page size live in
  * the URL (see holdingsUrl.ts).
  *
  * The table and the tiles are paged as ONE list, group after group: a page is
@@ -93,6 +94,9 @@ export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete, onSet
   const preferences = useInsightPreferences();
   const isWide = useMediaQuery('(min-width: 768px)');
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
+  const [sideOpen, setSideOpen] = useState(false);
+  // "Updated 2 h ago" counts from when the page opened.
+  const [now] = useState(() => Date.now());
   const listRef = useRef<HTMLDivElement>(null);
   const listWidth = useElementWidth(listRef);
 
@@ -218,12 +222,19 @@ export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete, onSet
     setToggled((current) => ({ ...current, [groupId(group)]: !isCollapsed(group) }));
   const toListTop = () => document.getElementById('holdings-list')?.scrollIntoView?.({ block: 'start' });
 
-  const mix = useMemo((): { title: string; items: MixItem[]; dimension: 'sector' | 'currency' } => {
-    if (facets.hasSectors) {
-      return {
-        title: 'Sector mix of what’s shown',
-        dimension: 'sector',
-        items: groupRows(rows, 'sector').map((group) => {
+  // The splits of what is on screen, for the Breakdown panel. Each follows the filters.
+  const breakdown = useMemo((): BreakdownView[] => {
+    const accountScale = createDataColorScale(accountGroups.map((group) => group.key));
+    const selectedIn = (dimension: 'sector' | 'account' | 'currency', keys: readonly string[]) =>
+      keys.find((key) => facetSelected(dimension, key, filters[dimension])) ?? null;
+    const sectors = facets.hasSectors ? groupRows(rows, 'sector') : [];
+    const currencies = groupRows(rows, 'currency');
+    return [
+      {
+        dimension: 'sector' as const,
+        label: 'Sector',
+        selectedKey: selectedIn('sector', sectors.map((group) => group.key)),
+        items: sectors.map((group) => {
           const slot = group.key === UNCLASSIFIED_KEY ? ('other' as const) : sectorScale.slot(group.label);
           return {
             key: group.key,
@@ -233,40 +244,40 @@ export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete, onSet
             icon: <SectorIcon name={group.label} slot={slot} size="sm" />,
           };
         }),
-      };
-    }
-    return {
-      title: 'Currency mix of what’s shown',
-      dimension: 'currency',
-      items: groupRows(rows, 'currency').map((group) => ({
-        key: group.key,
-        label: group.label,
-        value: group.valueBase,
-        slot: currencyScale.slot(group.key),
-      })),
-    };
-  }, [facets.hasSectors, rows, sectorScale, currencyScale]);
-
-  const selectedMixKey =
-    mix.items.find((item) => facetSelected(mix.dimension, item.key, filters[mix.dimension]))?.key ?? null;
+      },
+      {
+        dimension: 'account' as const,
+        label: 'Account',
+        selectedKey: selectedIn('account', accountGroups.map((group) => group.key)),
+        items: accountGroups.map((group) => ({
+          key: group.key,
+          label: group.label,
+          value: group.valueBase,
+          slot: accountScale.slot(group.key),
+          icon: <Logo src={logoFor(group.institution)} name={group.institution ?? group.label} size="xs" />,
+        })),
+      },
+      {
+        dimension: 'currency' as const,
+        label: 'Currency',
+        selectedKey: selectedIn('currency', currencies.map((group) => group.key)),
+        items: currencies.map((group) => ({
+          key: group.key,
+          label: group.label,
+          value: group.valueBase,
+          slot: currencyScale.slot(group.key),
+        })),
+      },
+    ];
+  }, [facets.hasSectors, rows, accountGroups, filters, sectorScale, currencyScale, logoFor]);
 
   const setFilters = (next: HoldingsFilters) => update({ filters: next });
   const anyLogo = all.some((row) => row.holding.logoUrl);
 
-  return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p className="m-0 min-w-0 text-[13px] text-cp-muted">
-          Totals in {currency}. Prices stay in each holding’s own currency.
-        </p>
-        <CurrencySwitch
-          value={currency}
-          onChange={setCurrencyOverride}
-          label="Currency for holdings totals"
-          className="[&_select]:min-h-10 md:[&_select]:min-h-0"
-        />
-      </div>
+  const hasSide = !loading && (hasInsights || rows.length > 0);
 
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
       <HoldingsSummary summary={summary} totalCount={all.length} currency={currency} isLoading={loading} />
 
       <HoldingsToolbar
@@ -285,26 +296,72 @@ export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete, onSet
         institutionOf={institutionOf}
         shownCount={rows.length}
         totalCount={all.length}
-      />
-
-      <div className="flex min-w-0 flex-col gap-4">
-        <div id="holdings-list" ref={listRef} className="min-w-0 scroll-mt-4">
-          <div className="mb-2 flex min-h-10 flex-wrap items-center justify-between gap-2">
-            <h2 className="m-0 text-[15px] font-medium text-cp-text">
-              {view === 'map' ? 'Map' : view === 'tiles' ? 'Tiles' : 'Holdings'}
-            </h2>
+        trailing={
+          <>
+            <span title={`Totals in ${currency}. Prices stay in each holding’s own currency.`}>
+              <CurrencySwitch
+                value={currency}
+                onChange={setCurrencyOverride}
+                label="Currency for holdings totals"
+                compact
+                className="[&_select]:min-h-10 md:[&_select]:min-h-9"
+              />
+            </span>
             <Button
               variant="secondary"
               size="sm"
-              className="min-h-10 md:min-h-0"
+              className="min-h-10 whitespace-nowrap md:min-h-9"
               disabled={rows.length === 0}
               onClick={() => downloadHoldingsCsv(rows, currency)}
               icon={<AppIcon name="download" size={16} color="currentColor" />}
             >
               Export CSV
             </Button>
-          </div>
+          </>
+        }
+      />
 
+      <div className={`grid min-w-0 items-start gap-4 ${hasSide ? 'lg:grid-cols-[minmax(0,1fr)_280px]' : ''}`}>
+        {hasSide && (
+          // Beside the list on a wide screen; on a phone one folded row above it, so the list stays near the top.
+          <aside aria-label="Breakdown and what stands out" className="flex min-w-0 flex-col gap-3 lg:order-last">
+            <button
+              type="button"
+              aria-expanded={sideOpen}
+              aria-controls="holdings-side"
+              onClick={() => setSideOpen((open) => !open)}
+              className="flex min-h-10 items-center justify-between gap-2 rounded-cp-md border border-cp-border bg-cp-card px-4 text-left text-[13px] font-medium text-cp-text lg:hidden"
+            >
+              Breakdown and what stands out
+              <AppIcon name="chevronDown" size={14} color="currentColor" className={sideOpen ? 'rotate-180' : ''} />
+            </button>
+            <div id="holdings-side" className={`${sideOpen ? 'flex' : 'hidden'} min-w-0 flex-col gap-3 lg:flex`}>
+              {rows.length > 0 && (
+                <HoldingsBreakdown
+                  views={breakdown}
+                  currency={currency}
+                  onSelect={(dimension, item, selected) => setFilters({ ...filters, [dimension]: selected ? null : item.label })}
+                />
+              )}
+              {hasInsights && (
+                <InsightListView
+                  variant="rows"
+                  title="What stands out"
+                  insights={insights}
+                  dismissed={preferences.dismissed}
+                  muted={preferences.muted}
+                  onDismiss={(id) => void preferences.dismiss(id)}
+                  onMute={(kind) => void preferences.mute(kind)}
+                  max={MAX_INSIGHTS}
+                  ariaLabel="What stands out"
+                  className="[&_p]:!pl-0 [&_div]:!pl-0"
+                />
+              )}
+            </div>
+          </aside>
+        )}
+
+        <div id="holdings-list" ref={listRef} className="min-w-0 scroll-mt-4">
           {loading || (isLoading && all.length === 0) ? (
             <div
               className="flex items-center justify-center gap-2 rounded-cp-md border border-cp-border bg-cp-card py-12 text-cp-muted"
@@ -334,6 +391,7 @@ export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete, onSet
               isCollapsed={isCollapsed}
               onToggle={onToggle}
               logoFor={logoFor}
+              now={now}
             />
           )}
 
@@ -367,41 +425,6 @@ export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete, onSet
           )}
         </div>
 
-        {!loading && (hasInsights || rows.length > 0) && (
-          <div className="grid min-w-0 items-start gap-4 lg:grid-cols-3">
-          {hasInsights && (
-            <section aria-label="What stands out" className="min-w-0">
-              <h2 className="m-0 mb-2 text-[15px] font-medium text-cp-text">What stands out</h2>
-              <InsightListView
-                insights={insights}
-                dismissed={preferences.dismissed}
-                muted={preferences.muted}
-                onDismiss={(id) => void preferences.dismiss(id)}
-                onMute={(kind) => void preferences.mute(kind)}
-                max={MAX_INSIGHTS}
-                ariaLabel="Holdings insights"
-              />
-            </section>
-          )}
-            {rows.length > 0 && (
-              <>
-            <MixPanel
-              title={mix.title}
-              items={mix.items}
-              selectedKey={selectedMixKey}
-              onSelect={(item) =>
-                setFilters({
-                  ...filters,
-                  [mix.dimension]: selectedMixKey === item.key ? null : item.label,
-                })
-              }
-              hint="Select a row to filter the list. This panel follows your filters."
-            />
-            <GainByAccount groups={accountGroups} currency={currency} logoFor={logoFor} />
-              </>
-            )}
-          </div>
-        )}
       </div>
     </div>
   );

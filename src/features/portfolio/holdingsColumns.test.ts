@@ -58,7 +58,13 @@ describe('holdings table columns', () => {
     expect(narrow.columns).not.toContain('share');
     expect(narrow.minWidth).toBeLessThan(wide.minWidth);
 
-    expect(planTable(rows, narrow.minWidth - 1, ALL)).toBeNull();
+    // With a panel beside the list: no price line either, and less room for the name.
+    const compact = planTable(rows, narrow.minWidth - 1, ALL)!;
+    expect(compact.density).toBe('compact');
+    expect(compact.columns).toEqual(['holding', 'qty', 'price', 'today', 'value', 'gain', 'actions']);
+    expect(compact.minWidth).toBeLessThan(narrow.minWidth);
+
+    expect(planTable(rows, compact.minWidth - 1, ALL)).toBeNull();
     // Not measured yet: assume there is room.
     expect(planTable(rows, 0, ALL)!.density).toBe('wide');
   });

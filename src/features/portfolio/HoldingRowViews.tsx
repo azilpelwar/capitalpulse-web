@@ -174,15 +174,19 @@ function SortHeader({
   sort,
   onSort,
   align = 'right',
+  quiet = false,
   children,
 }: {
   column: SortColumn;
   sort: HoldingsSort;
   onSort: (sort: HoldingsSort) => void;
   align?: 'left' | 'right';
+  /** A header kept for screen readers under the one visible header: the name alone, no button. */
+  quiet?: boolean;
   children: ReactNode;
 }) {
   const active = sort.column === column;
+  if (quiet) return <th scope="col">{children}</th>;
   return (
     <th
       scope="col"
@@ -216,6 +220,12 @@ interface TableProps {
   sort: HoldingsSort;
   onSort: (sort: HoldingsSort) => void;
   caption: string;
+  /**
+   * 'full': header and rows. 'header': the column header alone, shown once
+   * above every group. 'rows': the rows, with the header kept for screen
+   * readers only (no sort buttons: the one visible header sorts).
+   */
+  part?: 'full' | 'header' | 'rows';
 }
 
 const numberCell = 'whitespace-nowrap px-2 py-2.5 text-right tabular-nums';
@@ -227,8 +237,9 @@ const plainHeader = 'px-2 text-xs font-medium text-cp-muted';
  * across the groups. If the box is ever narrower than the plan, the table
  * keeps its width and scrolls inside the box.
  */
-export function HoldingsTableView({ rows, ctx, plan, sort, onSort, caption }: TableProps) {
+export function HoldingsTableView({ rows, ctx, plan, sort, onSort, caption, part = 'full' }: TableProps) {
   const has = (column: TableColumn) => plan.columns.includes(column);
+  const quiet = part === 'rows';
   return (
     <div className="relative overflow-x-auto">
       <table
@@ -242,23 +253,23 @@ export function HoldingsTableView({ rows, ctx, plan, sort, onSort, caption }: Ta
           ))}
         </colgroup>
         <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr className="border-b border-cp-border bg-cp-canvas">
-            <SortHeader column="symbol" sort={sort} onSort={onSort} align="left">
+        <thead className={quiet ? 'sr-only' : undefined} data-holdings-head={part}>
+          <tr className={part === 'header' ? 'bg-cp-canvas' : 'border-b border-cp-border bg-cp-canvas'}>
+            <SortHeader column="symbol" sort={sort} onSort={onSort} quiet={quiet} align="left">
               Holding
             </SortHeader>
-            <SortHeader column="shares" sort={sort} onSort={onSort}>
+            <SortHeader column="shares" sort={sort} onSort={onSort} quiet={quiet}>
               Qty
             </SortHeader>
-            <SortHeader column="price" sort={sort} onSort={onSort}>
+            <SortHeader column="price" sort={sort} onSort={onSort} quiet={quiet}>
               Price
             </SortHeader>
             {has('today') && (
-              <SortHeader column="today" sort={sort} onSort={onSort}>
+              <SortHeader column="today" sort={sort} onSort={onSort} quiet={quiet}>
                 Today
               </SortHeader>
             )}
-            <SortHeader column="value" sort={sort} onSort={onSort}>
+            <SortHeader column="value" sort={sort} onSort={onSort} quiet={quiet}>
               Value
             </SortHeader>
             {has('share') && (
@@ -266,7 +277,7 @@ export function HoldingsTableView({ rows, ctx, plan, sort, onSort, caption }: Ta
                 Share
               </th>
             )}
-            <SortHeader column="gain" sort={sort} onSort={onSort}>
+            <SortHeader column="gain" sort={sort} onSort={onSort} quiet={quiet}>
               Gain
             </SortHeader>
             {has('line') && (

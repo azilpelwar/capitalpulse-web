@@ -65,6 +65,9 @@ afterEach(() => {
   dismiss.mockClear();
 });
 
+const openFilters = () => userEvent.click(screen.getByRole('button', { name: /^Filters/ }));
+const groupBy = (value: string) => userEvent.selectOptions(screen.getByRole('combobox', { name: 'Group by' }), value);
+
 describe('HoldingsWorkspace', () => {
   it('leads with the value shown and groups by account with subtotals', () => {
     renderWorkspace();
@@ -73,7 +76,14 @@ describe('HoldingsWorkspace', () => {
     const group = screen.getByRole('region', { name: 'North Broker · TFSA' });
     expect(within(group).getByText('C$4,000', { selector: 'dd' })).toBeInTheDocument();
     expect(within(group).getByRole('table')).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Gain by account' })).toHaveTextContent('+C$3,000');
+    // One column header for every group, and the gain of an account on its own subtotal row.
+    expect(screen.getAllByRole('button', { name: 'Holding' })).toHaveLength(1);
+    expect(within(group).getByText(/^\+C\$/, { selector: 'dd span' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Gain by account' })).not.toBeInTheDocument();
+    // The panel beside the list: a ring and rows that filter.
+    const breakdown = screen.getByRole('region', { name: 'Breakdown' });
+    expect(within(breakdown).getByTestId('breakdown-ring')).toBeInTheDocument();
+    expect(within(breakdown).getByRole('radio', { name: 'Sector' })).toBeChecked();
   });
 
   it('applies filters from the URL and ignores unknown values', () => {
@@ -98,9 +108,12 @@ describe('HoldingsWorkspace', () => {
 
   it('keeps the URL in sync when filters, grouping, view and sort change', async () => {
     renderWorkspace('/portfolio?scenario=x');
+    // The chip rows sit behind "Filters".
+    expect(screen.queryByRole('group', { name: 'Filter by sector' })).not.toBeInTheDocument();
+    await openFilters();
     await userEvent.click(within(screen.getByRole('group', { name: 'Filter by sector' })).getByRole('button', { name: /Energy/ }));
     expect(screen.getByTestId('where')).toHaveTextContent('?scenario=x&sector=Energy');
-    await userEvent.click(screen.getByRole('radio', { name: 'Sector' }));
+    await groupBy('sector');
     await userEvent.click(screen.getByRole('radio', { name: 'Tiles' }));
     expect(screen.getByTestId('where')).toHaveTextContent('?scenario=x&sector=Energy&group=sector&view=tiles');
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search holdings' }), 'bb');
@@ -116,7 +129,7 @@ describe('HoldingsWorkspace', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('sort=symbol-asc');
     const first = screen.getAllByRole('rowheader')[0];
     expect(first).toHaveTextContent('AAA');
-    expect(screen.getByRole('columnheader', { name: 'Holding' })).toHaveAttribute('aria-sort', 'ascending');
+    expect(screen.getAllByRole('columnheader', { name: 'Holding' })[0]).toHaveAttribute('aria-sort', 'ascending');
   });
 
   it('shows a no-match state that can be cleared', async () => {
@@ -166,12 +179,13 @@ describe('HoldingsWorkspace', () => {
       makeHolding({ symbol: 'ONE', currency: 'USD' }),
       makeHolding({ symbol: 'TWO' }),
     ]);
-    expect(screen.queryByRole('radio', { name: 'Sector' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('radio', { name: 'Type' })).not.toBeInTheDocument();
+    const options = within(screen.getByRole('combobox', { name: 'Group by' })).getAllByRole('option').map((option) => option.textContent);
+    expect(options).toEqual(['Account', 'Currency', 'None']);
     expect(screen.queryByRole('group', { name: 'Filter by sector' })).not.toBeInTheDocument();
     expect(screen.getByTestId('holdings-count')).toHaveTextContent('2 holdings');
-    expect(screen.getByRole('region', { name: /Currency mix/ })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Account' })).toBeChecked();
+    // No sectors: the breakdown offers accounts and currencies only.
+    expect(within(screen.getByRole('region', { name: 'Breakdown' })).queryByRole('radio', { name: 'Sector' })).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Group by' })).toHaveValue('account');
   });
 
   it('stacks rows instead of a table on a narrow screen, with edit and delete', async () => {
@@ -266,6 +280,7 @@ describe('HoldingsWorkspace', () => {
       expect(firstRow()).toHaveTextContent('S060');
 
       await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      await openFilters();
       await userEvent.click(within(screen.getByRole('group', { name: 'Filter by currency' })).getByRole('button', { name: /USD/ }));
       expect(screen.getByTestId('where')).not.toHaveTextContent('page=');
       expect(range()).toHaveTextContent('Showing 1 to 25 of 30');
@@ -276,7 +291,7 @@ describe('HoldingsWorkspace', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
       await userEvent.click(screen.getByRole('button', { name: 'Next page' }));
-      await userEvent.click(screen.getByRole('radio', { name: 'Currency' }));
+      await groupBy('currency');
       expect(screen.getByTestId('where')).not.toHaveTextContent('page=');
     });
 
@@ -306,6 +321,7 @@ describe('HoldingsWorkspace', () => {
     it('shows at most five chips in a group, with "+N more" and "Show less"', async () => {
       const holdings = many(12, (index) => ({ sector: `Sector ${String.fromCharCode(65 + index)}`, assetType: 'mutual_fund' }));
       renderWorkspace('/portfolio', holdings);
+      await openFilters();
       const group = screen.getByRole('group', { name: 'Filter by sector' });
       const chips = () => within(group).getAllByRole('button', { pressed: false });
       expect(chips()).toHaveLength(5);
@@ -327,12 +343,13 @@ describe('HoldingsWorkspace', () => {
       expect(within(group).getAllByRole('button', { name: /^Sector/ })).toHaveLength(5);
     });
 
-    it('prints type chips as labels, never raw keys', () => {
+    it('prints type chips as labels, never raw keys', async () => {
       renderWorkspace('/portfolio', [
         makeHolding({ symbol: 'A', assetType: 'mutual_fund' }),
         makeHolding({ symbol: 'B', assetType: 'etf' }),
         makeHolding({ symbol: 'C', assetType: 'stock' }),
       ]);
+      await openFilters();
       const group = screen.getByRole('group', { name: 'Filter by type' });
       expect(within(group).getByRole('button', { name: /Mutual Fund/ })).toBeInTheDocument();
       expect(within(group).getByRole('button', { name: /ETF/ })).toBeInTheDocument();
@@ -367,7 +384,6 @@ describe('HoldingsWorkspace', () => {
       // Totals: over the holding with a known cost only, and they say what was left out.
       expect(screen.getByRole('region', { name: 'Summary of the holdings shown' })).toHaveTextContent('+C$500');
       expect(screen.getByTestId('holdings-gain-note')).toHaveTextContent('+50.0% over cost · 1 holding left out: cost unknown');
-      expect(screen.getByTestId('gain-left-out')).toHaveTextContent('1 holding left out: cost unknown.');
     });
 
     it('deletes by the API symbol although the row shows the name', async () => {
@@ -382,7 +398,8 @@ describe('HoldingsWorkspace', () => {
       renderWorkspace('/portfolio', [makeHolding({ symbol: 'AAA', currentValue: 900, ...UNKNOWN })]);
       expect(screen.getByRole('region', { name: 'Summary of the holdings shown' })).toHaveTextContent('Cost unknown');
       expect(screen.getByTestId('holdings-gain-note')).toHaveTextContent('No cost on record');
-      expect(screen.getByRole('region', { name: 'Gain by account' })).toHaveTextContent('Cost unknown');
+      const account = document.querySelector('[data-group] header') as HTMLElement;
+      expect(within(account).getByText('Cost unknown')).toBeInTheDocument();
       expect(document.body.textContent).not.toMatch(/\+?C\$0\b/);
     });
 
@@ -395,15 +412,15 @@ describe('HoldingsWorkspace', () => {
       expect(screen.getByRole('region', { name: 'Added by hand' })).toBeInTheDocument();
       expect(screen.getByRole('region', { name: 'Other accounts' })).toBeInTheDocument();
       expect(screen.queryByRole('region', { name: 'Manual' })).not.toBeInTheDocument();
-      await userEvent.click(screen.getByRole('radio', { name: 'Account type' }));
+      await groupBy('accountType');
       expect(screen.getByTestId('where')).toHaveTextContent('group=accountType');
       expect(screen.getByRole('region', { name: 'TFSA' })).toBeInTheDocument();
     });
 
     it('has no account type grouping on an older response', () => {
       renderWorkspace('/portfolio?group=accountType');
-      expect(screen.queryByRole('radio', { name: 'Account type' })).not.toBeInTheDocument();
-      expect(screen.getByRole('radio', { name: 'Account' })).toBeChecked();
+      expect(within(screen.getByRole('combobox', { name: 'Group by' })).queryByRole('option', { name: 'Account type' })).not.toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'Group by' })).toHaveValue('account');
     });
 
     it('searches the institution and the account as well as the name', async () => {
@@ -437,7 +454,7 @@ describe('HoldingsWorkspace', () => {
       // The same security in two accounts: two lines from the one series.
       expect(await screen.findAllByRole('img', { name: 'up 4.2% in 30 days' })).toHaveLength(2);
       expect(screen.getByRole('img', { name: 'down 9.0% in 30 days' })).toHaveAttribute('data-sparkline', 'down');
-      expect(screen.getByRole('columnheader', { name: '30 days' })).toBeInTheDocument();
+      expect(screen.getAllByRole('columnheader', { name: '30 days' })[0]).toBeInTheDocument();
       expect(within(screen.getByRole('row', { name: /WAIT/ })).getByTitle('Prices not available yet')).toHaveTextContent('–');
       expect(within(screen.getByRole('row', { name: /FUND/ })).getByTitle('No daily price history for this holding')).toHaveTextContent('–');
       expect(getSparklines).toHaveBeenCalledTimes(1);
@@ -468,7 +485,7 @@ describe('HoldingsWorkspace', () => {
       });
       renderWorkspace('/portfolio?group=none', WITH_KEYS);
       expect(await screen.findAllByRole('img', { name: 'up 4.2% in 1 year' })).toHaveLength(2);
-      expect(screen.getByRole('columnheader', { name: '1 year' })).toBeInTheDocument();
+      expect(screen.getAllByRole('columnheader', { name: '1 year' })[0]).toBeInTheDocument();
       // A holding whose stored history starts inside the window is described by its own span.
       const short = screen.getByRole('img', { name: 'down 9.0% in 3 months' });
       expect(short.closest('[data-price-line="ready"]')).toHaveAttribute('title', expect.stringMatching(/^Price history starts /));
@@ -504,5 +521,48 @@ describe('HoldingsWorkspace', () => {
       const price = /calc\(([\d.]+)ch/.exec(columns[2] ?? '');
       expect(Number(price?.[1])).toBeGreaterThanOrEqual(11);
     });
+  });
+});
+
+describe('HoldingsWorkspace layout', () => {
+  it('filters the list from a Breakdown row and follows the filter', async () => {
+    renderWorkspace();
+    const breakdown = screen.getByRole('region', { name: 'Breakdown' });
+    await userEvent.click(within(breakdown).getByRole('radio', { name: 'Currency' }));
+    await userEvent.click(within(breakdown).getByRole('button', { name: /USD/ }));
+    expect(screen.getByTestId('where')).toHaveTextContent('currency=USD');
+    expect(within(breakdown).getByRole('button', { name: /USD/, pressed: true })).toBeInTheDocument();
+    // The chip rows open on their own count once a filter is set.
+    expect(screen.getByRole('button', { name: /^Filters · 1/ })).toBeInTheDocument();
+    await userEvent.click(within(breakdown).getByRole('button', { name: /USD/, pressed: true }));
+    expect(screen.getByTestId('where')).not.toHaveTextContent('currency=');
+  });
+
+  it('lists six breakdown rows and keeps the rest behind "+N more"', async () => {
+    const holdings = Array.from({ length: 9 }, (_, index) =>
+      makeHolding({ symbol: `S${index}`, sector: `Sector ${index}`, currentValue: 1000 - index }),
+    );
+    renderWorkspace('/portfolio', holdings);
+    const breakdown = screen.getByRole('region', { name: 'Breakdown' });
+    expect(within(breakdown).getAllByRole('button', { name: /^Sector \d/ })).toHaveLength(6);
+    await userEvent.click(within(breakdown).getByRole('button', { name: '+3 more' }));
+    expect(within(breakdown).getAllByRole('button', { name: /^Sector \d/ })).toHaveLength(9);
+  });
+
+  it('says when an account was last updated, when the API sends it', () => {
+    renderWorkspace('/portfolio', [
+      makeHolding({ symbol: 'NEW', institutionName: 'North Broker', lastUpdated: new Date(Date.now() - 2 * 3_600_000).toISOString() }),
+      makeHolding({ symbol: 'OLD', institutionName: 'South Broker' }),
+    ]);
+    expect(screen.getByTestId('group-updated')).toHaveTextContent('updated 2 h ago');
+    expect(screen.getAllByTestId('group-updated')).toHaveLength(1);
+  });
+
+  it('keeps the side panel folded on a phone until it is opened', async () => {
+    renderWorkspace();
+    const toggle = screen.getByRole('button', { name: 'Breakdown and what stands out' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
   });
 });

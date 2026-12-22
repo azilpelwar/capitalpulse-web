@@ -538,6 +538,8 @@ export interface HoldingGroup extends Totals {
   currencies: string[];
   /** Set for account groups: the institution name, for its logo. */
   institution: string | null;
+  /** Set for account groups: when a holding in the account was last written (ISO), if the API says. */
+  updatedAt: string | null;
   /**
    * Set when only part of the group is on the current page: which of its rows
    * `rows` holds, counted from 1. The totals are always of the whole group.
@@ -562,6 +564,21 @@ function groupIdentity(row: HoldingRow, groupBy: GroupBy): { key: string; label:
   }
 }
 
+/** The newest `lastUpdated` among the rows, or null when the API sent none. */
+function newestUpdate(rows: readonly HoldingRow[]): string | null {
+  let newest: string | null = null;
+  let newestAt = -Infinity;
+  for (const row of rows) {
+    const iso = row.holding.lastUpdated;
+    const at = typeof iso === 'string' ? Date.parse(iso) : NaN;
+    if (Number.isFinite(at) && at > newestAt) {
+      newestAt = at;
+      newest = iso as string;
+    }
+  }
+  return newest;
+}
+
 /** Groups largest first; rows keep the order they come in (sort them first). */
 export function groupRows(rows: readonly HoldingRow[], groupBy: GroupBy): HoldingGroup[] {
   const map = new Map<string, { label: string; rows: HoldingRow[] }>();
@@ -579,6 +596,7 @@ export function groupRows(rows: readonly HoldingRow[], groupBy: GroupBy): Holdin
       rows: group.rows,
       currencies: facetBy(group.rows, (row) => ({ key: row.currency, label: row.currency })).map((f) => f.key),
       institution: groupBy === 'account' ? (group.rows[0]?.account.institution ?? null) : null,
+      updatedAt: groupBy === 'account' ? newestUpdate(group.rows) : null,
       ...totalsOf(group.rows),
     }))
     .sort((a, b) => b.valueBase - a.valueBase || a.label.localeCompare(b.label));

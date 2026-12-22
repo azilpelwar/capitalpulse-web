@@ -37,6 +37,8 @@ export interface Holding {
   /** Account inside the institution ("TFSA"); the API sends it for linked accounts. */
   accountName?: string;
   assetType?: string;
+  /** When the holding was last written (a sync for a linked account, an edit for one typed in). ISO time. */
+  lastUpdated?: string | null;
   /** Sector label. Shown, filtered and grouped on only when the API sends it. */
   sector?: string | null;
   /** Sector the user set for a holding no sector list covers (PUT { sector }). */

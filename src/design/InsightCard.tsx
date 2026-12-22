@@ -148,26 +148,29 @@ export function InsightCard({
         )}
       </div>
 
-      <p className={`m-0 text-[13px] leading-5 text-cp-muted ${variant === 'row' ? 'md:pl-10' : 'mt-1.5'}`}>{sentence}</p>
-      {(action || askAi) && (
-        <div className={`mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-0 ${variant === 'row' ? 'md:pl-10' : ''}`}>
-          {action &&
-            (action.to ? (
-              <Link to={action.to} onClick={action.onClick} className={linkClass}>
-                {action.label}
+      {/* A row keeps the sentence and its links on one line where there is room. */}
+      <div className={variant === 'row' ? 'md:flex md:flex-wrap md:items-center md:gap-x-4 md:pl-10 [&>div]:md:mt-0' : 'contents'}>
+        <p className={`m-0 text-[13px] leading-5 text-cp-muted ${variant === 'row' ? '' : 'mt-1.5'}`}>{sentence}</p>
+        {(action || askAi) && (
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-0">
+            {action &&
+              (action.to ? (
+                <Link to={action.to} onClick={action.onClick} className={linkClass}>
+                  {action.label}
+                </Link>
+              ) : (
+                <button type="button" onClick={action.onClick} className={`${linkClass} bg-transparent p-0`}>
+                  {action.label}
+                </button>
+              ))}
+            {askAi && (
+              <Link to={chatPrefillHref(askAi)} className={linkClass}>
+                {askAiLabel}
               </Link>
-            ) : (
-              <button type="button" onClick={action.onClick} className={`${linkClass} bg-transparent p-0`}>
-                {action.label}
-              </button>
-            ))}
-          {askAi && (
-            <Link to={chatPrefillHref(askAi)} className={linkClass}>
-              {askAiLabel}
-            </Link>
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        )}
+      </div>
     </article>
   );
 }

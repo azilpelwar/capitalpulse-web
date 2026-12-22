@@ -1,61 +1,106 @@
-import type { ReactNode } from 'react';
-import { Logo } from '@/design/Logo';
-import { dataColorVar, type DataSlot } from '@/design/dataColors';
-import { costUnknownNote, percent, signedMoney, toneClass } from '@/features/portfolio/holdingsFormat';
-import type { HoldingGroup } from '@/features/portfolio/holdingsModel';
-import { COST_UNKNOWN, COST_UNKNOWN_HINT } from '@/features/portfolio/holdingsRowText';
-
-const card = 'min-w-0 rounded-cp-md border border-cp-border bg-cp-card p-4';
-const heading = 'm-0 text-[15px] font-medium text-cp-text';
+import { useState, type ReactNode } from 'react';
+import { Segmented } from '@/design/Segmented';
+import { DonutChart } from '@/design/charts/DonutChart';
+import { dataColorVar, DATA_SLOT_COUNT, type DataSlot } from '@/design/dataColors';
+import { percent, wholeMoney } from '@/features/portfolio/holdingsFormat';
 
 export interface MixItem {
   key: string;
   label: string;
-  /** Value in the display currency; only its proportion is shown. */
+  /** Value in the display currency. */
   value: number;
   slot: DataSlot;
   icon?: ReactNode;
 }
 
-interface MixPanelProps {
-  title: string;
-  /** Largest first. Entries beyond the colour slots are expected to be folded by the caller. */
+export type BreakdownDimension = 'sector' | 'account' | 'currency';
+
+export interface BreakdownView {
+  dimension: BreakdownDimension;
+  label: string;
+  /** Largest first. */
   items: readonly MixItem[];
-  /** Key of the item the page is filtered to, if any. */
+  /** Key of the item the list is filtered to, if any. */
   selectedKey: string | null;
-  onSelect: (item: MixItem) => void;
-  hint: string;
 }
 
-/** Split of what is on screen as one stacked bar plus a legend that filters. */
-export function MixPanel({ title, items, selectedKey, onSelect, hint }: MixPanelProps) {
-  const total = items.reduce((sum, item) => sum + Math.max(0, item.value), 0);
-  if (items.length === 0 || total <= 0) return null;
-  const share = (item: MixItem) => (Math.max(0, item.value) / total) * 100;
+interface HoldingsBreakdownProps {
+  /** The ways to split what is on screen that the data supports. */
+  views: readonly BreakdownView[];
+  currency: string;
+  onSelect: (dimension: BreakdownDimension, item: MixItem, selected: boolean) => void;
+  /** Rows listed before "+N more". */
+  limit?: number;
+}
+
+export const BREAKDOWN_ROW_LIMIT = 6;
+
+/**
+ * "Breakdown": what is on screen split by sector, account or currency, as a
+ * ring with the rows beside it. A row filters the list; the panel follows the
+ * filters. Long splits list the largest rows and keep the rest behind "+N more".
+ */
+export function HoldingsBreakdown({ views, currency, onSelect, limit = BREAKDOWN_ROW_LIMIT }: HoldingsBreakdownProps) {
+  const [picked, setPicked] = useState<BreakdownDimension | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const usable = views.filter((view) => view.items.some((item) => item.value > 0));
+  const view = usable.find((candidate) => candidate.dimension === picked) ?? usable[0];
+  if (!view) return null;
+
+  const total = view.items.reduce((sum, item) => sum + Math.max(0, item.value), 0);
+  const share = (item: MixItem) => (total > 0 ? (Math.max(0, item.value) / total) * 100 : 0);
+  // The ring has a colour per slot; what is past the slots is one neutral segment.
+  const head = view.items.slice(0, DATA_SLOT_COUNT);
+  const tail = view.items.slice(DATA_SLOT_COUNT).reduce((sum, item) => sum + Math.max(0, item.value), 0);
+  const hidden = Math.max(0, view.items.length - limit);
+  // A selected row stays in sight although it is past the limit.
+  const rows =
+    expanded || hidden === 0
+      ? view.items
+      : [...view.items.slice(0, limit), ...view.items.slice(limit).filter((item) => item.key === view.selectedKey)];
+
   return (
-    <section aria-label={title} className={card}>
-      <h2 className={heading}>{title}</h2>
-      <div className="mt-3 flex h-3 gap-0.5 overflow-hidden rounded-md" role="img" aria-label={items.map((item) => `${item.label} ${percent(share(item), 0)}`).join(', ')}>
-        {items.map((item) => (
-          <span
-            key={item.key}
-            data-chart-mark
-            className="block h-full min-w-[2px]"
-            style={{ width: `${share(item)}%`, background: dataColorVar(item.slot) }}
+    <section aria-label="Breakdown" className="flex min-w-0 flex-col gap-3 rounded-cp-md border border-cp-border bg-cp-card p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="m-0 text-[15px] font-medium text-cp-text">Breakdown</h2>
+        {usable.length > 1 && (
+          <Segmented
+            ariaLabel="Break down by"
+            size="sm"
+            options={usable.map((candidate) => ({ value: candidate.dimension, label: candidate.label }))}
+            value={view.dimension}
+            onChange={(next) => {
+              setPicked(next);
+              setExpanded(false);
+            }}
+            className="[&>button]:min-h-10 md:[&>button]:min-h-8"
           />
-        ))}
+        )}
       </div>
-      <ul className="m-0 mt-2 list-none p-0">
-        {items.map((item) => {
-          const selected = selectedKey === item.key;
+      <div className="flex justify-center" data-testid="breakdown-ring">
+        <DonutChart
+          data={[
+            ...head.map((item) => ({ name: item.label, value: Math.max(0, item.value), color: dataColorVar(item.slot) })),
+            ...(tail > 0 ? [{ name: 'Other', value: tail, color: dataColorVar('other') }] : []),
+          ]}
+          nameKey="name"
+          valueKey="value"
+          size={132}
+          thickness={13}
+          formatValue={(value) => wholeMoney(value, currency)}
+        />
+      </div>
+      <ul className="m-0 list-none p-0">
+        {rows.map((item) => {
+          const selected = view.selectedKey === item.key;
           return (
             <li key={item.key}>
               <button
                 type="button"
                 aria-pressed={selected}
-                onClick={() => onSelect(item)}
-                className={`flex min-h-10 w-full items-center justify-between gap-3 rounded-lg bg-transparent px-1.5 text-left text-[13px] hover:bg-cp-canvas ${
-                  selected ? 'bg-cp-accent-soft' : ''
+                onClick={() => onSelect(view.dimension, item, selected)}
+                className={`flex min-h-10 w-full items-center justify-between gap-3 rounded-lg px-1.5 text-left text-[13px] hover:bg-cp-canvas md:min-h-9 ${
+                  selected ? 'bg-cp-accent-soft' : 'bg-transparent'
                 }`}
               >
                 <span className="flex min-w-0 items-center gap-2 text-cp-text">
@@ -64,71 +109,26 @@ export function MixPanel({ title, items, selectedKey, onSelect, hint }: MixPanel
                   )}
                   <span className="truncate">{item.label}</span>
                 </span>
-                <span className="shrink-0 font-medium tabular-nums text-cp-text">{percent(share(item), 0)}</span>
+                <span className="shrink-0 tabular-nums text-cp-muted">
+                  {wholeMoney(item.value, currency)}
+                  <span className="ml-2 inline-block w-9 text-right font-medium text-cp-text">{percent(share(item), 0)}</span>
+                </span>
               </button>
             </li>
           );
         })}
       </ul>
-      <p className="m-0 mt-1 text-xs text-cp-muted">{hint}</p>
-    </section>
-  );
-}
-
-interface GainByAccountProps {
-  /** Account groups of the rows on screen. */
-  groups: readonly HoldingGroup[];
-  currency: string;
-  logoFor: (institution: string | null | undefined) => string | undefined;
-}
-
-/** Gain or loss of each account, as bars on one scale. Follows the filters. */
-export function GainByAccount({ groups, currency, logoFor }: GainByAccountProps) {
-  if (groups.length === 0) return null;
-  // An account where no cost is known has no gain: it is listed last, with no bar.
-  const known = (group: HoldingGroup) => group.costUnknown < group.count;
-  const sorted = [...groups].sort(
-    (a, b) => Number(known(b)) - Number(known(a)) || b.gainBase - a.gainBase || a.label.localeCompare(b.label),
-  );
-  const peak = Math.max(...sorted.filter(known).map((group) => Math.abs(group.gainBase)), 0);
-  const leftOut = groups.reduce((sum, group) => sum + group.costUnknown, 0);
-  return (
-    <section aria-label="Gain by account" className={card}>
-      <h2 className={heading}>Gain by account</h2>
-      <ul className="m-0 mt-3 flex list-none flex-col gap-3 p-0">
-        {sorted.map((group) => (
-          <li key={group.key} className="min-w-0">
-            <div className="flex items-center justify-between gap-3 text-[13px]">
-              <span className="flex min-w-0 items-center gap-2 text-cp-text">
-                <Logo src={logoFor(group.institution)} name={group.institution ?? group.label} size="xs" />
-                <span className="truncate">{group.label}</span>
-              </span>
-              {known(group) ? (
-                <span className={`shrink-0 font-medium tabular-nums ${toneClass(group.gainBase)}`}>
-                  {signedMoney(group.gainBase, currency)}
-                </span>
-              ) : (
-                <span className="shrink-0 text-xs text-cp-muted" title={COST_UNKNOWN_HINT}>
-                  {COST_UNKNOWN}
-                </span>
-              )}
-            </div>
-            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-cp-border" aria-hidden="true">
-              {known(group) && (
-                <div
-                  className={`h-full rounded-full ${group.gainBase < 0 ? 'bg-cp-loss' : 'bg-cp-gain'}`}
-                  style={{ width: `${peak > 0 ? (Math.abs(group.gainBase) / peak) * 100 : 0}%` }}
-                />
-              )}
-            </div>
-          </li>
-        ))}
-      </ul>
-      {leftOut > 0 && (
-        <p className="m-0 mt-3 text-xs text-cp-muted" data-testid="gain-left-out">
-          {costUnknownNote(leftOut)}.
-        </p>
+      {hidden > 0 && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((open) => !open)}
+          className="inline-flex min-h-10 items-center self-start rounded-md bg-transparent px-1.5 text-[13px] font-medium text-cp-accent hover:underline md:min-h-8"
+        >
+          {expanded ? 'Show fewer' : `+${hidden} more`}
+        </button>
       )}
+      <p className="m-0 text-xs leading-5 text-cp-muted">Select a row to filter the list. This panel follows your filters.</p>
     </section>
   );
 }
