@@ -77,6 +77,8 @@ export function QuestradeCard({ refreshTrigger = 0, onChanged }: QuestradeCardPr
       icon="holdings"
       accounts={`${status.holdings} holding${status.holdings === 1 ? '' : 's'}`}
       lastSynced={status.lastSyncAt ? formatAgo(status.lastSyncAt, clock) : undefined}
+      lastSyncedAt={status.lastSyncAt}
+      action={status.needsReconnect || disconnected ? { label: 'Reconnect' } : undefined}
       status={status.needsReconnect ? 'attention' : disconnected ? 'not-connected' : 'connected'}
       statusLabel={status.needsReconnect ? 'Reconnect needed' : disconnected ? 'Disconnected' : undefined}
       defaultOpen={status.needsReconnect}

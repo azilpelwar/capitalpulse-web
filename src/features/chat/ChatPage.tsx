@@ -6,6 +6,7 @@ import { ConversationSidebar } from '@/features/chat/conversations/ConversationS
 import { useConversations } from '@/features/chat/conversations/useConversations';
 import { useChat } from '@/features/chat/useChat';
 import { useChatPrefill } from '@/features/chat/prefill';
+import { useKeyboardInset } from '@/features/chat/useKeyboardInset';
 
 export function ChatPage({ frame = 'app' }: { frame?: 'app' | 'parent' } = {}) {
   const [searchParams] = useSearchParams();
@@ -77,6 +78,8 @@ export function ChatPage({ frame = 'app' }: { frame?: 'app' | 'parent' } = {}) {
   } = conversations;
   const knownConversationIds = useRef(new Set<string>());
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+  // Phone keyboard open: the bottom nav is under the keys, so reserve the keyboard's height instead.
+  const keyboard = useKeyboardInset();
 
   useEffect(() => {
     for (const item of conversationItems) {
@@ -138,6 +141,11 @@ export function ChatPage({ frame = 'app' }: { frame?: 'app' | 'parent' } = {}) {
             ? 'h-full'
             : 'h-[calc(100dvh-4rem-1px-5rem)] md:h-[calc(100dvh-4rem-1px)]'
         }`}
+        style={
+          frame === 'app' && keyboard > 0
+            ? { height: `calc(100dvh - 4rem - 1px - ${keyboard}px)` }
+            : undefined
+        }
       >
         <ConversationSidebar
           {...sidebarProps}

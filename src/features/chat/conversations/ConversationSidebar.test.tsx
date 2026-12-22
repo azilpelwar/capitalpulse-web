@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import { ConversationSidebar } from '@/features/chat/conversations/ConversationSidebar';
@@ -155,5 +155,31 @@ describe('ConversationSidebar', () => {
     expect(screen.getByRole('dialog', { name: 'Conversations' })).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('groups conversations as Today, Earlier this week and Older', () => {
+    const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+    renderSidebar({
+      items: [
+        { id: 'n', title: 'Just asked', updatedAt: hoursAgo(0) },
+        { id: 'w', title: 'A few days back', updatedAt: hoursAgo(3 * 24) },
+        { id: 'o1', title: 'Last month', updatedAt: hoursAgo(40 * 24) },
+        { id: 'o2', title: 'Long ago', updatedAt: hoursAgo(400 * 24) },
+      ],
+      activeId: 'n',
+    });
+    const group = (name: string) => screen.getByRole('region', { name });
+    expect(within(group('Today')).getByText('Just asked')).toBeInTheDocument();
+    expect(within(group('Earlier this week')).getByText('A few days back')).toBeInTheDocument();
+    expect(within(group('Older')).getByText('Last month')).toBeInTheDocument();
+    expect(within(group('Older')).getByText('Long ago')).toBeInTheDocument();
+    expect(within(group('Today')).queryByText('Last month')).not.toBeInTheDocument();
+  });
+
+  it('leaves out a group with nothing in it', () => {
+    renderSidebar({ items: [{ id: 'o', title: 'Old one', updatedAt: '2020-01-01T00:00:00.000Z' }], activeId: undefined });
+    expect(screen.getByRole('region', { name: 'Older' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Today' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Earlier this week' })).not.toBeInTheDocument();
   });
 });

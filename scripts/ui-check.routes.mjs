@@ -27,6 +27,14 @@
  */
 
 import { OVERVIEW_ROUTES } from './ui-check.overview.mjs';
+import {
+  CHAT_EXTRA_ROUTES,
+  CHAT_STEPS,
+  CONNECTIONS_EXTRA_ROUTES,
+  CONNECTIONS_STEPS,
+  SETTINGS_EXTRA_ROUTES,
+  SETTINGS_STEPS,
+} from './ui-check.apppages.mjs';
 
 /** Console errors that are not the app's fault. Keep this list short and specific. */
 export const IGNORED_CONSOLE = [
@@ -326,8 +334,9 @@ export const ROUTES = [
   {
     name: 'connections',
     path: '/dev/app/connections',
-    steps: [{ scroll: 'bottom' }],
+    steps: CONNECTIONS_STEPS,
   },
+  ...CONNECTIONS_EXTRA_ROUTES,
   {
     name: 'chat',
     path: '/dev/app/chat?q=What%20changed%20this%20month%3F',
@@ -340,13 +349,16 @@ export const ROUTES = [
         if (value !== 'What changed this month?') throw new Error(`composer holds "${value}"`);
         if (page.url().includes('q=')) throw new Error('?q= was not removed from the URL');
       },
+      ...CHAT_STEPS,
     ],
   },
+  ...CHAT_EXTRA_ROUTES,
   {
     name: 'settings',
-    path: '/dev/app/settings',
-    steps: [{ scroll: 'bottom' }],
+    path: '/dev/app/settings?scenario=muted',
+    steps: SETTINGS_STEPS,
   },
+  ...SETTINGS_EXTRA_ROUTES,
   {
     name: 'components',
     path: '/dev/app/components',

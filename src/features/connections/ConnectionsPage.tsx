@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PageShell } from '@/design/PageShell';
-import { AppIcon } from '@/design/Icons';
+import { AppIcon, type AppIconName } from '@/design/Icons';
 import { Button } from '@/components/ui/Button';
 import { env } from '@/config/env';
 import { getErrorMessage } from '@/lib/api/errors';
@@ -11,6 +11,12 @@ import KiteConnectionCard from '@/features/brokers/KiteConnectionCard';
 import PlaidInstitutions from '@/features/brokers/PlaidInstitutions';
 import { holdingsSyncedCount } from '@/features/brokers/holdingsSyncedCount';
 import { ConnectionTable } from '@/features/connections/ConnectionTable';
+import {
+  ConnectionLogoProvider,
+  ConnectionSummaryProvider,
+  ConnectionSummaryStrip,
+} from '@/features/connections/ConnectionSummaryStrip';
+import { useCatalog } from '@/features/connections/useCatalog';
 import { AddConnectionModal } from '@/features/connections/AddConnectionModal';
 import { GmailSpendingCard } from '@/features/gmail/GmailSpendingCard';
 import { StatementImportModal, type StatementBankChoice } from '@/features/gmail/StatementImportModal';
@@ -22,27 +28,37 @@ import type { BrokerStatusResponse, OnHoldingsSynced } from '@/types/broker';
 
 function Bucket({
   id,
+  icon,
   title,
   feeds,
   actions,
   children,
 }: {
   id: string;
+  icon: AppIconName;
   title: string;
   feeds: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <section aria-labelledby={`${id}-title`} data-testid={`bucket-${id}`} className="mb-10">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 id={`${id}-title`} className="text-xl font-medium tracking-tight text-cp-text">
-            {title}
-          </h2>
-          <p className="mt-1 text-sm text-cp-muted">{feeds}</p>
+    <section aria-labelledby={`${id}-title`} data-testid={`bucket-${id}`} className="mb-8 last:mb-0">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            aria-hidden
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] bg-cp-accent-soft text-cp-accent"
+          >
+            <AppIcon name={icon} size={18} color="currentColor" />
+          </span>
+          <div className="min-w-0">
+            <h2 id={`${id}-title`} className="text-lg font-medium tracking-tight text-cp-text">
+              {title}
+            </h2>
+            <p className="text-[13px] text-cp-muted">{feeds}</p>
+          </div>
         </div>
-        {actions ? <div className="flex items-center gap-2">{actions}</div> : null}
+        {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
       </div>
       {children}
     </section>
@@ -72,6 +88,8 @@ export default function ConnectionsPage() {
       : null,
   );
   const oauthReturn = isPlaidOAuthReturn(searchParams);
+  // Institution logos for the rows; the same shared list Add connection uses. A failed load just means no logos.
+  const catalog = useCatalog();
 
   const loadBrokerStatus = useCallback(async () => {
     setStatusPending(true);
@@ -191,6 +209,7 @@ export default function ConnectionsPage() {
             type="button"
             variant="secondary"
             size="sm"
+            className="max-md:min-h-10"
             disabled={statusPending}
             icon={<AppIcon name="sync" size={16} className={statusPending ? 'animate-spin' : ''} />}
             onClick={refresh}
@@ -200,6 +219,7 @@ export default function ConnectionsPage() {
           <Button
             type="button"
             size="sm"
+            className="max-md:min-h-10"
             icon={<AppIcon name="plus" size={16} />}
             onClick={() => setAddOpen(true)}
           >
@@ -244,93 +264,106 @@ export default function ConnectionsPage() {
         </p>
       )}
 
-      <Bucket
-        id="investments"
-        title="Investments"
-        feeds="Feeds Holdings and Overview. Click a row for its accounts and actions."
-        actions={
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            loading={syncingHoldings}
-            icon={<AppIcon name="sync" size={16} />}
-            onClick={() => void syncAllHoldings()}
-          >
-            Sync holdings
-          </Button>
-        }
-      >
-        <ConnectionTable
-          label="Investment connections"
-          emptyHint='No investment accounts yet. Use "Add connection" and pick your broker, for example Wealthsimple or Zerodha.'
-        >
-          <PlaidInstitutions
-            purpose="investments"
-            refreshTrigger={refreshKey}
-            onHoldingsSynced={handleHoldingsSynced}
-            onAddConnection={() => setAddOpen(true)}
-          />
-          <QuestradeCard refreshTrigger={refreshKey} onChanged={(m) => setNotice(m)} />
-          <KiteConnectionCard
-            brokerStatus={brokerStatus}
-            statusPending={statusPending}
-            onHoldingsSynced={handleHoldingsSynced}
-            onConnectionChange={(connected) => {
-              if (connected) void loadBrokerStatus();
-            }}
-          />
-          <CasCard refreshTrigger={refreshKey} onChanged={(m) => setNotice(m)} />
-        </ConnectionTable>
-      </Bucket>
+      <ConnectionLogoProvider entries={catalog.entries}>
+        <ConnectionSummaryProvider>
+          <ConnectionSummaryStrip />
 
-      <Bucket
-        id="spending"
-        title="Spending"
-        feeds={
-          <>
-            Feeds the{' '}
-            <Link to="/spending" className="text-cp-accent underline underline-offset-2">
-              Spending dashboard
-            </Link>
-            . Transfers and card payments are left out of the totals.
-          </>
-        }
-        actions={
-          <>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              icon={<AppIcon name="file" size={16} />}
-              onClick={() => {
-                setImportBank(undefined);
-                setImportOpen(true);
-              }}
+          <Bucket
+            id="investments"
+            icon="holdings"
+            title="Investments"
+            feeds="Feeds Holdings and Overview. Click a row for its accounts and actions."
+            actions={
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="max-md:min-h-10"
+                loading={syncingHoldings}
+                icon={<AppIcon name="sync" size={16} />}
+                onClick={() => void syncAllHoldings()}
+              >
+                Sync holdings
+              </Button>
+            }
+          >
+            <ConnectionTable
+              label="Investment connections"
+              bucket="investments"
+              emptyHint='No investment accounts yet. Use "Add connection" and pick your broker, for example Wealthsimple or Zerodha.'
             >
-              Import statement
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              loading={syncingCards}
-              icon={<AppIcon name="sync" size={16} />}
-              onClick={() => void syncCards()}
+              <PlaidInstitutions
+                purpose="investments"
+                refreshTrigger={refreshKey}
+                onHoldingsSynced={handleHoldingsSynced}
+                onAddConnection={() => setAddOpen(true)}
+              />
+              <QuestradeCard refreshTrigger={refreshKey} onChanged={(m) => setNotice(m)} />
+              <KiteConnectionCard
+                brokerStatus={brokerStatus}
+                statusPending={statusPending}
+                onHoldingsSynced={handleHoldingsSynced}
+                onConnectionChange={(connected) => {
+                  if (connected) void loadBrokerStatus();
+                }}
+              />
+              <CasCard refreshTrigger={refreshKey} onChanged={(m) => setNotice(m)} />
+            </ConnectionTable>
+          </Bucket>
+
+          <Bucket
+            id="spending"
+            icon="wallet"
+            title="Spending"
+            feeds={
+              <>
+                Feeds the{' '}
+                <Link to="/spending" className="text-cp-accent underline underline-offset-2">
+                  Spending dashboard
+                </Link>
+                . Transfers and card payments are left out of the totals.
+              </>
+            }
+            actions={
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="max-md:min-h-10"
+                  icon={<AppIcon name="file" size={16} />}
+                  onClick={() => {
+                    setImportBank(undefined);
+                    setImportOpen(true);
+                  }}
+                >
+                  Import statement
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="max-md:min-h-10"
+                  loading={syncingCards}
+                  icon={<AppIcon name="sync" size={16} />}
+                  onClick={() => void syncCards()}
+                >
+                  Sync transactions
+                </Button>
+              </>
+            }
+          >
+            <ConnectionTable
+              label="Spending connections"
+              bucket="spending"
+              emptyHint='No banks or cards yet. Use "Add connection" and pick your bank or card.'
             >
-              Sync transactions
-            </Button>
-          </>
-        }
-      >
-        <ConnectionTable
-          label="Spending connections"
-          emptyHint='No banks or cards yet. Use "Add connection" and pick your bank or card.'
-        >
-          <PlaidInstitutions purpose="spending" refreshTrigger={refreshKey} onAddConnection={() => setAddOpen(true)} />
-          <GmailSpendingCard refreshTrigger={refreshKey} onReconnect={() => setAddOpen(true, 'gmail')} />
-        </ConnectionTable>
-      </Bucket>
+              <PlaidInstitutions purpose="spending" refreshTrigger={refreshKey} onAddConnection={() => setAddOpen(true)} />
+              <GmailSpendingCard refreshTrigger={refreshKey} onReconnect={() => setAddOpen(true, 'gmail')} />
+            </ConnectionTable>
+          </Bucket>
+        </ConnectionSummaryProvider>
+      </ConnectionLogoProvider>
 
       <AddConnectionModal
         key={addParam ?? 'closed'}

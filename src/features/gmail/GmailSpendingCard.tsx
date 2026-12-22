@@ -83,6 +83,7 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
         icon="mail"
         status="not-connected"
         statusLabel="Disconnected"
+        action={{ label: 'Reconnect', onClick: onReconnect }}
       >
         <p className="mb-3 text-sm text-cp-muted">
           Disconnected on {new Date(gone.at).toLocaleDateString()}. CapitalPulse no longer reads your bank alert emails.
@@ -183,6 +184,8 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
       icon="mail"
       accounts={`${bankTotal} bank${bankTotal === 1 ? '' : 's'}`}
       lastSynced={timeAgo(status.lastSyncAt)}
+      lastSyncedAt={status.lastSyncAt}
+      action={status.status === 'reconnect' ? { label: 'Reconnect', onClick: onReconnect } : undefined}
       status={needsUser ? 'attention' : 'connected'}
       statusLabel={status.status === 'reconnect' ? 'Reconnect needed' : status.status === 'error' ? 'Last check failed' : undefined}
       defaultOpen={status.status === 'reconnect'}

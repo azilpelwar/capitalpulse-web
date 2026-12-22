@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent } from 'react';
 import { useAuth } from '@/contexts/useAuth';
 import { AppIcon } from '@/design/Icons';
+import { SettingsSection } from '@/features/settings/SettingsSection';
 import { Button } from '@/components/ui/Button';
 import { getErrorMessage } from '@/lib/api/errors';
 
@@ -39,40 +40,42 @@ const ProfileSection = () => {
     setFormData(prev => ({ ...prev, name: e.target.value }));
   };
 
+  const initial = (formData.name.trim().charAt(0) || '?').toUpperCase();
+
   return (
-    <div className="bg-cp-card border border-cp-border rounded-cp-md p-6">
-      <h2 className="text-xl font-medium text-cp-text tracking-tight mb-6">Profile</h2>
-
-      <div className="space-y-4">
-        <div>
-          <label className="flex items-center gap-2 text-[13px] font-medium text-cp-muted mb-2">
-            <AppIcon name="user" size={16} color="currentColor" />
-            Name
-          </label>
-          {isEditing ? (
-            <input
-              type="text"
-              value={formData.name}
-              onChange={handleNameChange}
-              className="w-full px-3 py-2.5 bg-cp-canvas border border-cp-border rounded-cp text-cp-text focus:outline-none focus:ring-2 focus:ring-primary-300 focus:border-cp-accent"
-            />
-          ) : (
-            <p className="text-cp-text">{formData.name}</p>
-          )}
+    <SettingsSection id="profile" icon="user" title="Profile" description="Your sign-in details">
+      <div className="space-y-4 border-t border-cp-border pt-4">
+        <div className="flex items-center gap-4">
+          <span
+            aria-hidden
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-cp-accent-soft text-xl font-medium text-cp-accent"
+          >
+            {initial}
+          </span>
+          <dl className="min-w-0 flex-1">
+            <dt className="sr-only">Name</dt>
+            <dd className="text-base font-medium text-cp-text">
+              {isEditing ? (
+                <input
+                  type="text"
+                  aria-label="Name"
+                  value={formData.name}
+                  onChange={handleNameChange}
+                  className="w-full rounded-cp border border-cp-border bg-cp-canvas px-3 py-2.5 text-cp-text focus:border-cp-accent focus:outline-none focus:ring-2 focus:ring-primary-300"
+                />
+              ) : (
+                <span className="break-words">{formData.name}</span>
+              )}
+            </dd>
+            <dt className="sr-only">Email</dt>
+            <dd className="break-all text-[13px] text-cp-muted">{formData.email}</dd>
+          </dl>
         </div>
-
-        <div>
-          <label className="flex items-center gap-2 text-[13px] font-medium text-cp-muted mb-2">
-            <AppIcon name="mail" size={16} color="currentColor" />
-            Email
-          </label>
-          <p className="text-cp-text">{formData.email}</p>
-          <p className="text-xs text-cp-muted mt-1">
-            {SHOW_PROFILE_EDIT
-              ? 'Email cannot be changed. Contact support if needed.'
-              : 'To change your name, email or password, use Manage account in the avatar menu (top right).'}
-          </p>
-        </div>
+        <p className="text-xs text-cp-muted">
+          {SHOW_PROFILE_EDIT
+            ? 'Email cannot be changed. Contact support if needed.'
+            : 'To change your name, email or password, use Manage account in the avatar menu (top right).'}
+        </p>
 
         {SHOW_PROFILE_EDIT && (
           <div className="flex gap-3 pt-4">
@@ -107,7 +110,7 @@ const ProfileSection = () => {
           </div>
         )}
       </div>
-    </div>
+    </SettingsSection>
   );
 };
 

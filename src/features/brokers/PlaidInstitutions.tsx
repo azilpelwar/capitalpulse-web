@@ -13,6 +13,7 @@ import type {
   ConnectionPurpose,
   DisconnectedPlaidLink,
   OnHoldingsSynced,
+  PlaidAccount,
   PlaidInstitution,
   SyncResult,
 } from '@/types/broker';
@@ -29,6 +30,18 @@ interface PlaidInstitutionsProps {
   onAddConnection?: () => void;
 }
 
+
+/** "2 TFSA, RRSP": the count, then the account names while they fit on the line. */
+function AccountsCell({ accounts }: { accounts: PlaidAccount[] }) {
+  if (accounts.length === 0) return <>–</>;
+  const names = accounts.map((account) => normalizePlaidAccount(account).name).filter(Boolean);
+  return (
+    <span className="block truncate" title={names.join(', ')}>
+      <span className="font-medium text-cp-text">{accounts.length}</span>{' '}
+      <span>{names.length > 0 ? names.join(', ') : accounts.length === 1 ? 'account' : 'accounts'}</span>
+    </span>
+  );
+}
 
 /**
  * Connected Plaid institutions as rows of a ConnectionTable: one line each,
@@ -187,8 +200,10 @@ const PlaidInstitutions = ({
             testId={`plaid-row-${institution.item_id}`}
             name={institution.institution_name}
             via="Plaid"
-            accounts={`${accounts.length} account${accounts.length !== 1 ? 's' : ''}`}
+            accounts={<AccountsCell accounts={accounts} />}
+            accountCount={accounts.length}
             lastSynced={<SyncedAgo iso={lastSync} />}
+            lastSyncedAt={lastSync}
             status={broken ? 'attention' : 'connected'}
             statusLabel={institution.status === 'login_required' ? 'Sign-in needed' : broken ? 'Connection error' : undefined}
             defaultOpen={broken}
@@ -201,56 +216,56 @@ const PlaidInstitutions = ({
               </p>
             ) : null}
             {accounts.length > 0 ? (
-              <ul className="mb-4 divide-y divide-cp-border" aria-label={`${institution.institution_name} accounts`}>
+              <ul className="divide-y divide-cp-border border-b border-cp-border" aria-label={`${institution.institution_name} accounts`}>
                 {accounts.map((account, idx) => {
                   const { name: accountName, type: accountType } = normalizePlaidAccount(account);
                   return (
-                    <li key={idx} className="flex items-center justify-between gap-3 py-1 text-sm">
-                      <span className="text-cp-text">
+                    <li key={idx} className="flex items-center justify-between gap-3 py-2.5 text-sm first:pt-0">
+                      <span className="min-w-0 break-words font-medium text-cp-text">
                         {accountName}
                         {accountType ? ` (${accountType})` : ''}
                       </span>
                       {account.mask ? (
-                        <span className="tabular-nums text-cp-muted">••••{account.mask}</span>
+                        <span className="shrink-0 tabular-nums text-cp-muted">••••{account.mask}</span>
                       ) : null}
                     </li>
                   );
                 })}
               </ul>
             ) : (
-              <p className="mb-4 text-sm text-cp-muted">No accounts reported yet.</p>
+              <p className="border-b border-cp-border pb-3 text-sm text-cp-muted">No accounts reported yet.</p>
             )}
-            <div className="flex flex-wrap items-center gap-2">
-              {canSyncHoldings ? (
-                <Button
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 pt-3">
+              <span className="text-xs text-cp-muted">
+                {lastSync ? `Last synced ${new Date(lastSync).toLocaleString()}` : 'Not synced yet'}
+              </span>
+              <span className="flex flex-wrap items-center gap-2">
+                {canSyncHoldings ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="min-h-10 md:min-h-0"
+                    disabled={busy}
+                    loading={syncingItemId === institution.item_id}
+                    icon={<AppIcon name="sync" size={14} />}
+                    onClick={() => void handleSync(institution.item_id, institution.institution_name)}
+                  >
+                    Sync
+                  </Button>
+                ) : null}
+                <button
                   type="button"
-                  size="sm"
-                  variant="secondary"
                   disabled={busy}
-                  loading={syncingItemId === institution.item_id}
-                  icon={<AppIcon name="sync" size={14} />}
-                  onClick={() => void handleSync(institution.item_id, institution.institution_name)}
+                  onClick={() => void handleDisconnect(institution.item_id, institution.institution_name)}
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-cp border border-cp-border px-3 py-2 text-sm font-medium text-cp-loss transition-colors hover:border-cp-loss-border focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 disabled:cursor-not-allowed disabled:opacity-50 md:min-h-0"
                 >
-                  Sync
-                </Button>
-              ) : null}
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="text-cp-loss"
-                disabled={busy}
-                loading={disconnectingItemId === institution.item_id}
-                icon={<AppIcon name="trash" size={14} />}
-                onClick={() => void handleDisconnect(institution.item_id, institution.institution_name)}
-              >
-                Disconnect
-              </Button>
-              {lastSync ? (
-                <span className="ml-auto text-xs text-cp-muted">
-                  Last synced {new Date(lastSync).toLocaleString()}
-                </span>
-              ) : null}
+                  {disconnectingItemId === institution.item_id ? (
+                    <AppIcon name="spinner" size={14} className="motion-safe:animate-spin" />
+                  ) : null}
+                  Disconnect
+                </button>
+              </span>
             </div>
           </ConnectionRow>
         );
@@ -261,8 +276,10 @@ const PlaidInstitutions = ({
           testId={`plaid-disconnected-${d.ref}`}
           name={d.institution_name}
           via="Plaid"
+          lastSynced={<time dateTime={d.disconnected_at}>{new Date(d.disconnected_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</time>}
           status="not-connected"
           statusLabel="Disconnected"
+          action={onAddConnection ? { label: 'Reconnect', onClick: onAddConnection } : undefined}
         >
           <p className="mb-3 text-sm text-cp-muted">
             Disconnected on {new Date(d.disconnected_at).toLocaleDateString()}. Its accounts and data were removed. Add it

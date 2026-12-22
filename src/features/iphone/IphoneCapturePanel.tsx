@@ -13,6 +13,7 @@ import {
   type CreatedCaptureToken,
 } from './contract';
 import { QrCode } from './QrCode';
+import { SettingsSectionHeader } from '@/features/settings/SettingsSection';
 import { BankTextsStep, CheckStep, CopyButton, Step, WalletAutomationStep } from './setupSteps';
 
 interface IphoneCapturePanelProps {
@@ -159,16 +160,21 @@ export function IphoneCapturePanel({ now, pollMs = POLL_MS }: IphoneCapturePanel
   return (
     <section
       id="iphone"
-      className="rounded-cp-md border border-cp-border bg-cp-card p-5 md:p-6"
+      data-settings-section="iphone"
+      className="scroll-mt-32 rounded-cp-md border border-cp-border bg-cp-card p-5 sm:p-6 lg:scroll-mt-24"
       aria-labelledby="iphone-capture-title"
     >
-      <h2 id="iphone-capture-title" className="text-base font-medium tracking-tight text-cp-text">
-        iPhone: Apple Pay taps and bank texts
-      </h2>
-      <p className="mt-1 text-sm text-cp-muted">
-        Your iPhone tells CapitalPulse about each Apple Pay purchase within seconds. Useful for cards Plaid can't
-        connect. If Plaid or a statement later has the same purchase, it is counted once.
-      </p>
+      <SettingsSectionHeader
+        icon="bolt"
+        headingId="iphone-capture-title"
+        title="iPhone: Apple Pay taps and bank texts"
+        description={
+          <>
+            Your iPhone tells CapitalPulse about each Apple Pay purchase within seconds. Useful for cards Plaid can't
+            connect. If Plaid or a statement later has the same purchase, it is counted once.
+          </>
+        }
+      />
       {connected.length > 0 && !created ? (
         <p className="mt-3 text-sm text-cp-text" data-testid="capture-connected-summary">
           <span className="font-medium text-cp-gain">Connected:</span>{' '}
@@ -240,7 +246,7 @@ export function IphoneCapturePanel({ now, pollMs = POLL_MS }: IphoneCapturePanel
       </ol>
 
       <details className="mt-5 rounded-cp border border-cp-border p-4" open={!shortcutUrl}>
-        <summary className="cursor-pointer text-sm font-medium text-cp-text">Build it by hand</summary>
+        <summary className="cursor-pointer py-2.5 text-sm font-medium text-cp-text">Build it by hand</summary>
         <ol className="mt-4 space-y-4" aria-label="Build it by hand steps">
           <Step n={1} title="Apple Pay taps">
             <p>
