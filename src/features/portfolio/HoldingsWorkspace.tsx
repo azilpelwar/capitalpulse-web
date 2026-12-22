@@ -13,7 +13,7 @@ import { visibleInsights } from '@/design/insights';
 import { useDisplayCurrency } from '@/hooks/useDisplayCurrency';
 import { useElementWidth } from '@/hooks/useElementWidth';
 import { useInsightPreferences } from '@/hooks/useInsightPreferences';
-import { usePortfolioSparklines } from '@/hooks/usePortfolioSparklines';
+import { periodLabel, usePortfolioSparklines } from '@/hooks/usePortfolioSparklines';
 import type { CurrencyCode } from '@/types/currency';
 import type { Holding } from '@/types/portfolio';
 import {
@@ -153,7 +153,7 @@ export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete, onSet
   const accountGroups = useMemo(() => groupRows(rows, 'account'), [rows]);
   const summary = useMemo(() => summarize(rows), [rows]);
 
-  // One request for every 30-day line on the page; none while there is nothing to draw them for.
+  // One request for every price line on the page; none while there is nothing to draw them for.
   const sparklines = usePortfolioSparklines(all.length > 0);
 
   // Pages run over the grouped list, group after group.
@@ -175,6 +175,7 @@ export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete, onSet
       groupBy,
       showToday: facets.hasDayChange,
       showLine: sparklines.available,
+      linePeriod: periodLabel(sparklines.days),
       lineOf: sparklines.of,
       sectorScale,
       onEdit,

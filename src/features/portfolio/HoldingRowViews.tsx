@@ -23,9 +23,11 @@ export interface RowContext {
   currency: string;
   groupBy: GroupBy;
   showToday: boolean;
-  /** False when the 30-day lines cannot be had (older server): their column and cells are left out. */
+  /** The window of the price lines in words ("1 year"): their column heading. */
+  linePeriod: string;
+  /** False when the price lines cannot be had (older server): their column and cells are left out. */
   showLine: boolean;
-  /** The 30-day price line of a holding, by its `priceKey`. */
+  /** The price line of a holding, by its `priceKey`. */
   lineOf: (priceKey: string | null) => HoldingSparkline;
   sectorScale: DataColorScale;
   onEdit: (holding: Holding) => void;
@@ -269,7 +271,7 @@ export function HoldingsTableView({ rows, ctx, plan, sort, onSort, caption }: Ta
             </SortHeader>
             {has('line') && (
               <th scope="col" className={`${plainHeader} whitespace-nowrap text-right`}>
-                30 days
+                {ctx.linePeriod}
               </th>
             )}
             <th scope="col" className="px-2 text-right text-xs font-medium text-cp-muted">
@@ -386,7 +388,7 @@ export function HoldingCard({ row, ctx, framed = false }: { row: HoldingRow; ctx
         )}
         {texts.value[1] && <Fact label={`Value in ${row.currency}`}>{texts.value[1]}</Fact>}
         {ctx.showLine && (
-          <Fact label="30 days">
+          <Fact label={ctx.linePeriod}>
             <PriceLine line={ctx.lineOf(row.priceKey)} width={64} height={20} withPercent />
           </Fact>
         )}

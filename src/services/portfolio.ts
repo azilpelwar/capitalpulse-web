@@ -9,8 +9,8 @@ export const portfolioService = {
     });
   },
 
-  /** Daily closes of every security held, for the 30-day lines. One request for the whole portfolio. */
-  async getSparklines(days = 30): Promise<SparklinesResponse | undefined> {
+  /** Closes of every security held, for the one-year price lines (weekly points beyond 90 days). One request for the whole portfolio. */
+  async getSparklines(days = 365): Promise<SparklinesResponse | undefined> {
     return apiRequest<SparklinesResponse>(`/portfolio/sparklines?days=${days}`, {
       fallbackMessage: 'Failed to fetch price history',
       parseErrorBody: false,

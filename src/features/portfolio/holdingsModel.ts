@@ -72,7 +72,7 @@ export interface HoldingRow {
   gainBase: number | null;
   /** Percent over cost, from the holding's own currency. Null: cost unknown or not positive. */
   gainPercent: number | null;
-  /** Key of the holding's 30-day price line. Null: it has no daily price history. */
+  /** Key of the holding's price line. Null: it has no daily price history. */
   priceKey: string | null;
   /** Kind of account ("TFSA", "Added by hand"). Null: the API sent no account type field (older servers). */
   accountType: { key: string; label: string } | null;

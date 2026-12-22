@@ -16,7 +16,7 @@ interface LargestHoldingsProps {
   /** How many holdings the user has in all, for the "All N holdings" link. */
   holdingsCount?: number;
   limit?: number;
-  /** The 30-day price line of a security by its `priceKey`. Left out: no lines are drawn. */
+  /** The price line of a security by its `priceKey`. Left out: no lines are drawn. */
   lineOf?: (priceKey: string | null | undefined) => HoldingSparkline;
 }
 
@@ -100,7 +100,7 @@ export function LargestHoldings({ positions, currency, holdingsCount, limit = 5,
         })}
       </ul>
       <p className="m-0 text-xs leading-5 text-cp-muted">
-        {lineOf && <span className="hidden sm:inline">The line is the price over the last 30 days. </span>}
+        {lineOf && <span className="hidden sm:inline">The line is the price over the last year. </span>}
         Bar colour is the {bySector ? 'sector' : 'currency'}, so a wall of one colour means one{' '}
         {bySector ? 'sector' : 'currency'}.
       </p>
