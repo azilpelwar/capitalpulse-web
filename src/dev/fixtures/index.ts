@@ -24,6 +24,7 @@ import {
   plaidFixture,
   questradeStatusFixture,
 } from '@/dev/fixtures/connections';
+import { accountDeleteFixture, accountExportFixture } from '@/dev/fixtures/account';
 import { insightPreferencesGetFixture, insightPreferencesPostFixture } from '@/dev/fixtures/insights';
 import { analyticsFixture, exchangeRatesFixture, portfolioFixture } from '@/dev/fixtures/portfolio';
 import { spendingSummaryFixture, widgetTokensFixture } from '@/dev/fixtures/spending';
@@ -51,6 +52,10 @@ export const FIXTURES: readonly FixtureRoute[] = [
   // Insights
   get('/insights/preferences', insightPreferencesGetFixture),
   post('/insights/preferences', insightPreferencesPostFixture),
+
+  // Settings > Data and privacy
+  get('/account/export', accountExportFixture),
+  post('/account/delete', accountDeleteFixture),
 
   // AI Chat and Settings > Memories (existing feature mocks)
   any('/memories/*', memoriesFixture),

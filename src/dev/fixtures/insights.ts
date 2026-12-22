@@ -15,7 +15,20 @@ let preferences: InsightPreferences = { dismissed: [], muted: [] };
 
 const ACTIONS: readonly string[] = ['dismiss', 'mute', 'unmute', 'restore'];
 
-export const insightPreferencesGetFixture = (): InsightPreferences => preferences;
+let seeded = false;
+
+export const insightPreferencesGetFixture = ({ scenario }: FixtureRequest): InsightPreferences => {
+  // `?scenario=muted`: start with a few muted kinds (one unknown to the app) and dismissed cards,
+  // for Settings > Muted insights.
+  if (scenario === 'muted' && !seeded) {
+    seeded = true;
+    preferences = {
+      dismissed: ['price_increase:rec_sample:2026-11-05', 'concentration:2026-12'],
+      muted: ['renewal_due', 'fx_fee', 'weekend_spend_spike'],
+    };
+  }
+  return preferences;
+};
 
 export function insightPreferencesPostFixture({ body }: FixtureRequest): unknown {
   const { action, key } = (body ?? {}) as { action?: string; key?: string };

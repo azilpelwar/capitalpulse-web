@@ -23,6 +23,7 @@ import LandingPage from '@/features/marketing/LandingPage';
 import PrivacyPage from '@/features/marketing/PrivacyPage';
 import LoginPage from '@/features/auth/LoginPage';
 import SignupPage from '@/features/auth/SignupPage';
+import { AccountDeletedNotice } from '@/features/settings/AccountDeletedNotice';
 import { ComponentGallery } from '@/dev/ComponentGallery';
 import { DEV_SIGNED_IN, DEV_SIGNED_OUT, DEV_USER, installDevEnvironment } from '@/dev/devEnvironment';
 
@@ -119,6 +120,7 @@ export function DevApp() {
           />
           <Route path="*" element={<DevIndex />} />
         </Routes>
+        <AccountDeletedNotice />
       </CurrencyProvider>
     </BrowserRouter>
   );
