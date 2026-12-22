@@ -58,6 +58,8 @@ export type SparklineUnavailableReason = 'no_security' | 'no_prices';
 
 export interface SparklinesResponse {
   days: number;
+  /** `week`: the last close of each week (windows over 90 days). Missing on older servers. */
+  interval?: 'day' | 'week';
   series: Record<string, SparklineSeries>;
   unavailable: Record<string, SparklineUnavailableReason>;
 }

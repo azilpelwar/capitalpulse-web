@@ -12,7 +12,7 @@ import type { HoldingSparkline } from '@/hooks/usePortfolioSparklines';
 interface MoversCardProps {
   positions: readonly Position[];
   currency: string;
-  /** The 30-day price line of a security by its `priceKey`. Left out: no lines are drawn. */
+  /** The price line of a security by its `priceKey`. Left out: no lines are drawn. */
   lineOf?: (priceKey: string | null | undefined) => HoldingSparkline;
 }
 
@@ -87,7 +87,7 @@ function MoverList({ title, tone, movers, currency, empty, lineOf }: MoverListPr
                   </span>
                 </span>
                 {lineOf && (
-                  // The price over the last 30 days; its own colour says which way that went.
+                  // The price over the last year; its own colour says which way that went.
                   <span className="flex w-16 shrink-0 justify-end sm:w-20" data-mover-line>
                     <PriceLine line={lineOf(position.priceKey)} width={64} />
                   </span>

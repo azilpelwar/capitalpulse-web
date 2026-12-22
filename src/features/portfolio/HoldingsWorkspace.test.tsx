@@ -144,6 +144,7 @@ describe('HoldingsWorkspace', () => {
       groupBy: 'none',
       showToday: true,
       showLine: false,
+      linePeriod: '1 year',
       lineOf: () => ({ status: 'loading' }),
       sectorScale: createDataColorScale(['Technology', 'Energy']),
       onEdit: vi.fn(),
@@ -430,7 +431,7 @@ describe('HoldingsWorkspace', () => {
       makeHolding({ symbol: 'FUND', priceKey: null, institutionName: 'One' }),
     ];
 
-    it('draws a 30-day line per row from one request, and says why a row has none', async () => {
+    it('draws a price line per row from one request, and says why a row has none', async () => {
       getSparklines.mockResolvedValue(LINES);
       renderWorkspace('/portfolio?group=none', WITH_KEYS);
       // The same security in two accounts: two lines from the one series.
@@ -450,6 +451,28 @@ describe('HoldingsWorkspace', () => {
       expect(screen.queryByRole('table')).not.toBeInTheDocument();
       expect(screen.getAllByText('30 days')).toHaveLength(5);
       expect(getSparklines).toHaveBeenCalledTimes(1);
+    });
+
+    it('heads the column "1 year" for a one-year answer and says where a shorter history starts', async () => {
+      const recent = new Date(Date.now() - 100 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const old = new Date(Date.now() - 360 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      getSparklines.mockResolvedValue({
+        days: 365,
+        interval: 'week',
+        series: {
+          sec_up: { currency: 'CAD', points: [{ date: old, close: 100 }, { date: yesterday, close: 104.2 }] },
+          sec_down: { currency: 'CAD', points: [{ date: recent, close: 100 }, { date: yesterday, close: 91 }] },
+        },
+        unavailable: {},
+      });
+      renderWorkspace('/portfolio?group=none', WITH_KEYS);
+      expect(await screen.findAllByRole('img', { name: 'up 4.2% in 1 year' })).toHaveLength(2);
+      expect(screen.getByRole('columnheader', { name: '1 year' })).toBeInTheDocument();
+      // A holding whose stored history starts inside the window is described by its own span.
+      const short = screen.getByRole('img', { name: 'down 9.0% in 3 months' });
+      expect(short.closest('[data-price-line="ready"]')).toHaveAttribute('title', expect.stringMatching(/^Price history starts /));
+      expect(getSparklines).toHaveBeenCalledWith(365);
     });
 
     it('leaves the lines out entirely when the server has no sparklines endpoint', async () => {

@@ -500,7 +500,7 @@ export const ROUTES = [
     waitFor: 'text=No holdings yet',
     steps: [{ tap: 'role=button[name="Add your first holding"]' }, { expectVisible: 'role=dialog' }, { press: 'Escape' }],
   },
-  // Holdings review fixes (many holdings, wide numbers, pages, 30-day lines): scripts/ui-check.holdings.mjs
+  // Holdings review fixes (many holdings, wide numbers, pages, price lines): scripts/ui-check.holdings.mjs
   ...HOLDINGS_REVIEW_ROUTES,
   // ---- end Holdings page ----------------------------------------------------------------
   {

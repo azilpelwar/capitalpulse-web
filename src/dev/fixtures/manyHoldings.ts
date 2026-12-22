@@ -15,7 +15,7 @@
  *     for them (`displaySymbol`, `symbolIsSynthetic`, `name`)
  *   - numbers that are wide on screen: fund units with three decimals in the
  *     tens of thousands, a six-digit price, a quantity in the millions
- *   - `priceKey` for the 30-day lines: one per security (shared across accounts),
+ *   - `priceKey` for the price lines: one per security (shared across accounts),
  *     null for funds, bonds and cash (`sparklines.ts` builds the series)
  *   - holdings more than 10% below cost, in one account but not when merged
  */

@@ -5,7 +5,7 @@
  *   /dev/app/portfolio                  sectors, asset types, accounts and day changes present
  *   /dev/app/portfolio?scenario=plain   only the fields an older GET /portfolio sends (no sector,
  *                                       no asset type, no price key) and no sparklines endpoint:
- *                                       their controls, and the 30-day lines, must not appear
+ *                                       their controls, and the price lines, must not appear
  *   /dev/app/portfolio?scenario=empty   no holdings
  *
  * Everything here is made up.
@@ -49,7 +49,7 @@ function withExtras(holding: Holding): Holding {
     accountName: extra.accountName,
     dayChange,
     dayChangePercent: extra.day ?? null,
-    // Key of the holding's 30-day line (`sparklines.ts`); funds have none.
+    // Key of the holding's price line (`sparklines.ts`); funds have none.
     priceKey: samplePriceKey(holding),
   };
 }

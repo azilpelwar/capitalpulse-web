@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, renderHook, screen, waitFor } from '@testing-library/react';
 import { portfolioService } from '@/services/portfolio';
 import {
+  coveredDays,
   NO_LINE_REASON,
+  periodLabel,
   resetSparklinesCache,
   sparklineOf,
   usePortfolioSparklines,
@@ -29,7 +31,33 @@ afterEach(() => vi.useRealTimers());
 
 describe('sparklineOf', () => {
   it('finds the series of a holding by its priceKey', () => {
-    expect(sparklineOf(RESPONSE, 'sec_1')).toEqual({ status: 'ready', closes: [10, 11], currency: 'CAD', days: 30 });
+    expect(sparklineOf(RESPONSE, 'sec_1')).toEqual({ status: 'ready', closes: [10, 11], currency: 'CAD', days: 30, period: '30 days' });
+  });
+
+  it('describes a line by the span its closes really cover', () => {
+    const now = Date.parse('2026-12-22T12:00:00Z');
+    const year = (first: string): SparklinesResponse => ({
+      days: 365,
+      interval: 'week',
+      series: { sec_1: { currency: 'CAD', points: [{ date: first, close: 10 }, { date: '2026-12-18', close: 11 }] } },
+      unavailable: {},
+    });
+    // A full year: the first weekly point sits a few days inside the window.
+    expect(sparklineOf(year('2025-12-26'), 'sec_1', now)).toMatchObject({ period: '1 year', days: 365 });
+    expect(sparklineOf(year('2025-12-26'), 'sec_1', now)).not.toHaveProperty('since');
+    // Listed (or first recorded) three months ago: its own span, and where it starts.
+    expect(sparklineOf(year('2026-09-18'), 'sec_1', now)).toMatchObject({ period: '3 months', since: '2026-09-18' });
+    expect(sparklineOf(year('2026-12-01'), 'sec_1', now)).toMatchObject({ period: '22 days', since: '2026-12-01' });
+  });
+
+  it('puts a window into words', () => {
+    expect(periodLabel(365)).toBe('1 year');
+    expect(periodLabel(731)).toBe('2 years');
+    expect(periodLabel(180)).toBe('6 months');
+    expect(periodLabel(90)).toBe('3 months');
+    expect(periodLabel(30)).toBe('30 days');
+    expect(coveredDays(undefined, 365)).toBe(365);
+    expect(coveredDays('not a date', 365)).toBe(365);
   });
 
   it('says why a holding has no line', () => {
@@ -66,13 +94,26 @@ describe('usePortfolioSparklines', () => {
     await waitFor(() => expect(screen.getAllByText('sec_1:ready')).toHaveLength(20));
     expect(screen.getAllByText('sec_2:none')).toHaveLength(20);
     expect(getSparklines).toHaveBeenCalledTimes(1);
-    expect(getSparklines).toHaveBeenCalledWith(30);
+    expect(getSparklines).toHaveBeenCalledWith(365);
 
     // Another page, a moment later: still the same answer, no new request.
     const { result } = renderHook(() => usePortfolioSparklines());
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.available).toBe(true);
     expect(getSparklines).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks an older server, which refuses a one-year window, for the longest it has', async () => {
+    getSparklines.mockImplementation(async (days?: number) => {
+      if ((days ?? 0) > 90) throw Object.assign(new Error('Bad Request'), { status: 400 });
+      return { ...RESPONSE, days: 90 };
+    });
+    const { result } = renderHook(() => usePortfolioSparklines());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(getSparklines.mock.calls.map((call) => call[0])).toEqual([365, 90]);
+    expect(result.current.available).toBe(true);
+    expect(result.current.days).toBe(90);
+    expect(result.current.of('sec_1')).toMatchObject({ status: 'ready', period: '3 months' });
   });
 
   it('reports the lines as unavailable when the endpoint is missing (404) and does not hammer it', async () => {

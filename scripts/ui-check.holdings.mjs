@@ -1,6 +1,6 @@
 /**
  * UI check steps for the Holdings review fixes, on the large invented
- * portfolio (`?scenario=many`: wide numbers, fund names, unknown cost, 30-day
+ * portfolio (`?scenario=many`: wide numbers, fund names, unknown cost, price
  * lines with some missing).
  *
  *   npm run ui:check -- --only=portfolio-many,portfolio-plain,overview-many-lines --widths=360,430
@@ -334,15 +334,15 @@ async function linesAndNames({ page, viewport }) {
       lines: lines.length,
       up: lines.filter((svg) => svg.dataset.sparkline === 'up').length,
       down: lines.filter((svg) => svg.dataset.sparkline === 'down').length,
-      labelled: lines.every((svg) => /^(up|down) [\d.]+% in 30 days$|^level over 30 days$/.test(svg.getAttribute('aria-label') ?? '')),
+      labelled: lines.every((svg) => /^((up|down) [\d.]+% in|level over|(up|down) over) (1 year|\d+ (months|days))$/.test(svg.getAttribute('aria-label') ?? '')),
       strokes: [...new Set(lines.map((svg) => svg.querySelector('polyline')?.getAttribute('stroke')))],
       axes: lines.reduce((sum, svg) => sum + svg.querySelectorAll('line, text, rect').length, 0),
       reasons: [...new Set([...document.querySelectorAll(`${selector} [data-price-line="none"]`)].map((el) => el.getAttribute('title')))],
     };
   }, scope);
-  if (facts.lines < 10) throw new Error(`expected a 30-day line on most rows, found ${facts.lines}`);
+  if (facts.lines < 10) throw new Error(`expected a price line on most rows, found ${facts.lines}`);
   if (facts.up === 0 || facts.down === 0) throw new Error('expected lines that went up and lines that went down');
-  if (!facts.labelled) throw new Error('a line has no "up 4.2% in 30 days" style label');
+  if (!facts.labelled) throw new Error('a line has no "up 4.2% in 1 year" style label');
   if (facts.axes > 0) throw new Error('a sparkline has axis marks');
   if (!facts.strokes.includes('var(--cp-gain)') || !facts.strokes.includes('var(--cp-loss)')) throw new Error(`unexpected line colours: ${facts.strokes}`);
   if (!facts.reasons.includes('Prices not available yet')) throw new Error(`missing "Prices not available yet": ${facts.reasons}`);
@@ -401,7 +401,7 @@ export const HOLDINGS_REVIEW_ROUTES = [
     waitFor: 'text=Value shown',
     steps: [
       { expectHidden: 'svg[data-sparkline]' },
-      { expectNoText: '30 days' },
+      { expectNoText: '1 year' },
       { expectHidden: 'role=radio[name="Account type"]' },
       { expectText: /Showing 1 to 14 of 14/ },
       { expectHidden: 'role=button[name="Next page"]' },
@@ -412,7 +412,7 @@ export const HOLDINGS_REVIEW_ROUTES = [
     ],
   },
   {
-    // Overview: 30-day lines in Movers and Largest holdings, funds by name.
+    // Overview: price lines in Movers and Largest holdings, funds by name.
     name: 'overview-many-lines',
     path: '/dev/app/overview?scenario=many',
     waitFor: 'text=Largest holdings',

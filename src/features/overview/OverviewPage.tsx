@@ -300,7 +300,7 @@ function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps)
   );
   const hasCash = (allocation?.cash?.accounts?.length ?? 0) > 0;
   const hasPositions = model.positions.length > 0;
-  // One request for every 30-day line on the page; lines are left out when it cannot be had.
+  // One request for every price line on the page; lines are left out when it cannot be had.
   const sparklines = usePortfolioSparklines(model.complete && hasPositions);
   const lineOf = sparklines.available ? sparklines.of : undefined;
 

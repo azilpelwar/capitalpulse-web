@@ -43,7 +43,7 @@ export interface Position {
    * rather than its internal code). Missing on stand-in positions: use `symbol`.
    */
   title?: string;
-  /** Key of the security's 30-day price line (`GET /portfolio/sparklines`). Null or missing: it has none. */
+  /** Key of the security's price line (`GET /portfolio/sparklines`). Null or missing: it has none. */
   priceKey?: string | null;
   name: string | null;
   logoUrl: string | null;
