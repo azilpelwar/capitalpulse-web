@@ -25,7 +25,8 @@ function pick(group, radio) {
 
 /** The chart's headline follows the pointer: hover with a mouse, tap on a phone. */
 async function trendChartReadsADay({ page, viewport, expect }) {
-  const card = page.getByRole('region', { name: 'Net worth trend' });
+  // The chart sits in the hero card, beside the net worth.
+  const card = page.locator('section', { has: page.getByTestId('trend-headline') }).first();
   const headline = card.getByTestId('trend-headline');
   const today = (await headline.textContent())?.trim();
   const canvas = card.locator('canvas').first();
@@ -202,7 +203,8 @@ async function headerActions({ page, viewport, expect }) {
 export async function insightCardsUseFullWidth({ page }) {
   const problems = await page.evaluate(() => {
     const found = [];
-    for (const card of document.querySelectorAll('article[aria-labelledby]')) {
+    // Rows of a list in one card lay the sentence out beside its links where there is room: cards only.
+    for (const card of document.querySelectorAll('article[aria-labelledby]:not([data-variant="row"])')) {
       const sentence = card.querySelector('p');
       const title = card.querySelector('h3');
       if (!sentence || !title) continue;
@@ -229,7 +231,7 @@ export async function insightCardsUseFullWidth({ page }) {
 async function noRawKeysInLabels({ page }) {
   const raw = await page.evaluate(() => {
     const found = [];
-    const cards = [...document.querySelectorAll('section[aria-label="Where the money sits"] li, section[aria-label="Where the gain comes from"] li')];
+    const cards = [...document.querySelectorAll('section[aria-label="Where the money sits"] tbody tr')];
     for (const row of cards) {
       const label = row.querySelector('span.truncate')?.textContent?.trim() ?? '';
       if (/_/.test(label) || /^[a-z]/.test(label)) found.push(label);
@@ -245,7 +247,7 @@ async function noRawKeysInLabels({ page }) {
  * the Holdings tile, and a link to the full list.
  */
 async function mapWithManyHoldings({ page, viewport }) {
-  const card = page.getByRole('region', { name: 'Holdings map' });
+  const card = page.getByRole('region', { name: 'Holdings', exact: true });
   await card.scrollIntoViewIfNeeded();
   await card.locator('[data-tile]').first().waitFor({ state: 'visible' });
   const facts = await card.evaluate((node) => {
@@ -270,15 +272,13 @@ async function mapWithManyHoldings({ page, viewport }) {
   if (drawn !== facts.tiles.length) throw new Error(`the summary says ${drawn} boxes, the map has ${facts.tiles.length}`);
   if (drawn + others !== securities) throw new Error(`${drawn} + ${others} is not ${securities}`);
   if (holdings !== linked) throw new Error(`the summary says ${holdings} holdings, the link ${linked}`);
-  const tile = (await page.getByRole('region', { name: 'Holdings', exact: true }).locator('p').first().textContent())?.trim();
-  if (Number(tile) !== holdings) throw new Error(`the Holdings tile says ${tile}, the map ${holdings}`);
-  const note = (await page.getByRole('region', { name: 'Holdings', exact: true }).textContent()) ?? '';
-  if (!note.includes(`${securities} securities`)) throw new Error(`the Holdings tile does not say ${securities} securities: "${note}"`);
+  const counts = (await page.locator('[data-testid="overview-counts"]').textContent()) ?? '';
+  if (!counts.includes(`${holdings} holdings`)) throw new Error(`the hero says "${counts.trim()}", the map ${holdings} holdings`);
 }
 
 /** A small box has no label; its tooltip names it. */
 async function smallTileHasTooltip({ page, viewport, expect, shot }) {
-  const tiles = page.getByRole('region', { name: 'Holdings map' }).locator('[data-tile]');
+  const tiles = page.getByRole('region', { name: 'Holdings', exact: true }).locator('[data-tile]');
   const count = await tiles.count();
   const tile = tiles.nth(count - 1);
   await tile.scrollIntoViewIfNeeded();
@@ -294,8 +294,8 @@ async function smallTileHasTooltip({ page, viewport, expect, shot }) {
 }
 
 /**
- * The numbers Overview and Holdings both print are the same: holdings count,
- * top 5 share, and how many holdings are down more than 10%.
+ * The numbers Overview and Holdings both print are the same: holdings count
+ * and how many holdings are down more than 10%.
  */
 async function pagesAgree({ page }) {
   const read = async (patterns) => {
@@ -307,24 +307,22 @@ async function pagesAgree({ page }) {
   overviewUrl.search = '?scenario=many';
   await page.goto(overviewUrl.href);
   await page.locator('[data-testid="overview-headline"]').waitFor({ state: 'visible' });
-  await page.getByRole('region', { name: 'Holdings map' }).locator('[data-tile]').first().waitFor({ state: 'visible' });
   await page.getByText(/down more than 10%/).first().waitFor({ state: 'visible' });
   const overview = await read({
-    holdings: /(\d+) holdings · \d+ currenc/,
-    top: /top \d+: ([\d.]+)%/,
+    holdings: /(\d+) holdings · /,
     down: /(\d+) holdings? (?:is|are) down more than 10%/,
   });
   const holdingsUrl = new URL(overviewUrl.href);
   holdingsUrl.pathname = '/dev/app/portfolio';
   await page.goto(holdingsUrl.href);
   await page.locator('[data-testid="holdings-biggest"]').waitFor({ state: 'visible' });
-  await page.getByText(/more than 10% below cost/).first().waitFor({ state: 'visible' });
+  // The quick look counts the same holdings as the insight (which a phone keeps behind a toggle).
+  await page.getByText(/Down more than 10%/).first().waitFor({ state: 'visible' });
   const holdings = await read({
     holdings: /All (\d+) holdings in/,
-    top: /Top \d+ make up ([\d.]+)% of everything/,
-    down: /(\d+) holdings are more than 10% below cost/,
+    down: /Down more than 10%\s+(\d+)/,
   });
-  for (const key of ['holdings', 'top', 'down']) {
+  for (const key of ['holdings', 'down']) {
     if (overview[key] == null || overview[key] !== holdings[key]) {
       throw new Error(`Overview and Holdings disagree on ${key}: ${overview[key]} against ${holdings[key]}`);
     }
@@ -333,7 +331,7 @@ async function pagesAgree({ page }) {
 
 /** The map's link opens the full list. */
 async function mapLinkOpensHoldings({ page, viewport, expect }) {
-  const link = page.getByRole('region', { name: 'Holdings map' }).getByRole('link', { name: /See all \d+ holdings/ });
+  const link = page.getByRole('region', { name: 'Holdings', exact: true }).getByRole('link', { name: /See all \d+ holdings/ });
   await link.scrollIntoViewIfNeeded();
   await act(viewport, link);
   await expect.url(/\/dev\/app\/portfolio/);
@@ -373,36 +371,27 @@ async function touchTargets({ page, viewport }) {
 }
 
 /** The last control of the page can be scrolled clear of the fixed bottom bar and used. */
-async function lastControlIsReachable({ page, viewport, expect }) {
+async function lastControlIsReachable({ page, viewport }) {
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await page.waitForTimeout(150);
-  const last = page.locator(inGroup('Group gain by', 'Institution')).first();
+  const last = page.getByRole('region', { name: 'Holdings', exact: true }).getByRole('link', { name: /See (all \d+ holdings|the holding)/ });
   const box = await last.boundingBox();
   if (!box) throw new Error('the last control is not on the page');
   const covered = await page.evaluate(
     ({ x, y }) => {
       const top = document.elementFromPoint(x, y);
-      return top?.closest('[role="radio"]') ? null : (top?.tagName ?? 'nothing') + ' ' + (top?.className ?? '');
+      return top?.closest('a[href]') ? null : (top?.tagName ?? 'nothing') + ' ' + (top?.className ?? '');
     },
     { x: box.x + box.width / 2, y: box.y + box.height / 2 },
   );
   if (covered) throw new Error(`the last control is covered by ${covered}`);
-  if (viewport.mobile) await last.tap();
-  else await last.click();
-  await expect.visible(checked('Group gain by', 'Institution'));
-
-  // The very last row sits above the bottom bar too (the list just changed length).
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  await page.waitForTimeout(150);
-  const lastRow = page.getByRole('region', { name: 'Where the gain comes from' }).locator('li').last();
-  const row = await lastRow.boundingBox();
   const nav = await page.evaluate(() => {
     const bars = [...document.querySelectorAll('nav')].filter((node) => getComputedStyle(node).position === 'fixed');
     const bar = bars.find((node) => node.getBoundingClientRect().top > window.innerHeight / 2);
     return bar ? bar.getBoundingClientRect().top : null;
   });
-  if (row && nav != null && row.y + row.height > nav + 0.5) {
-    throw new Error(`the last row (bottom ${Math.round(row.y + row.height)}) is under the bottom bar (top ${Math.round(nav)})`);
+  if (viewport.mobile && nav != null && box.y + box.height > nav + 0.5) {
+    throw new Error(`the last control (bottom ${Math.round(box.y + box.height)}) is under the bottom bar (top ${Math.round(nav)})`);
   }
 }
 
@@ -436,24 +425,31 @@ export const OVERVIEW_ROUTES = [
       { tap: SHOW },
       { expectVisible: HIDE },
       // Net worth trend: every range, then read a day off the chart.
-      pick('Net worth range', '1M'),
-      pick('Net worth range', '3M'),
-      pick('Net worth range', '6M'),
+      pick('Chart range', '1M'),
+      pick('Chart range', '3M'),
+      pick('Chart range', '6M'),
       { wait: 400 },
       trendChartReadsADay,
-      pick('Net worth range', '1Y'),
+      pick('Chart range', '1Y'),
       // Where the money sits.
       pick('Split by', 'Institution'),
       { screenshot: 'split-institution' },
       pick('Split by', 'Account type'),
       pick('Split by', 'Currency'),
-      // Holdings map.
+      pick('Split by', 'Asset class'),
+      { expectVisible: '[data-testid="allocation-ring"]' },
+      // One Holdings card: movers, the largest, the map; one period switch for movers and map.
+      pick('Period', 'All time'),
+      pick('Period', '1 month'),
+      pick('Period', 'Today'),
+      pick('Holdings view', 'Largest'),
+      { expectHidden: 'role=radiogroup[name="Period"]' },
+      pick('Holdings view', 'Map'),
       mapTileOpensTooltip,
-      pick('Colour the map by', 'All time'),
-      pick('Colour the map by', 'Today'),
-      // Movers.
-      pick('Movers period', 'All time'),
-      pick('Movers period', 'Today'),
+      pick('Period', 'All time'),
+      pick('Period', 'Today'),
+      { screenshot: 'holdings-map' },
+      pick('Holdings view', 'Movers'),
       // Insights: menu, dismiss, mute.
       insightMenuAndDismiss,
       insightMute,
@@ -461,7 +457,6 @@ export const OVERVIEW_ROUTES = [
       // Bottom of the page.
       lastControlIsReachable,
       { screenshot: 'bottom' },
-      pick('Group gain by', 'Currency'),
       insightActionOpensHoldings,
       // Bottom bar (phone) / top nav (desktop) navigates.
       { tap: 'role=button[name="Spending"] >> visible=true' },
@@ -494,17 +489,22 @@ export const OVERVIEW_ROUTES = [
       { screenshot: 'account-type' },
       pick('Split by', 'Sector'),
       noRawKeysInLabels,
+      // A long split shows its largest rows; the rest sit behind "+N more".
+      pick('Split by', 'Institution'),
+      async function splitIsCapped({ page }) {
+        const rows = await page.getByRole('region', { name: 'Where the money sits' }).locator('tbody tr').count();
+        if (rows > 6) throw new Error(`Where the money sits lists ${rows} rows before "+N more"`);
+      },
+      { tap: 'role=region[name="Where the money sits"] >> role=button[name=/^\\+\\d+ more/]' },
+      noRawKeysInLabels,
+      { tap: 'role=region[name="Where the money sits"] >> role=button[name="Show fewer"]' },
       // The map.
+      pick('Holdings view', 'Map'),
       mapWithManyHoldings,
       mapTileOpensTooltip,
       smallTileHasTooltip,
-      pick('Colour the map by', 'All time'),
+      pick('Period', 'All time'),
       { screenshot: 'map-all-time' },
-      // Gain per institution: raw keys humanized, unknown cost left out and said.
-      pick('Group gain by', 'Institution'),
-      noRawKeysInLabels,
-      { expectText: 'no cost on record' },
-      { screenshot: 'gain' },
       // Hide amounts still masks everything.
       { tap: HIDE },
       noAmountsInText,
@@ -521,6 +521,7 @@ export const OVERVIEW_ROUTES = [
     steps: [
       pick('Split by', 'Sector'),
       { expectText: 'Unclassified' },
+      pick('Holdings view', 'Largest'),
       { scroll: 'text=Bar colour is the sector' },
       { screenshot: 'sector' },
     ],
@@ -532,10 +533,10 @@ export const OVERVIEW_ROUTES = [
     waitFor: '[data-testid="overview-headline"]',
     ignoreConsole: [/Failed to load holdings for the overview/, /Failed to load resource: the server responded with a status of 500/, /Failed to load portfolio|Failed to fetch portfolio/],
     steps: [
-      { expectText: 'Could not load your holdings for the map.' },
-      { expectVisible: 'role=region[name="Largest holdings"]' },
+      { expectText: 'Could not load every holding.' },
+      { expectVisible: 'role=region[name="Where the money sits"]' },
       { tap: 'role=button[name="Try again"]' },
-      { expectText: 'Could not load your holdings for the map.' },
+      { expectText: 'Could not load every holding.' },
     ],
   },
   {

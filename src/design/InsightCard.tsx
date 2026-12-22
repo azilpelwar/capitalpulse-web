@@ -82,6 +82,7 @@ export function InsightCard({
   return (
     <article
       aria-labelledby={titleId}
+      data-variant={variant}
       className={`flex min-w-0 flex-col ${
         variant === 'row'
           ? `border-t border-cp-border py-2.5 ${action || askAi ? 'pb-0.5' : ''}`

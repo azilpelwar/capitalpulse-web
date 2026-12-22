@@ -27,11 +27,13 @@ describe('InsightCard', () => {
     // Title row: icon, title, menu and dismiss.
     expect(titleRow).toContainElement(screen.getByRole('button', { name: 'More options' }));
     expect(titleRow).toContainElement(screen.getByRole('button', { name: 'Dismiss' }));
-    // The sentence and the links are children of the card itself, not of a column beside the icon.
+    // The sentence and the links sit under the title row (in a wrapper that takes no box of its own),
+    // not in a column beside the icon.
     const sentence = screen.getByText(/Together they are worth/);
-    expect(sentence.parentElement).toBe(card);
+    expect(sentence.parentElement).toHaveClass('contents');
+    expect(sentence.parentElement?.parentElement).toBe(card);
     expect(titleRow).not.toContainElement(sentence);
-    expect(screen.getByRole('link', { name: 'See them' }).parentElement?.parentElement).toBe(card);
+    expect(titleRow).not.toContainElement(screen.getByRole('link', { name: 'See them' }));
   });
 
   it('shows the title and the sentence', () => {

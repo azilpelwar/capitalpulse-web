@@ -108,8 +108,8 @@ function ShareBar({ row, scale }: { row: HoldingRow; scale: DataColorScale }) {
   );
 }
 
-function RowActions({ row, ctx, size }: { row: HoldingRow; ctx: RowContext; size: 'touch' | 'compact' }) {
-  const box = size === 'touch' ? 'h-10 w-10' : 'h-8 w-8';
+function RowActions({ row, ctx, size }: { row: HoldingRow; ctx: RowContext; size: 'touch' | 'compact' | 'snug' }) {
+  const box = size === 'touch' ? 'h-10 w-10' : size === 'snug' ? 'h-7 w-7' : 'h-8 w-8';
   return (
     <span className="inline-flex items-center gap-0.5">
       <button
@@ -328,7 +328,7 @@ export function HoldingsTableView({ rows, ctx, plan, sort, onSort, caption, part
                   </td>
                 )}
                 <td className="whitespace-nowrap px-2 py-2.5 text-right">
-                  <RowActions row={row} ctx={ctx} size="compact" />
+                  <RowActions row={row} ctx={ctx} size={plan.density === 'snug' ? 'snug' : 'compact'} />
                 </td>
               </tr>
             );

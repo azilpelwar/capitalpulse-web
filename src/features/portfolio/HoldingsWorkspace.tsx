@@ -321,21 +321,21 @@ export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete, onSet
         }
       />
 
-      <div className={`grid min-w-0 items-start gap-4 ${hasSide ? 'lg:grid-cols-[minmax(0,1fr)_280px]' : ''}`}>
+      <div className={`grid min-w-0 items-start gap-4 ${hasSide ? 'xl:grid-cols-[minmax(0,1fr)_248px]' : ''}`}>
         {hasSide && (
           // Beside the list on a wide screen; on a phone one folded row above it, so the list stays near the top.
-          <aside aria-label="Breakdown and what stands out" className="flex min-w-0 flex-col gap-3 lg:order-last">
+          <aside aria-label="Breakdown and what stands out" className="flex min-w-0 flex-col gap-3 xl:order-last">
             <button
               type="button"
               aria-expanded={sideOpen}
               aria-controls="holdings-side"
               onClick={() => setSideOpen((open) => !open)}
-              className="flex min-h-10 items-center justify-between gap-2 rounded-cp-md border border-cp-border bg-cp-card px-4 text-left text-[13px] font-medium text-cp-text lg:hidden"
+              className="flex min-h-10 items-center justify-between gap-2 rounded-cp-md border border-cp-border bg-cp-card px-4 text-left text-[13px] font-medium text-cp-text xl:hidden"
             >
               Breakdown and what stands out
               <AppIcon name="chevronDown" size={14} color="currentColor" className={sideOpen ? 'rotate-180' : ''} />
             </button>
-            <div id="holdings-side" className={`${sideOpen ? 'flex' : 'hidden'} min-w-0 flex-col gap-3 lg:flex`}>
+            <div id="holdings-side" className={`${sideOpen ? 'flex' : 'hidden'} min-w-0 flex-col gap-3 xl:flex`}>
               {rows.length > 0 && (
                 <HoldingsBreakdown
                   views={breakdown}

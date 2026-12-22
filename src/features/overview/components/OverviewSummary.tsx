@@ -135,8 +135,11 @@ export function OverviewSummary({ summary, allocation, performance, positions, l
             </dl>
           </>
         )}
-        <p className="m-0 text-[13px] text-cp-muted">
-          <Link to={holdingsHref()} className="rounded-md font-medium text-cp-accent hover:underline">
+        <p className="m-0 text-[13px] text-cp-muted" data-testid="overview-counts">
+          <Link
+            to={holdingsHref()}
+            className="inline-flex min-h-10 min-w-10 items-center rounded-md font-medium text-cp-accent hover:underline md:min-h-0 md:min-w-0"
+          >
             {count(holdingsCount, 'holding', 'holdings')}
           </Link>
           {[

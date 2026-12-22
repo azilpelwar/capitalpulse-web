@@ -5,7 +5,7 @@ import { CategoryDetail } from '@/features/spending/CategoryDetail';
 import type { SpendingMonthly } from '@/features/spending/periodContract';
 import { makePeriod } from '@/features/spending/periodTestFixtures';
 
-const visuals = { slot: () => 1 as const, label: (key: string) => key.charAt(0).toUpperCase() + key.slice(1) };
+const visuals = { slot: () => 1 as const, label: (key: string | null | undefined) => (key ? key.charAt(0).toUpperCase() + key.slice(1) : '') };
 
 const monthly: SpendingMonthly = {
   currency: 'CAD',
