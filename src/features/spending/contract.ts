@@ -189,15 +189,53 @@ export interface SpendingSyncResponse {
 export const WIDGET_TOKEN_HEADER = 'X-Widget-Token';
 
 /** Whether money to or from a payee counts as spending or income. */
-export type TreatAs = 'count' | 'leave_out';
+export type TreatAs = 'count' | 'leave_out' | 'refund';
+
+/** Payee name that stands for every payment to a person. */
+export const ALL_PEOPLE = '*';
 
 /** A payee whose money counts nowhere (GET /spending/categories). */
 export interface LeftOutPayee {
   payee: string;
   direction: 'debit' | 'credit';
+  /** What counting it makes it. */
+  countAs: 'spending' | 'income' | 'refund';
   currency: string;
   count: number;
   total: number;
   /** YYYY-MM-DD */
   lastDate: string;
 }
+
+export interface LeftOut {
+  payees: LeftOutPayee[];
+  /** Whether payments to people count as spending unless marked otherwise. */
+  countPeople: boolean;
+}
+
+export interface MatchSide {
+  id: string;
+  /** YYYY-MM-DD */
+  date: string;
+  description: string;
+  account: string;
+  source: string;
+}
+
+/** Two transactions the app treats, or might treat, as one (GET /spending/matches). */
+export interface SpendingMatch {
+  type: 'duplicate' | 'dropped' | 'card_payment' | 'transfer';
+  amount: number;
+  currency: string;
+  /** The one left out, or the money-out side. */
+  a: MatchSide;
+  /** null for an alert that never showed up on the account. */
+  b: MatchSide | null;
+}
+
+export interface SpendingMatches {
+  suggested: SpendingMatch[];
+  matched: SpendingMatch[];
+}
+
+export type MatchDecision = 'same' | 'separate';

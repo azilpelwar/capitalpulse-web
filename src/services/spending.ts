@@ -9,7 +9,11 @@ import {
   type CreateCategoryResponse,
   type CreatedWidgetToken,
   type DeleteCategoryResponse,
+  type LeftOut,
   type LeftOutPayee,
+  type MatchDecision,
+  type SpendingMatch,
+  type SpendingMatches,
   type RecategorizeResponse,
   type MerchantCategoryResponse,
   type RevokeWidgetTokenResponse,
@@ -65,12 +69,27 @@ export async function setPayeeTreatment(
 }
 
 /** Payees whose money counts nowhere; null when the backend doesn't have this yet. */
-export async function listLeftOut(signal?: AbortSignal): Promise<LeftOutPayee[] | null> {
-  const res = await apiRequest<{ leftOut?: LeftOutPayee[] }>('/spending/categories', {
+export async function listLeftOut(signal?: AbortSignal): Promise<LeftOut | null> {
+  const res = await apiRequest<{ leftOut?: LeftOutPayee[]; countPeople?: boolean }>('/spending/categories', {
     signal,
     fallbackMessage: 'Failed to load transfers',
   });
-  return res?.leftOut ?? null;
+  return res?.leftOut ? { payees: res.leftOut, countPeople: res.countPeople ?? true } : null;
+}
+
+/** What was matched automatically, and what needs the user's decision. */
+export async function listMatches(signal?: AbortSignal): Promise<SpendingMatches> {
+  const res = await apiRequest<SpendingMatches>('/spending/matches', { signal, fallbackMessage: 'Failed to load matches' });
+  return required(res, 'Failed to load matches');
+}
+
+/** Say whether two transactions are one. The answer also guides later matches. */
+export async function decideMatch(match: SpendingMatch, decision: MatchDecision): Promise<void> {
+  await apiRequest('/spending/matches', {
+    method: 'PUT',
+    body: { a: match.a.id, b: match.b?.id ?? null, decision },
+    fallbackMessage: 'Failed to save your answer',
+  });
 }
 
 /** Add a custom category. Rejects with the server's message on 400 / 409. */
@@ -173,6 +192,8 @@ export const spendingService = {
   getSpendingSummary,
   setPayeeTreatment,
   listLeftOut,
+  listMatches,
+  decideMatch,
   setMerchantCategory,
   createCategory,
   deleteCategory,

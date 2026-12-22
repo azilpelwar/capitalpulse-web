@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { CategoryKey, CustomCategory, SpendingTransaction } from '@/features/spending/contract';
+import type { CategoryKey, CustomCategory, LeftOutPayee, SpendingTransaction } from '@/features/spending/contract';
 import {
   CATEGORY_META,
   NEW_CATEGORY_VALUE,
@@ -25,7 +25,7 @@ interface RecentTransactionsProps {
   /** Re-categorise every transaction from this merchant. Rejects on failure. */
   onCategoryChange: (merchant: string, category: CategoryKey) => Promise<void>;
   /** Leave this payee out of spending. Hides "Not spending" when absent. */
-  onNotSpending?: (merchant: string) => Promise<void>;
+  onNotSpending?: (merchant: string, direction: LeftOutPayee['direction']) => Promise<void>;
   /** The user's own categories, listed after the built-in ones. */
   customCategories?: readonly CustomCategory[];
   /** Add a category; resolves to it, rejects with a user-facing message. Hides "New category" when absent. */
@@ -54,7 +54,7 @@ export function RecentTransactions({
     );
   }
 
-  const handleChange = async (txId: string, merchant: string, value: string) => {
+  const handleChange = async ({ id: txId, merchant, amount }: SpendingTransaction, value: string) => {
     if (value === NEW_CATEGORY_VALUE) {
       setError(null);
       setNewLabel('');
@@ -66,7 +66,7 @@ export function RecentTransactions({
     setSavingMerchant(merchant);
     setError(null);
     try {
-      if (leaveOut) await leaveOut(merchant);
+      if (leaveOut) await leaveOut(merchant, amount < 0 ? 'credit' : 'debit');
       else await onCategoryChange(merchant, value as CategoryKey);
     } catch {
       setError(`Couldn't update the category for ${merchant}. Try again.`);
@@ -148,7 +148,7 @@ export function RecentTransactions({
                 id={`cat-${tx.id}`}
                 value={tx.category}
                 disabled={savingMerchant !== null}
-                onChange={(e) => void handleChange(tx.id, tx.merchant, e.target.value)}
+                onChange={(e) => void handleChange(tx, e.target.value)}
                 className="text-sm rounded-cp border border-cp-border py-1.5 pl-2 pr-8"
               >
                 {SPENDING_CATEGORIES.map((c) => (
@@ -165,7 +165,11 @@ export function RecentTransactions({
                     ))}
                   </optgroup>
                 ) : null}
-                {onNotSpending && !refund ? <option value={NOT_SPENDING_VALUE}>Not spending (own transfer)</option> : null}
+                {onNotSpending ? (
+                  <option value={NOT_SPENDING_VALUE}>
+                    {refund ? 'Not a refund (payment or transfer)' : 'Not spending (own transfer)'}
+                  </option>
+                ) : null}
                 {onCreateCategory ? <option value={NEW_CATEGORY_VALUE}>+ New category…</option> : null}
               </select>
               <div

@@ -8,20 +8,22 @@ export function MoneyInPanel({
   moneyIn,
   currency,
   onNotIncome,
+  onRefund,
 }: {
   moneyIn: MoneyInView;
   currency: string;
   /** Leave this sender out of money in. Hides "Not income" when absent. */
   onNotIncome?: (payee: string) => Promise<void>;
+  /** Take this sender's money off spending. Hides "Refund" when absent. */
+  onRefund?: (payee: string) => Promise<void>;
 }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const leaveOut = async (payee: string) => {
-    if (!onNotIncome) return;
+  const mark = async (payee: string, save: (payee: string) => Promise<void>) => {
     setSaving(true);
     setError(null);
     try {
-      await onNotIncome(payee);
+      await save(payee);
     } catch {
       setError(`Couldn't update ${payee}. Try again.`);
     } finally {
@@ -56,11 +58,22 @@ export function MoneyInPanel({
                 <span className="block truncate text-xs text-cp-muted">{r.accountLabel}</span>
               </span>
               <span className="shrink-0 tabular-nums text-cp-gain">{formatMoney(r.amount, r.currency)}</span>
+              {onRefund && r.description ? (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void mark(r.description, onRefund)}
+                  aria-label={`${r.description} is a refund`}
+                  className="min-h-10 shrink-0 text-xs font-medium text-cp-accent hover:opacity-80 disabled:opacity-50"
+                >
+                  Refund
+                </button>
+              ) : null}
               {onNotIncome && r.description ? (
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => void leaveOut(r.description)}
+                  onClick={() => void mark(r.description, onNotIncome)}
                   aria-label={`${r.description} is not income`}
                   className="min-h-10 shrink-0 text-xs font-medium text-cp-accent hover:opacity-80 disabled:opacity-50"
                 >

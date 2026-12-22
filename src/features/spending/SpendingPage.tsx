@@ -9,7 +9,11 @@ import { AppIcon } from '@/design/Icons';
 import type {
   CategoryKey,
   CustomCategory,
+  LeftOut,
   LeftOutPayee,
+  MatchDecision,
+  SpendingMatch,
+  SpendingMatches,
   SpendingSource,
   TreatAs,
 } from '@/features/spending/contract';
@@ -24,6 +28,7 @@ import type { CategoryVisuals } from '@/features/spending/categoryVisualsContext
 import { DailySpendChart } from '@/features/spending/DailySpendChart';
 import { DateRangeControl } from '@/features/spending/DateRangeControl';
 import { LeftOutPanel } from '@/features/spending/LeftOutPanel';
+import { MatchesPanel } from '@/features/spending/MatchesPanel';
 import { MoneyInPanel } from '@/features/spending/MoneyInPanel';
 import type { PeriodSelection, RecurringSeries } from '@/features/spending/periodContract';
 import { PurchasesFrame } from '@/features/spending/PurchasesFrame';
@@ -136,7 +141,9 @@ export default function SpendingPage() {
   const [now] = useState(() => Date.now());
 
   /** null: not loaded, or the backend doesn't offer payee choices yet. */
-  const [leftOut, setLeftOut] = useState<LeftOutPayee[] | null>(null);
+  const [leftOut, setLeftOut] = useState<LeftOut | null>(null);
+  /** null: not loaded, or the backend doesn't offer matches yet. */
+  const [matches, setMatches] = useState<SpendingMatches | null>(null);
   const loadLeftOut = (signal?: AbortSignal) =>
     spendingService
       .listLeftOut(signal)
@@ -144,15 +151,23 @@ export default function SpendingPage() {
         if (!signal?.aborted) setLeftOut(list);
       })
       .catch(() => undefined);
+  const loadMatches = (signal?: AbortSignal) =>
+    spendingService
+      .listMatches(signal)
+      .then((list) => {
+        if (!signal?.aborted) setMatches(list);
+      })
+      .catch(() => undefined);
   useEffect(() => {
     const ctrl = new AbortController();
     void loadLeftOut(ctrl.signal);
+    void loadMatches(ctrl.signal);
     return () => ctrl.abort();
   }, []);
 
   /** Reload everything on the page. */
   const refetch = async () => {
-    await Promise.all([refetchSummary(), period.refetch(), recurring.refetch(), loadLeftOut()]);
+    await Promise.all([refetchSummary(), period.refetch(), recurring.refetch(), loadLeftOut(), loadMatches()]);
   };
 
   const handleSync = async () => {
@@ -179,6 +194,11 @@ export default function SpendingPage() {
 
   const handleMarkPayee = async (payee: string, direction: LeftOutPayee['direction'], treatAs: TreatAs) => {
     await spendingService.setPayeeTreatment(payee, direction, treatAs);
+    await refetch();
+  };
+
+  const handleDecideMatch = async (match: SpendingMatch, decision: MatchDecision) => {
+    await spendingService.decideMatch(match, decision);
     await refetch();
   };
 
@@ -546,7 +566,7 @@ export default function SpendingPage() {
                 transactions={list.rows}
                 currency={summary.currency}
                 onCategoryChange={handleCategoryChange}
-                onNotSpending={leftOut ? (merchant) => handleMarkPayee(merchant, 'debit', 'leave_out') : undefined}
+                onNotSpending={leftOut ? (merchant, direction) => handleMarkPayee(merchant, direction, 'leave_out') : undefined}
                 customCategories={summary.customCategories}
                 onCreateCategory={handleCreateCategory}
               />
@@ -562,13 +582,20 @@ export default function SpendingPage() {
                   moneyIn={view.moneyIn}
                   currency={view.currency}
                   onNotIncome={leftOut ? (payee) => handleMarkPayee(payee, 'credit', 'leave_out') : undefined}
+                  onRefund={leftOut ? (payee) => handleMarkPayee(payee, 'credit', 'refund') : undefined}
                 />
               </SectionCard>
             ) : null}
 
-            {leftOut && leftOut.length > 0 ? (
+            {matches && matches.suggested.length + matches.matched.length > 0 ? (
+              <SectionCard title="Matched transactions">
+                <MatchesPanel matches={matches} onDecide={handleDecideMatch} />
+              </SectionCard>
+            ) : null}
+
+            {leftOut ? (
               <SectionCard title="Not counted">
-                <LeftOutPanel payees={leftOut} onMark={handleMarkPayee} />
+                <LeftOutPanel leftOut={leftOut} onMark={handleMarkPayee} />
               </SectionCard>
             ) : null}
 
