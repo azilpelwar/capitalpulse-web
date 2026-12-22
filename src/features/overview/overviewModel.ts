@@ -341,7 +341,7 @@ export function mapTileCount(values: readonly number[], width: number, height: n
 
 // ---------------------------------------------------------------- movers
 
-export type MoverPeriod = 'today' | 'all';
+export type MoverPeriod = 'today' | 'month' | 'all';
 
 export interface Mover {
   position: Position;
@@ -354,12 +354,51 @@ export interface Movers {
   losing: Mover[];
 }
 
+/** A move over a period: the amount in the display currency and the percentage. */
+export interface Move {
+  amount: number | null;
+  percent: number | null;
+}
+
+/** Trading days in about one month: how far back the "1M" move looks. */
+export const MONTH_TRADING_DAYS = 21;
+
+/**
+ * The move of a position over the last month, from the daily closes of its
+ * price line (newest last). Null when the line is shorter than a month. The
+ * amount is what today's value gained or lost at that price change, so shares
+ * bought during the month count as if held throughout.
+ */
+export function monthMove(closes: readonly number[] | null | undefined, value: number): Move | null {
+  if (!closes || closes.length <= MONTH_TRADING_DAYS) return null;
+  const last = closes[closes.length - 1];
+  const base = closes[closes.length - 1 - MONTH_TRADING_DAYS];
+  if (!finite(last) || !finite(base) || base <= 0 || last <= 0) return null;
+  const ratio = last / base;
+  return { amount: value - value / ratio, percent: (ratio - 1) * 100 };
+}
+
+/** The move of one position for a period. `monthOf` supplies the one-month move. */
+export function moveOf(
+  position: Position,
+  period: MoverPeriod,
+  monthOf?: (position: Position) => Move | null,
+): Move {
+  if (period === 'today') return { amount: position.dayChange, percent: position.dayChangePercent };
+  if (period === 'month') return monthOf?.(position) ?? { amount: null, percent: null };
+  return { amount: position.pnl, percent: position.pnlPercent };
+}
+
 /** Largest gains and losses by amount for the period. Flat and unknown moves are left out. */
-export function buildMovers(positions: readonly Position[], period: MoverPeriod, limit = 3): Movers {
+export function buildMovers(
+  positions: readonly Position[],
+  period: MoverPeriod,
+  limit = 3,
+  monthOf?: (position: Position) => Move | null,
+): Movers {
   const moves: Mover[] = [];
   for (const position of positions) {
-    const amount = period === 'today' ? position.dayChange : position.pnl;
-    const percent = period === 'today' ? position.dayChangePercent : position.pnlPercent;
+    const { amount, percent } = moveOf(position, period, monthOf);
     // "All time" needs a cost: a holding with unknown cost has no gain to rank.
     if (period === 'all' && position.costKnown === false) continue;
     if (amount == null || !Number.isFinite(amount) || amount === 0) continue;
@@ -386,7 +425,7 @@ export function bestAndWorstToday(positions: readonly Position[]): { best: Posit
 
 // ---------------------------------------------------------------- splits
 
-export type SplitDimension = 'currency' | 'institution' | 'account' | 'sector';
+export type SplitDimension = 'currency' | 'institution' | 'account' | 'assetClass' | 'sector';
 
 export interface SplitRow {
   /** Stable key of the entity: what its colour follows. */
@@ -397,6 +436,14 @@ export interface SplitRow {
   percent: number;
   /** One sentence explaining the row, when its label needs it. */
   note?: string;
+  /**
+   * Unrealized gain of the holdings in the row, over those whose cost is
+   * known. Null or missing: no holding with a known cost sits in the row
+   * (a cash balance, or holdings that did not load).
+   */
+  gain?: number | null;
+  /** Gain as a percentage of the known cost. Null when nothing was invested. */
+  gainPercent?: number | null;
 }
 
 export interface Split {
@@ -434,23 +481,75 @@ export function sectorRows(positions: readonly Position[]): SplitRow[] {
   );
 }
 
+/** Name used for holdings with no asset class on record. */
+export const OTHER_ASSET_CLASS = 'Other';
+
+const matchKey = (value: string) => value.trim().toLowerCase().replace(/[\s_-]+/g, ' ');
+
+function assetClassOf(holding: OverviewHolding): string {
+  const raw = typeof holding.assetType === 'string' ? holding.assetType.trim() : '';
+  return raw || OTHER_ASSET_CLASS;
+}
+
+/** How a holding is matched to a row of each split. */
+const ROW_OF_HOLDING: Record<SplitDimension, (holding: OverviewHolding, currency: string) => string> = {
+  currency: (_holding, currency) => currency,
+  institution: (holding) => holdingAccountLabel(holding),
+  account: (holding) => describeAccountType(holding.accountType).key,
+  assetClass: (holding) => assetClassOf(holding),
+  sector: (holding) => cleanSector(holding.sector) ?? UNCLASSIFIED_SECTOR,
+};
+
+/** Value of each asset class (stock, fund, bond, whatever the API names), from the holdings. */
+function assetClassRows(lots: readonly HoldingLot[]): SplitRow[] {
+  return toRows(
+    lots.map((lot) => {
+      const name = assetClassOf(lot.holding);
+      return { key: matchKey(name), label: humanizeLabel(name), value: Math.max(0, lot.value) };
+    }),
+  );
+}
+
+/** Put the gain of the holdings behind each row on the row. */
+function withGains(dimension: SplitDimension, rows: SplitRow[], lots: readonly HoldingLot[]): SplitRow[] {
+  const gains = new Map<string, { gain: number; cost: number }>();
+  for (const lot of lots) {
+    if (!costKnown(lot)) continue;
+    const key = matchKey(ROW_OF_HOLDING[dimension](lot.holding, lot.currency));
+    const sum = gains.get(key) ?? { gain: 0, cost: 0 };
+    sum.gain += lot.gain as number;
+    sum.cost += lot.cost as number;
+    gains.set(key, sum);
+  }
+  return rows.map((row) => {
+    // The allocation API keys institutions by their raw name; holdings carry the label.
+    const found = gains.get(matchKey(row.key)) ?? gains.get(matchKey(row.label));
+    return found
+      ? { ...row, gain: found.gain, gainPercent: found.cost > 0 ? (found.gain / found.cost) * 100 : null }
+      : { ...row, gain: null, gainPercent: null };
+  });
+}
+
 /**
  * The ways to split the money that the data supports, in display order.
  * Currency, institution and account type come from the allocation API (cash
- * balances included); sector comes from the holdings and only when at least
- * one of them carries a sector.
+ * balances included); asset class and sector come from the holdings, sector
+ * only when at least one of them carries one. With `holdings`, every row also
+ * carries the unrealized gain of the holdings behind it.
  */
 export function buildSplits(
   allocation: Allocation | null | undefined,
   positions: readonly Position[],
   displayCurrency: string,
   convertAmount: ConvertAmount,
+  holdings: readonly OverviewHolding[] = [],
 ): Split[] {
   const converted = convertAllocationForDisplay(allocation, displayCurrency, convertAmount);
+  const lots = toLots(holdings, displayCurrency, convertAmount);
   const splits: Split[] = [];
 
   const add = (dimension: SplitDimension, rows: SplitRow[]) => {
-    if (rows.length > 0) splits.push({ dimension, rows });
+    if (rows.length > 0) splits.push({ dimension, rows: lots.length > 0 ? withGains(dimension, rows, lots) : rows });
   };
 
   add(
@@ -483,6 +582,9 @@ export function buildSplits(
       })),
     ),
   );
+  // Worth a view only when the holdings are of more than one kind.
+  const classes = assetClassRows(lots);
+  if (classes.length > 1) add('assetClass', classes);
   if (positions.some((position) => position.sector != null)) add('sector', sectorRows(positions));
 
   return splits;
@@ -499,71 +601,4 @@ export function foldRows(rows: readonly SplitRow[], limit: number): { rows: Spli
     percent: rest.reduce((sum, row) => sum + row.percent, 0),
   };
   return { rows: [...rows.slice(0, limit), other], folded: rest.length };
-}
-
-// ---------------------------------------------------------------- gain breakdown
-
-export interface GainRow {
-  key: string;
-  label: string;
-  /** Gain in the display currency, over the holdings whose cost is known. */
-  gain: number;
-  /** Money put in, in the display currency (known cost only). */
-  invested: number;
-  /** Holdings left out of `gain` because their cost is not known. */
-  unknownCostCount?: number;
-  /** Null when nothing was invested. */
-  returnPercent: number | null;
-  holdingsCount: number;
-}
-
-const returnOf = (gain: number, invested: number) => (invested > 0 ? (gain / invested) * 100 : null);
-
-/** Unrealized gain per holding currency, from the performance API. Largest gain first. */
-export function gainByCurrency(
-  performance: Performance | null | undefined,
-  displayCurrency: string,
-  convertAmount: ConvertAmount,
-): GainRow[] {
-  return (performance?.byCurrency ?? [])
-    .map((row) => {
-      const currency = String(row.currency || 'USD').toUpperCase();
-      const gain = convertAmount(row.pnl || 0, currency, displayCurrency);
-      const invested = convertAmount(row.invested || 0, currency, displayCurrency);
-      return {
-        key: currency,
-        label: formatAllocationLabel(currency, 'currency'),
-        gain,
-        invested,
-        returnPercent: returnOf(gain, invested),
-        holdingsCount: row.holdingsCount ?? 0,
-      };
-    })
-    .sort((a, b) => b.gain - a.gain);
-}
-
-/** Unrealized gain per place the holdings sit (institution, or broker for hand-entered ones). */
-export function gainByAccount(
-  holdings: readonly OverviewHolding[],
-  displayCurrency: string,
-  convertAmount: ConvertAmount,
-): GainRow[] {
-  const groups = new Map<string, GainRow>();
-  for (const lot of toLots(holdings, displayCurrency, convertAmount)) {
-    const label = holdingAccountLabel(lot.holding);
-    const row =
-      groups.get(label) ??
-      ({ key: label, label, gain: 0, invested: 0, returnPercent: null, holdingsCount: 0, unknownCostCount: 0 } satisfies GainRow);
-    if (costKnown(lot)) {
-      row.gain += lot.gain as number;
-      row.invested += lot.cost as number;
-    } else {
-      row.unknownCostCount = (row.unknownCostCount ?? 0) + 1;
-    }
-    row.holdingsCount += 1;
-    groups.set(label, row);
-  }
-  return [...groups.values()]
-    .map((row) => ({ ...row, returnPercent: returnOf(row.gain, row.invested) }))
-    .sort((a, b) => b.gain - a.gain || a.label.localeCompare(b.label));
 }

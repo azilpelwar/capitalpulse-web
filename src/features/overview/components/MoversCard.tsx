@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom';
 import { Logo } from '@/design/Logo';
 import { Segmented } from '@/design/Segmented';
 import { CardNote, OverviewCard, SEGMENTED_TOUCH } from '@/features/overview/components/OverviewCard';
-import { formatSignedMoney } from '@/features/overview/overviewFormat';
+import { formatSignedMoney, MOVERS_HINT } from '@/features/overview/overviewFormat';
 import { holdingsHref } from '@/features/overview/overviewInsights';
-import { buildMovers, type Mover, type MoverPeriod, type Position } from '@/features/overview/overviewModel';
+import { buildMovers, type Move, type Mover, type MoverPeriod, type Position } from '@/features/overview/overviewModel';
 import { PriceLine } from '@/features/portfolio/PriceLine';
 import type { HoldingSparkline } from '@/hooks/usePortfolioSparklines';
 
@@ -16,17 +16,42 @@ interface MoversCardProps {
   lineOf?: (priceKey: string | null | undefined) => HoldingSparkline;
 }
 
+const MOVERS_EMPTY: Record<MoverPeriod, string> = {
+  today: 'No moves recorded today yet.',
+  month: 'No month of price history yet.',
+  all: 'Nothing has moved yet.',
+};
+
+interface MoversBodyProps extends MoversCardProps {
+  period: MoverPeriod;
+  /** The one-month move of a position, for the "1M" period. */
+  monthOf?: (position: Position) => Move | null;
+  /** Rows per side. */
+  limit?: number;
+}
+
+/** The two lists without a card around them: `HoldingsCard` shows them under its own switches. */
+export function MoversBody({ positions, currency, lineOf, period, monthOf, limit = 3 }: MoversBodyProps) {
+  const { gaining, losing } = buildMovers(positions, period, limit, monthOf);
+  if (gaining.length === 0 && losing.length === 0) return <CardNote>{MOVERS_EMPTY[period]}</CardNote>;
+  return (
+    <div className="grid grid-cols-1 gap-x-8 gap-y-3 lg:grid-cols-2">
+      <MoverList title="Gaining" tone="text-cp-gain" movers={gaining} currency={currency} lineOf={lineOf} empty="Nothing is up." />
+      <MoverList title="Losing" tone="text-cp-loss" movers={losing} currency={currency} lineOf={lineOf} empty="Nothing is down." />
+    </div>
+  );
+}
+
 /** Biggest gains and losses by amount, today or since bought. Each row opens the holding. */
 export function MoversCard({ positions, currency, lineOf }: MoversCardProps) {
   const hasToday = positions.some((position) => position.dayChange != null && position.dayChange !== 0);
   const [picked, setPicked] = useState<MoverPeriod | null>(null);
   const period: MoverPeriod = picked ?? (hasToday ? 'today' : 'all');
-  const { gaining, losing } = buildMovers(positions, period);
 
   return (
     <OverviewCard
       title="Movers"
-      hint={period === 'today' ? 'Largest moves today, by amount.' : 'Largest unrealized gains and losses since you bought.'}
+      hint={MOVERS_HINT[period]}
       actions={
         hasToday && (
           <Segmented
@@ -42,14 +67,9 @@ export function MoversCard({ positions, currency, lineOf }: MoversCardProps) {
         )
       }
     >
-      {gaining.length === 0 && losing.length === 0 ? (
-        <CardNote>{period === 'today' ? 'No moves recorded today yet.' : 'Nothing has moved yet.'}</CardNote>
-      ) : (
-        <div className="flex flex-col gap-3">
-          <MoverList title="Gaining" tone="text-cp-gain" movers={gaining} currency={currency} lineOf={lineOf} empty="Nothing is up." />
-          <MoverList title="Losing" tone="text-cp-loss" movers={losing} currency={currency} lineOf={lineOf} empty="Nothing is down." />
-        </div>
-      )}
+      <div className="[&>div]:lg:grid-cols-1">
+        <MoversBody positions={positions} currency={currency} lineOf={lineOf} period={period} />
+      </div>
     </OverviewCard>
   );
 }

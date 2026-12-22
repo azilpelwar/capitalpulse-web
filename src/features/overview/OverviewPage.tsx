@@ -5,18 +5,14 @@ import NetWorthTrendChart, {
   NET_WORTH_CHART_HEIGHT,
 } from '@/features/overview/components/NetWorthTrendChart';
 import AllocationCard from '@/features/overview/components/AllocationCard';
-import HoldingsMap from '@/features/overview/components/HoldingsMap';
-import MoversCard from '@/features/overview/components/MoversCard';
+import HoldingsCard from '@/features/overview/components/HoldingsCard';
 import LargestHoldings from '@/features/overview/components/LargestHoldings';
-import GainBreakdown from '@/features/overview/components/GainBreakdown';
 import ExportButtons from '@/features/overview/components/ExportButtons';
 import { CardNote, OverviewCard } from '@/features/overview/components/OverviewCard';
 import {
   buildLots,
   buildPositions,
   buildSplits,
-  gainByAccount,
-  gainByCurrency,
   positionsFromAnalytics,
 } from '@/features/overview/overviewModel';
 import { buildPortfolioInsightFacts } from '@/features/overview/portfolioInsights';
@@ -35,7 +31,6 @@ import { Button } from '@/components/ui/Button';
 import { PageShell } from '@/design/PageShell';
 import { AppIcon } from '@/design/Icons';
 import { ICON_BUTTON_CLASS } from '@/design/ActionMenu';
-import { useInstitutionLogos } from '@/features/connections/useInstitutionLogos';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { GetStarted } from '@/components/onboarding/GetStarted';
 import { getErrorMessage, isAbortError } from '@/lib/api/errors';
@@ -81,7 +76,7 @@ async function loadOverviewAnalytics(
 }
 
 const DEFAULT_DESCRIPTION =
-  'Your total net worth across every currency, with allocation, movers and your largest holdings';
+  'Your net worth across every currency, where it sits and what moved';
 
 /** From this width the header has room for Export and Refresh as two icon buttons. */
 const ROOMY_HEADER = '(min-width: 480px)';
@@ -256,8 +251,6 @@ interface OverviewDashboardProps {
 function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps) {
   const { convertAmount } = useCurrency();
   const { summary, allocation, performance } = data;
-  // Institution logos come from the connections catalog, as on Holdings.
-  const logoFor = useInstitutionLogos();
 
   const model = useMemo(() => {
     const totals = convertMixedCurrencyTotals({
@@ -278,9 +271,7 @@ function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps)
       complete,
       positions,
       lots,
-      splits: buildSplits(allocation, complete ? positions : [], currency, convertAmount),
-      gainCurrency: gainByCurrency(performance, currency, convertAmount),
-      gainAccount: complete ? gainByAccount(holdings.holdings, currency, convertAmount) : [],
+      splits: buildSplits(allocation, complete ? positions : [], currency, convertAmount, complete ? holdings.holdings : []),
       // Insights need the whole portfolio; without it only the freshness rule can speak.
       facts: buildPortfolioInsightFacts({
         positions: complete ? positions : [],
@@ -313,62 +304,61 @@ function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps)
         positions={model.positions}
         lots={model.lots ?? undefined}
         currency={currency}
+        chart={
+          <NetWorthTrendChart
+            embedded
+            summary={summary}
+            allocation={allocation}
+            performance={performance}
+            currency={currency}
+          />
+        }
       />
 
-      <InsightList insights={insights} max={3} ariaLabel="Portfolio insights" />
+      <InsightList insights={insights} max={3} variant="rows" title="Worth a look" ariaLabel="Portfolio insights" />
 
-      <NetWorthTrendChart
-        summary={summary}
-        allocation={allocation}
-        performance={performance}
-        currency={currency}
-      />
+      <AllocationCard splits={model.splits} currency={currency} includesCash={hasCash} />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <AllocationCard splits={model.splits} currency={currency} includesCash={hasCash} />
-        {model.complete ? (
-          hasPositions && (
-            <HoldingsMap positions={model.positions} currency={currency} holdingsCount={model.lots?.length} />
-          )
-        ) : (
-          <OverviewCard title="Holdings map">
-            {holdings.status === 'loading' ? (
-              <div className="h-[360px] animate-pulse rounded-cp bg-cp-canvas lg:h-[400px]" data-testid="holdings-loading" />
-            ) : (
-              <CardNote>
-                Could not load your holdings for the map.{' '}
-                <button
-                  type="button"
-                  onClick={holdings.reload}
-                  className="inline-flex min-h-10 items-center bg-transparent font-medium text-cp-accent hover:underline"
-                >
-                  Try again
-                </button>
-              </CardNote>
-            )}
-          </OverviewCard>
-        )}
-      </div>
-
-      {hasPositions && (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <MoversCard positions={model.positions} currency={currency} lineOf={lineOf} />
-          <LargestHoldings
+      {model.complete ? (
+        hasPositions && (
+          <HoldingsCard
             positions={model.positions}
             currency={currency}
             lineOf={lineOf}
             holdingsCount={model.lots?.length ?? summary?.holdingsCount}
           />
-        </div>
+        )
+      ) : (
+        <OverviewCard title="Holdings">
+          {holdings.status === 'loading' ? (
+            <div className="h-[300px] animate-pulse rounded-cp bg-cp-canvas" data-testid="holdings-loading" />
+          ) : hasPositions ? (
+            // The holdings did not load: the largest ones still come from the analytics.
+            <>
+              <LargestHoldings embedded positions={model.positions} currency={currency} limit={6} />
+              <RetryNote onRetry={holdings.reload}>Could not load every holding.</RetryNote>
+            </>
+          ) : (
+            <RetryNote onRetry={holdings.reload}>Could not load your holdings.</RetryNote>
+          )}
+        </OverviewCard>
       )}
-
-      <GainBreakdown
-        byCurrency={model.gainCurrency}
-        byAccount={model.gainAccount}
-        currency={currency}
-        logoFor={logoFor}
-      />
     </div>
+  );
+}
+
+function RetryNote({ children, onRetry }: { children: string; onRetry: () => void }) {
+  return (
+    <CardNote>
+      {children}{' '}
+      <button
+        type="button"
+        onClick={onRetry}
+        className="inline-flex min-h-10 items-center bg-transparent font-medium text-cp-accent hover:underline"
+      >
+        Try again
+      </button>
+    </CardNote>
   );
 }
 

@@ -24,6 +24,8 @@ export interface InsightCardProps {
   onDismiss?: () => void;
   /** "Don't show this kind again". The overflow menu shows only when this is given. */
   onMute?: () => void;
+  /** 'row': no card of its own, for a list inside one card (`InsightList variant="rows"`). */
+  variant?: 'card' | 'row';
   className?: string;
 }
 
@@ -49,6 +51,7 @@ export function InsightCard({
   askAiLabel = 'Ask AI',
   onDismiss,
   onMute,
+  variant = 'card',
   className = '',
 }: InsightCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -79,9 +82,11 @@ export function InsightCard({
   return (
     <article
       aria-labelledby={titleId}
-      className={`flex min-w-0 flex-col rounded-cp-md border border-cp-border bg-cp-card p-4 ${
-        // The links bring their own (touch sized) height, so the card needs less room under them.
-        action || askAi ? 'pb-2' : ''
+      className={`flex min-w-0 flex-col ${
+        variant === 'row'
+          ? `border-t border-cp-border py-2.5 ${action || askAi ? 'pb-0.5' : ''}`
+          : // The links bring their own (touch sized) height, so the card needs less room under them.
+            `rounded-cp-md border border-cp-border bg-cp-card p-4 ${action || askAi ? 'pb-2' : ''}`
       } ${className}`}
     >
       {/* Title row: icon, title, controls. The sentence and links below span the whole card. */}
@@ -143,9 +148,9 @@ export function InsightCard({
         )}
       </div>
 
-      <p className="m-0 mt-1.5 text-[13px] leading-5 text-cp-muted">{sentence}</p>
+      <p className={`m-0 text-[13px] leading-5 text-cp-muted ${variant === 'row' ? 'md:pl-10' : 'mt-1.5'}`}>{sentence}</p>
       {(action || askAi) && (
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-0">
+        <div className={`mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-0 ${variant === 'row' ? 'md:pl-10' : ''}`}>
           {action &&
             (action.to ? (
               <Link to={action.to} onClick={action.onClick} className={linkClass}>

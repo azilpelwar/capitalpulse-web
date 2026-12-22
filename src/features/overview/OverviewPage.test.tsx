@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { StrictMode, type ReactNode } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import OverviewPage from '@/features/overview/OverviewPage';
 import { setAmountsHidden } from '@/design/amountVisibility';
@@ -95,7 +95,7 @@ describe('OverviewPage', () => {
     await waitFor(() => {
       expect(screen.getByTestId('overview-headline')).toBeInTheDocument();
     });
-    await waitFor(() => expect(screen.getByTestId('holdings-map')).toHaveTextContent('TOP,MID,LOW'));
+    const holdings = await screen.findByRole('region', { name: 'Holdings' });
 
     expect(fetchAllAnalytics).toHaveBeenCalledTimes(1);
     expect(fetchAllAnalytics.mock.calls[0]?.[0]).toBeInstanceOf(AbortSignal);
@@ -103,9 +103,18 @@ describe('OverviewPage', () => {
     expect(screen.getByTestId('overview-headline')).toHaveTextContent('₹100,000');
     expect(screen.getByTestId('net-worth-trend')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Where the money sits' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Movers' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Largest holdings' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Where the gain comes from' })).toBeInTheDocument();
+    // One Holdings card: movers first, the largest and the map behind its switch.
+    expect(within(holdings).getByRole('radio', { name: 'Movers' })).toBeChecked();
+    expect(within(holdings).getByRole('link', { name: 'See all 3 holdings' })).toHaveAttribute('href', '/portfolio');
+    expect(screen.queryByTestId('holdings-map')).not.toBeInTheDocument();
+    fireEvent.click(within(holdings).getByRole('radio', { name: 'Map' }));
+    expect(screen.getByTestId('holdings-map')).toHaveTextContent('TOP,MID,LOW');
+    // The sections the page no longer has.
+    for (const name of ['Movers', 'Largest holdings', 'Where the gain comes from', 'Largest holding']) {
+      expect(screen.queryByRole('region', { name })).not.toBeInTheDocument();
+    }
+    // The gain sits in the one allocation table.
+    expect(within(screen.getByRole('region', { name: 'Where the money sits' })).getByText('+₹20,000')).toBeInTheDocument();
     // Freshness replaces the generic description once data is in.
     expect(screen.getByText(/^Prices as of .*2026.* · FX as of .*2026/)).toBeInTheDocument();
     // Quick actions live in the header.
@@ -143,16 +152,18 @@ describe('OverviewPage', () => {
 
     renderPage();
 
-    await waitFor(() => expect(screen.getByText(/Could not load your holdings for the map/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/Could not load every holding/)).toBeInTheDocument());
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByTestId('overview-headline')).toHaveTextContent('₹100,000');
     // Lists fall back to the analytics top holdings; no insight is made from partial data.
-    expect(screen.getByRole('region', { name: 'Largest holdings' })).toHaveTextContent('TOP');
+    expect(screen.getByRole('region', { name: 'Holdings' })).toHaveTextContent('TOP');
     expect(screen.getByTestId('insights').children).toHaveLength(0);
 
     getPortfolio.mockResolvedValue(holdingsResponse);
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    await waitFor(() => expect(screen.getByTestId('holdings-map')).toHaveTextContent('TOP,MID,LOW'));
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Map' })).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('radio', { name: 'Map' }));
+    expect(screen.getByTestId('holdings-map')).toHaveTextContent('TOP,MID,LOW');
   });
 
   it('reloads analytics and holdings on Refresh', async () => {

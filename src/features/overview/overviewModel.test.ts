@@ -6,8 +6,7 @@ import {
   buildPositions,
   buildSplits,
   foldRows,
-  gainByAccount,
-  gainByCurrency,
+  monthMove,
   mapTileCount,
   MAP_RULES,
   positionsFromAnalytics,
@@ -184,32 +183,75 @@ describe('buildSplits', () => {
   });
 });
 
-describe('gain breakdown', () => {
-  it('converts gain per currency and works out the return', () => {
-    const rows = gainByCurrency(
-      { byCurrency: [{ currency: 'CAD', pnl: 10, invested: 100 }, { currency: 'USD', pnl: 30, invested: 100, holdingsCount: 2 }] },
-      'CAD',
-      convert,
-    );
-    expect(rows).toEqual([
-      { key: 'USD', label: 'USD', gain: 60, invested: 200, returnPercent: 30, holdingsCount: 2 },
-      { key: 'CAD', label: 'CAD', gain: 10, invested: 100, returnPercent: 10, holdingsCount: 0 },
-    ]);
-    expect(gainByCurrency(null, 'CAD', convert)).toEqual([]);
+describe('gain per row of a split', () => {
+  const held = [
+    holding({ symbol: 'A', institutionName: 'First Broker', pnl: 5, totalInvested: 50, assetType: 'stock', accountType: 'tfsa' }),
+    holding({ symbol: 'B', institutionName: 'First Broker', currency: 'USD', pnl: 10, totalInvested: 25, assetType: 'etf', accountType: 'TFSA' }),
+    holding({ symbol: 'C', broker: 'kite', pnl: -4, totalInvested: 0, assetType: 'stock' }),
+  ];
+  const splits = buildSplits(
+    {
+      byCurrency: [{ currency: 'CAD', value: 100 }, { currency: 'USD', value: 50 }],
+      byBroker: [{ broker: 'First Broker', value: 120 }, { broker: 'kite', value: 30 }, { broker: 'Savings Bank', value: 10 }],
+      byAccountType: [{ type: 'tfsa', value: 120 }],
+    },
+    buildPositions(held, 'CAD', convert),
+    'CAD',
+    convert,
+    held,
+  );
+  const rowsOf = (dimension: string) => splits.find((split) => split.dimension === dimension)?.rows ?? [];
+
+  it('puts the converted gain and return of the holdings behind a row on it', () => {
+    expect(rowsOf('institution').find((row) => row.label === 'First Broker')).toMatchObject({ gain: 25, gainPercent: 25 });
+    expect(rowsOf('institution').find((row) => row.label === 'Kite')).toMatchObject({ gain: -4, gainPercent: null });
+    expect(rowsOf('currency').find((row) => row.key === 'USD')).toMatchObject({ gain: 20, gainPercent: 40 });
+    expect(rowsOf('account')[0]).toMatchObject({ key: 'tfsa', gain: 25 });
   });
 
-  it('groups gain by where the holdings sit', () => {
-    const rows = gainByAccount(
-      [
-        holding({ symbol: 'A', institutionName: 'First Broker', pnl: 5, totalInvested: 50 }),
-        holding({ symbol: 'B', institutionName: 'First Broker', currency: 'USD', pnl: 10, totalInvested: 25 }),
-        holding({ symbol: 'C', broker: 'kite', pnl: -4, totalInvested: 0 }),
-      ],
+  it('has no gain for a row with no holding behind it, such as a cash balance', () => {
+    expect(rowsOf('institution').find((row) => row.label === 'Savings Bank')).toMatchObject({ gain: null, gainPercent: null });
+  });
+
+  it('adds an asset class view from whatever classes the holdings carry', () => {
+    expect(rowsOf('assetClass').map((row) => row.label).sort()).toEqual(['ETF', 'Stock']);
+    expect(rowsOf('assetClass').find((row) => row.label === 'ETF')).toMatchObject({ gain: 20 });
+    // One class only: the view would say nothing.
+    const single = buildSplits({ byCurrency: [{ currency: 'CAD', value: 1 }] }, [], 'CAD', convert, held.slice(0, 1));
+    expect(single.some((split) => split.dimension === 'assetClass')).toBe(false);
+  });
+
+  it('leaves gains off when the holdings are not given', () => {
+    const plain = buildSplits({ byCurrency: [{ currency: 'CAD', value: 100 }] }, [], 'CAD', convert);
+    expect(plain[0]?.rows[0]).not.toHaveProperty('gain');
+  });
+});
+
+describe('monthMove', () => {
+  const closes = (first: number, last: number, length = 30) =>
+    Array.from({ length }, (_, index) => (index === length - 1 ? last : first));
+
+  it('reads the move from the close a month of trading days back', () => {
+    expect(monthMove(closes(100, 110), 220)).toEqual({ amount: expect.closeTo(20, 6), percent: expect.closeTo(10, 6) });
+    expect(monthMove(closes(100, 80), 80)?.amount).toBeCloseTo(-20);
+  });
+
+  it('is unknown when the line is shorter than a month or has no usable price', () => {
+    expect(monthMove(closes(100, 110, 21), 220)).toBeNull();
+    expect(monthMove(closes(0, 110), 220)).toBeNull();
+    expect(monthMove(null, 220)).toBeNull();
+  });
+
+  it('ranks the one-month movers with it', () => {
+    const positions = buildPositions(
+      [holding({ symbol: 'UP', currentValue: 110 }), holding({ symbol: 'DOWN', currentValue: 90 }), holding({ symbol: 'NEW', currentValue: 50 })],
       'CAD',
       convert,
     );
-    expect(rows[0]).toEqual({ key: 'First Broker', label: 'First Broker', gain: 25, invested: 100, returnPercent: 25, holdingsCount: 2, unknownCostCount: 0 });
-    expect(rows[1]).toMatchObject({ label: 'Kite', gain: -4, returnPercent: null });
+    const month = (symbol: string) => (symbol === 'UP' ? closes(100, 110) : symbol === 'DOWN' ? closes(100, 90) : null);
+    const movers = buildMovers(positions, 'month', 3, (position) => monthMove(month(position.symbol), position.value));
+    expect(movers.gaining.map((m) => m.position.symbol)).toEqual(['UP']);
+    expect(movers.losing.map((m) => m.position.symbol)).toEqual(['DOWN']);
   });
 });
 
@@ -253,7 +295,6 @@ describe('labels from raw keys', () => {
     expect(labels('institution')).toEqual(['XQZT', 'Mutual Funds']);
     expect(labels('account')).toEqual(['Spousal RRSP', 'ETF']);
     expect(labels('sector')).toEqual(['Information Technology']);
-    expect(gainByAccount([holding({ symbol: 'A', broker: 'xqzt' })], 'CAD', convert)[0]?.label).toBe('XQZT');
   });
 
   it('calls a missing account type Other accounts and a hand-entered one Added by hand', () => {
@@ -312,9 +353,16 @@ describe('unknown cost', () => {
     const positions = buildPositions(holdings, 'CAD', convert);
     const movers = buildMovers(positions, 'all');
     expect([...movers.gaining, ...movers.losing].map((m) => m.position.symbol)).toEqual(['KNOWN', 'HALF']);
-    const rows = gainByAccount(holdings, 'CAD', convert);
-    expect(rows.find((r) => r.label === 'First Broker')).toMatchObject({ gain: 20, invested: 100, returnPercent: 20, holdingsCount: 2, unknownCostCount: 1 });
-    expect(rows.find((r) => r.label === 'Third Broker')).toMatchObject({ gain: 0, invested: 0, returnPercent: null, unknownCostCount: 1 });
+    const rows =
+      buildSplits(
+        { byBroker: [{ broker: 'First Broker', value: 300 }, { broker: 'Third Broker', value: 400 }] },
+        positions,
+        'CAD',
+        convert,
+        holdings,
+      ).find((split) => split.dimension === 'institution')?.rows ?? [];
+    expect(rows.find((r) => r.label === 'First Broker')).toMatchObject({ gain: 20, gainPercent: 20 });
+    expect(rows.find((r) => r.label === 'Third Broker')).toMatchObject({ gain: null, gainPercent: null });
   });
 
   it('still reads responses from before the cost fields could be null', () => {

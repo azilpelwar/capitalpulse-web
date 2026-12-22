@@ -18,6 +18,8 @@ interface LargestHoldingsProps {
   limit?: number;
   /** The price line of a security by its `priceKey`. Left out: no lines are drawn. */
   lineOf?: (priceKey: string | null | undefined) => HoldingSparkline;
+  /** Without a card around it: `HoldingsCard` shows it under its own switches. */
+  embedded?: boolean;
 }
 
 /**
@@ -25,7 +27,7 @@ interface LargestHoldingsProps {
  * as the holding is large (the first one fills the track) and takes the data
  * colour of its sector, or of its currency while sectors are not known.
  */
-export function LargestHoldings({ positions, currency, holdingsCount, limit = 5, lineOf }: LargestHoldingsProps) {
+export function LargestHoldings({ positions, currency, holdingsCount, limit = 5, lineOf, embedded = false }: LargestHoldingsProps) {
   const bySector = positions.some((position) => position.sector != null);
   const groupOf = (position: Position) =>
     bySector ? (position.sector ?? UNCLASSIFIED_SECTOR) : position.currency;
@@ -45,18 +47,8 @@ export function LargestHoldings({ positions, currency, holdingsCount, limit = 5,
   const largest = rows[0]?.value ?? 0;
   const total = holdingsCount ?? positions.length;
 
-  return (
-    <OverviewCard
-      title="Largest holdings"
-      actions={
-        <Link
-          to={holdingsHref()}
-          className="inline-flex min-h-10 items-center rounded-md text-[13px] font-medium text-cp-accent hover:underline"
-        >
-          All {total} {total === 1 ? 'holding' : 'holdings'}
-        </Link>
-      }
-    >
+  const body = (
+    <>
       <ul className="m-0 flex list-none flex-col p-0">
         {rows.map((position) => {
           const group = groupOf(position);
@@ -104,6 +96,23 @@ export function LargestHoldings({ positions, currency, holdingsCount, limit = 5,
         Bar colour is the {bySector ? 'sector' : 'currency'}, so a wall of one colour means one{' '}
         {bySector ? 'sector' : 'currency'}.
       </p>
+    </>
+  );
+  if (embedded) return body;
+
+  return (
+    <OverviewCard
+      title="Largest holdings"
+      actions={
+        <Link
+          to={holdingsHref()}
+          className="inline-flex min-h-10 items-center rounded-md text-[13px] font-medium text-cp-accent hover:underline"
+        >
+          All {total} {total === 1 ? 'holding' : 'holdings'}
+        </Link>
+      }
+    >
+      {body}
     </OverviewCard>
   );
 }
