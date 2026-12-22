@@ -1,4 +1,5 @@
 import { AppIcon } from '@/design/Icons';
+import { formatSyncedAgo } from '@/features/connections/connectionSummary';
 import { Logo } from '@/design/Logo';
 import { SectorIcon } from '@/design/EntityIcon';
 import {
@@ -27,27 +28,29 @@ interface HoldingsGroupsProps {
   isCollapsed: (group: HoldingGroup, index: number) => boolean;
   onToggle: (group: HoldingGroup, index: number) => void;
   logoFor: (institution: string | null | undefined) => string | undefined;
+  /** The time "updated 2 h ago" counts from. */
+  now: number;
 }
 
 function GroupMark({ group, logoFor, ctx }: { group: HoldingGroup; logoFor: HoldingsGroupsProps['logoFor']; ctx: RowContext }) {
   if (group.groupBy === 'account') {
-    return <Logo src={logoFor(group.institution)} name={group.institution ?? group.label} size="lg" />;
+    return <Logo src={logoFor(group.institution)} name={group.institution ?? group.label} size="sm" />;
   }
   if (group.groupBy === 'sector') {
     return (
       <SectorIcon
         name={group.label}
-        size="lg"
+        size="sm"
         slot={group.key === UNCLASSIFIED_KEY ? 'other' : ctx.sectorScale.slot(group.label)}
       />
     );
   }
-  if (group.groupBy === 'type' || group.groupBy === 'accountType') return <SectorIcon name={group.label} size="lg" />;
+  if (group.groupBy === 'type' || group.groupBy === 'accountType') return <SectorIcon name={group.label} size="sm" />;
   if (group.groupBy === 'currency') {
     return (
       <span
         aria-hidden="true"
-        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-cp-border bg-cp-canvas text-[11px] font-medium text-cp-muted"
+        className="inline-flex h-7 w-9 shrink-0 items-center justify-center rounded-md border border-cp-border bg-cp-card text-[11px] font-medium text-cp-muted"
       >
         {group.label}
       </span>
@@ -58,8 +61,8 @@ function GroupMark({ group, logoFor, ctx }: { group: HoldingGroup; logoFor: Hold
 
 function Stat({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="min-w-0">
-      <dt className="text-xs text-cp-muted">{label}</dt>
+    <div className="flex min-w-0 items-baseline gap-1.5">
+      <dt className="shrink-0 text-xs text-cp-muted">{label}</dt>
       <dd className="m-0 truncate text-[13px] font-medium tabular-nums text-cp-text">{children}</dd>
     </div>
   );
@@ -85,7 +88,17 @@ function GroupGain({ group, currency }: { group: HoldingGroup; currency: string 
   );
 }
 
-/** One card per group: header with the logo or icon and subtotals, then its rows. */
+/**
+ * The list as one card: the column header once, then each group as a slim
+ * subtotal row (name, count, freshness, value, share, today, gain) that folds
+ * its holdings away.
+ */
+/** "2 h ago", "yesterday", or a date as it is ("Dec 13"). */
+function updatedText(iso: string, now: number): string {
+  const text = formatSyncedAgo(iso, now);
+  return /\d/.test(text.charAt(text.length - 1)) || /^\D+ \d/.test(text) ? text : text.toLowerCase();
+}
+
 export function HoldingsGroups({
   groups,
   layout,
@@ -96,55 +109,77 @@ export function HoldingsGroups({
   isCollapsed,
   onToggle,
   logoFor,
+  now,
 }: HoldingsGroupsProps) {
+  const table = layout === 'table' && plan !== null;
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="min-w-0 overflow-hidden rounded-cp-md border border-cp-border bg-cp-card">
+      {table && (
+        <div className="border-b border-cp-border" data-testid="holdings-column-header">
+          <HoldingsTableView rows={[]} ctx={ctx} plan={plan} sort={sort} onSort={onSort} caption="Columns of the holdings below" part="header" />
+        </div>
+      )}
       {groups.map((group, index) => {
         const single = group.groupBy === 'none';
         const collapsed = !single && isCollapsed(group, index);
         const bodyId = `holdings-group-${index}`;
         const count = `${group.count} holding${group.count === 1 ? '' : 's'}`;
-        const toggle = (
-          <button
-            type="button"
-            aria-expanded={!collapsed}
-            aria-controls={bodyId}
-            aria-label={`${collapsed ? 'Show' : 'Hide'} ${group.label}`}
-            onClick={() => onToggle(group, index)}
-            className="inline-flex h-10 shrink-0 items-center gap-1 rounded-cp bg-transparent px-2 text-[13px] font-medium text-cp-accent hover:bg-cp-canvas"
-          >
-            {collapsed ? 'Show' : 'Hide'}
-            <AppIcon name="chevronDown" size={14} color="currentColor" className={collapsed ? '' : 'rotate-180'} />
-          </button>
+        const identity = (
+          <>
+            <GroupMark group={group} logoFor={logoFor} ctx={ctx} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium text-cp-text">{group.label}</span>
+              <span className="block truncate text-xs font-normal text-cp-muted">
+                {count}
+                {group.groupBy !== 'currency' && group.currencies.length > 0 ? ` · ${listWords(group.currencies)}` : ''}
+                {group.updatedAt && (
+                  <span data-testid="group-updated"> · updated {updatedText(group.updatedAt, now)}</span>
+                )}
+                {group.shown && (
+                  <span data-testid="group-shown">
+                    {' '}
+                    · {group.shown.from === group.shown.to ? `row ${group.shown.from}` : `rows ${group.shown.from} to ${group.shown.to}`} on this page
+                  </span>
+                )}
+              </span>
+            </span>
+          </>
         );
         return (
           <section
             key={group.key}
             aria-label={group.label}
             data-group={group.key}
-            className="min-w-0 overflow-hidden rounded-cp-md border border-cp-border bg-cp-card"
+            className="min-w-0 border-b border-cp-border last:border-b-0"
           >
-            <header className="flex flex-col gap-3 border-b border-cp-border px-4 py-3 last:border-b-0 lg:flex-row lg:items-center lg:gap-5">
-              <div className="flex min-w-0 items-center gap-3 lg:flex-1">
-                <GroupMark group={group} logoFor={logoFor} ctx={ctx} />
-                <div className="min-w-0 flex-1">
-                  <h2 className="m-0 truncate text-[15px] font-medium text-cp-text">{group.label}</h2>
-                  <p className="m-0 truncate text-xs text-cp-muted">
-                    {count}
-                    {group.groupBy !== 'currency' && group.currencies.length > 0
-                      ? ` · ${listWords(group.currencies)}`
-                      : ''}
-                    {group.shown && (
-                      <span data-testid="group-shown">
-                        {' '}
-                        · {group.shown.from === group.shown.to ? `row ${group.shown.from}` : `rows ${group.shown.from} to ${group.shown.to}`} on this page
-                      </span>
-                    )}
-                  </p>
-                </div>
-                {!single && <span className="lg:hidden">{toggle}</span>}
-              </div>
-              <dl className="m-0 grid grid-cols-2 gap-x-5 gap-y-2 sm:flex sm:flex-wrap sm:items-center">
+            <header
+              className={`flex flex-col gap-x-5 gap-y-1.5 bg-cp-canvas/60 px-3 py-2 lg:flex-row lg:items-center ${
+                collapsed ? '' : 'border-b border-cp-border'
+              }`}
+            >
+              <h2 className="m-0 flex min-w-0 items-center lg:flex-1">
+                {single ? (
+                  <span className="flex min-w-0 flex-1 items-center gap-2.5 text-left">{identity}</span>
+                ) : (
+                  <button
+                    type="button"
+                    aria-expanded={!collapsed}
+                    aria-controls={bodyId}
+                    aria-label={`${collapsed ? 'Show' : 'Hide'} ${group.label}`}
+                    onClick={() => onToggle(group, index)}
+                    className="flex min-h-10 min-w-0 flex-1 items-center gap-2.5 rounded-cp bg-transparent text-left hover:bg-cp-canvas"
+                  >
+                    <AppIcon
+                      name="chevronDown"
+                      size={14}
+                      color="currentColor"
+                      className={`shrink-0 text-cp-muted ${collapsed ? '-rotate-90' : ''}`}
+                    />
+                    {identity}
+                  </button>
+                )}
+              </h2>
+              <dl className="m-0 flex flex-wrap items-baseline gap-x-5 gap-y-1 pl-6 lg:pl-0">
                 <Stat label="Value">{wholeMoney(group.valueBase, ctx.currency)}</Stat>
                 <Stat label="Share">{percent(group.share)}</Stat>
                 {group.dayPercent !== null && (
@@ -156,7 +191,6 @@ export function HoldingsGroups({
                   <GroupGain group={group} currency={ctx.currency} />
                 </Stat>
               </dl>
-              {!single && <span className="hidden lg:block">{toggle}</span>}
             </header>
 
             {!collapsed && (
@@ -177,6 +211,7 @@ export function HoldingsGroups({
                     sort={sort}
                     onSort={onSort}
                     caption={`${group.label}: ${count}`}
+                    part="rows"
                   />
                 ) : (
                   <ul className="m-0 list-none divide-y divide-cp-border p-0">

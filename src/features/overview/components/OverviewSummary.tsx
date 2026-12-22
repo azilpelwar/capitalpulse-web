@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { HideAmountsToggle } from '@/design/HideAmountsToggle';
 import { SectorIcon } from '@/design/EntityIcon';
-import { Logo } from '@/design/Logo';
 import { dataColorVar, type DataSlot } from '@/design/dataColors';
 import { useDisplayCurrency } from '@/hooks/useDisplayCurrency';
 import type { Allocation, AnalyticsSummary, Performance } from '@/types/analytics';
@@ -10,12 +9,11 @@ import type { CurrencyCode } from '@/types/currency';
 import { convertMixedCurrencyTotals } from '@/utils/currencyTotals';
 import {
   formatMoney,
-  formatShare,
   formatSignedMoney,
   formatSignedPercent,
   gainLossClass,
 } from '@/features/overview/overviewFormat';
-import { bestAndWorstToday, lotsFromPositions, type Position } from '@/features/overview/overviewModel';
+import { lotsFromPositions, type Position } from '@/features/overview/overviewModel';
 import { concentrationOf, costStanding, type Lot } from '@/lib/portfolio/portfolioStats';
 import { holdingsHref } from '@/features/overview/overviewInsights';
 
@@ -31,6 +29,8 @@ interface OverviewSummaryProps {
    */
   lots?: readonly Lot[];
   currency?: CurrencyCode;
+  /** The chart shown beside the numbers, in the same card. */
+  chart?: ReactNode;
 }
 
 const INVESTMENTS_SLOT: DataSlot = 1;
@@ -39,11 +39,12 @@ const CASH_SLOT: DataSlot = 3;
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /**
- * Top of the Overview: the net worth with what it is made of, and four tiles
- * (today, total gain, holdings, largest holding). Every number comes from the
- * analytics and holdings APIs, converted per currency into the display currency.
+ * Top of the Overview, one card: the net worth, today's move, the total gain
+ * and what the net worth is made of, with the chart beside them. Every number
+ * comes from the analytics and holdings APIs, converted per currency into the
+ * display currency.
  */
-export function OverviewSummary({ summary, allocation, performance, positions, lots, currency }: OverviewSummaryProps) {
+export function OverviewSummary({ summary, allocation, performance, positions, lots, currency, chart }: OverviewSummaryProps) {
   const { displayCurrency, convertAmount } = useDisplayCurrency(currency);
   if (!summary) return null;
 
@@ -75,29 +76,13 @@ export function OverviewSummary({ summary, allocation, performance, positions, l
   const brokers = summary.brokersCount ?? 0;
   const investmentsShare = headline > 0 ? (totals.totalValue / headline) * 100 : 0;
 
-  const { best, worst } = bestAndWorstToday(positions);
-  const todayParts = [
-    best ? `Best: ${best.title ?? best.symbol} ${formatSignedPercent(best.dayChangePercent)}` : null,
-    worst ? `Worst: ${worst.title ?? worst.symbol} ${formatSignedPercent(worst.dayChangePercent)}` : null,
-  ].filter(Boolean);
-
-  const hasCost = standing.above + standing.below + standing.level > 0;
-  const largest = positions[0];
-  const { topCount } = numbers;
-
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <section
-        aria-label={hasCash ? 'Net worth' : 'Total value'}
-        className="flex min-w-0 flex-col gap-3.5 rounded-cp-md border border-cp-border bg-cp-card p-4 sm:p-5"
-      >
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="m-0 text-xs font-medium text-cp-muted">{hasCash ? 'Net worth' : 'Total value'}</h2>
-          <span className={`text-[13px] font-medium tabular-nums ${gainLossClass(dayPercent)}`}>
-            {dayPercent > 0 ? '▲ ' : dayPercent < 0 ? '▼ ' : ''}
-            {Math.abs(dayPercent).toFixed(2)}% today
-          </span>
-        </div>
+    <section
+      aria-label={hasCash ? 'Net worth' : 'Total value'}
+      className="grid min-w-0 grid-cols-1 rounded-cp-md border border-cp-border bg-cp-card lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]"
+    >
+      <div className="flex min-w-0 flex-col gap-3.5 p-4 sm:p-5">
+        <h2 className="m-0 text-xs font-medium text-cp-muted">{hasCash ? 'Net worth' : 'Total value'}</h2>
         <div className="flex items-center gap-1">
           <p
             data-testid="overview-headline"
@@ -108,6 +93,23 @@ export function OverviewSummary({ summary, allocation, performance, positions, l
           </p>
           <HideAmountsToggle variant="inline" size={16} className="[&>button]:h-10 [&>button]:w-10" />
         </div>
+
+        <dl className="m-0 grid grid-cols-2 gap-3">
+          <Stat label="Today">
+            <StatValue className={gainLossClass(totals.dayChange)}>
+              {formatSignedMoney(totals.dayChange, displayCurrency)}
+            </StatValue>
+            <StatNote>{formatSignedPercent(dayPercent, 2)} on the day</StatNote>
+          </Stat>
+          <Stat label="Total gain">
+            <StatValue className={gainLossClass(totals.totalPnl)}>
+              {formatSignedMoney(totals.totalPnl, displayCurrency)}
+            </StatValue>
+            <StatNote>
+              {formatSignedPercent(totals.returnPercentage)} on {formatMoney(totals.totalInvested, displayCurrency)} invested
+            </StatNote>
+          </Stat>
+        </dl>
 
         {hasCash && (
           <>
@@ -133,100 +135,49 @@ export function OverviewSummary({ summary, allocation, performance, positions, l
             </dl>
           </>
         )}
-        <p className="m-0 text-[13px] text-cp-muted">
+        <p className="m-0 text-[13px] text-cp-muted" data-testid="overview-counts">
+          <Link
+            to={holdingsHref()}
+            className="inline-flex min-h-10 min-w-10 items-center rounded-md font-medium text-cp-accent hover:underline md:min-h-0 md:min-w-0"
+          >
+            {count(holdingsCount, 'holding', 'holdings')}
+          </Link>
           {[
-            count(holdingsCount, 'holding', 'holdings'),
+            securitiesCount != null ? count(securitiesCount, 'security', 'securities') : null,
             currencies > 0 ? count(currencies, 'currency', 'currencies') : null,
             brokers > 0 ? count(brokers, 'broker', 'brokers') : null,
+            standing.unknown > 0 ? `${standing.unknown} with cost unknown` : null,
           ]
             .filter(Boolean)
-            .join(' · ')}
+            .map((part) => ` · ${part}`)
+            .join('')}
         </p>
-      </section>
-
-      <div className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4">
-        <Tile label="Today">
-          <TileValue className={gainLossClass(totals.dayChange)}>
-            {formatSignedMoney(totals.dayChange, displayCurrency)}
-          </TileValue>
-          <TileNote>
-            {todayParts.length > 0 ? todayParts.join(' · ') : `${formatSignedPercent(dayPercent, 2)} on the day`}
-          </TileNote>
-        </Tile>
-
-        <Tile label="Total gain">
-          <TileValue className={gainLossClass(totals.totalPnl)}>
-            {formatSignedMoney(totals.totalPnl, displayCurrency)}
-          </TileValue>
-          <TileNote>
-            {formatSignedPercent(totals.returnPercentage)} on {formatMoney(totals.totalInvested, displayCurrency)} invested
-          </TileNote>
-        </Tile>
-
-        <Tile label="Holdings">
-          <TileValue>{holdingsCount}</TileValue>
-          <TileNote>
-            {[
-              securitiesCount != null ? count(securitiesCount, 'security', 'securities') : null,
-              hasCost
-                ? `${standing.above} above cost · ${standing.below} below`
-                : [count(currencies, 'currency', 'currencies'), count(brokers, 'broker', 'brokers')].join(' · '),
-              standing.unknown > 0 ? `${standing.unknown} cost unknown` : null,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </TileNote>
-        </Tile>
-
-        {largest ? (
-          <Tile label="Largest holding">
-            <Link
-              to={holdingsHref({ q: largest.symbol })}
-              className="flex min-h-10 min-w-0 items-center gap-2 rounded-md text-cp-text hover:underline"
-            >
-              <Logo src={largest.logoUrl} name={largest.name ?? largest.symbol} size="sm" />
-              <span className="min-w-0 truncate text-lg font-medium leading-6 sm:text-[22px]">{largest.title ?? largest.symbol}</span>
-            </Link>
-            <TileNote>
-              {formatShare(largest.share)} of investments
-              {topCount > 1 ? ` · top ${topCount}: ${formatShare(numbers.topShare)}` : ''}
-            </TileNote>
-          </Tile>
-        ) : (
-          <Tile label="Return">
-            <TileValue className={gainLossClass(totals.returnPercentage)}>
-              {formatSignedPercent(totals.returnPercentage, 2)}
-            </TileValue>
-            <TileNote>Since you bought, across all holdings</TileNote>
-          </Tile>
-        )}
       </div>
-    </div>
-  );
-}
 
-function Tile({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <section
-      aria-label={label}
-      className="flex min-w-0 flex-col gap-1.5 rounded-cp-md border border-cp-border bg-cp-card p-3.5 sm:p-4"
-    >
-      <h3 className="m-0 text-xs font-medium text-cp-muted">{label}</h3>
-      {children}
+      {chart && (
+        <div className="min-w-0 border-t border-cp-border p-4 sm:p-5 lg:border-l lg:border-t-0">{chart}</div>
+      )}
     </section>
   );
 }
 
-function TileValue({ children, className = 'text-cp-text' }: { children: ReactNode; className?: string }) {
+function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <p className={`m-0 min-w-0 break-words text-lg font-medium leading-6 tabular-nums sm:text-[22px] sm:leading-7 ${className}`}>
-      {children}
-    </p>
+    <div role="group" aria-label={label} className="flex min-w-0 flex-col gap-0.5 border-l-2 border-cp-border pl-3">
+      <dt className="text-xs font-medium text-cp-muted">{label}</dt>
+      <dd className="m-0 flex min-w-0 flex-col gap-0.5">{children}</dd>
+    </div>
   );
 }
 
-function TileNote({ children }: { children: ReactNode }) {
-  return <p className="m-0 text-xs leading-[18px] text-cp-muted">{children}</p>;
+function StatValue({ children, className = 'text-cp-text' }: { children: ReactNode; className?: string }) {
+  return (
+    <span className={`min-w-0 break-words text-lg font-medium leading-6 tabular-nums sm:text-xl ${className}`}>{children}</span>
+  );
+}
+
+function StatNote({ children }: { children: ReactNode }) {
+  return <span className="text-xs leading-[18px] text-cp-muted">{children}</span>;
 }
 
 export default OverviewSummary;

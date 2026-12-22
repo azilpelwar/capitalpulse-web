@@ -9,7 +9,7 @@ import {
   formatSignedMoney,
   formatSignedPercent,
 } from '@/features/overview/overviewFormat';
-import { mapTileCount, type MoverPeriod, type Position } from '@/features/overview/overviewModel';
+import { mapTileCount, moveOf, type Move, type MoverPeriod, type Position } from '@/features/overview/overviewModel';
 import { holdingsHref } from '@/features/overview/overviewInsights';
 import { useElementWidth } from '@/hooks/useElementWidth';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -25,14 +25,25 @@ interface HoldingsMapProps {
   holdingsCount?: number;
   /** Fixed number of boxes. By default as many as stay legible at the map's width. */
   maxTiles?: number;
+  /** Set by `HoldingsCard`, which owns the period switch. */
+  period?: MoverPeriod;
+  /** The one-month move of a position, for the "1M" period. */
+  monthOf?: (position: Position) => Move | null;
+  /** Without a card around it: `HoldingsCard` shows it under its own switches. */
+  embedded?: boolean;
 }
 
 /** The map is taller where it has a wide card to itself beside it, so more boxes stay legible. */
-const MAP_HEIGHT = { phone: 360, wide: 400 } as const;
+const MAP_HEIGHT = { phone: 360, wide: 400, embedded: 300 } as const;
 const WIDE_SCREEN = '(min-width: 1024px)';
 
 /** |percent| where the tint steps up, per period. */
-const CHANGE_STEPS: Record<MoverPeriod, readonly [number, number]> = { today: [1, 3], all: [10, 30] };
+const CHANGE_STEPS: Record<MoverPeriod, readonly [number, number]> = { today: [1, 3], month: [4, 10], all: [10, 30] };
+const PERIOD_WORDS: Record<MoverPeriod, { hint: string; tooltip: string }> = {
+  today: { hint: 'today', tooltip: 'today' },
+  month: { hint: 'over the last month', tooltip: 'in a month' },
+  all: { hint: 'since you bought it', tooltip: 'since bought' },
+};
 /** Same strengths as the Treemap's gain / loss tints, lightest first. */
 const LEGEND_STRENGTHS = [18, 34, 54] as const;
 
@@ -47,13 +58,14 @@ const swatch = (color: string, strength: number) => `color-mix(in srgb, ${color}
  * the full list. The same security in several accounts is one box, so the
  * line also says how many holdings the boxes stand for.
  */
-export function HoldingsMap({ positions, currency, holdingsCount, maxTiles }: HoldingsMapProps) {
+export function HoldingsMap({ positions, currency, holdingsCount, maxTiles, period: givenPeriod, monthOf, embedded = false }: HoldingsMapProps) {
   const hasToday = positions.some((position) => position.dayChangePercent != null);
   const [picked, setPicked] = useState<MoverPeriod | null>(null);
-  const period: MoverPeriod = picked ?? (hasToday ? 'today' : 'all');
+  const period: MoverPeriod = givenPeriod ?? picked ?? (hasToday ? 'today' : 'all');
   const mapRef = useRef<HTMLDivElement>(null);
   const width = useElementWidth(mapRef);
-  const height = useMediaQuery(WIDE_SCREEN, false) ? MAP_HEIGHT.wide : MAP_HEIGHT.phone;
+  const wide = useMediaQuery(WIDE_SCREEN, false);
+  const height = embedded ? MAP_HEIGHT.embedded : wide ? MAP_HEIGHT.wide : MAP_HEIGHT.phone;
 
   const shown = positions.filter((position) => position.value > 0);
   const tileCount = mapTileCount(
@@ -71,8 +83,7 @@ export function HoldingsMap({ positions, currency, holdingsCount, maxTiles }: Ho
 
   // Not memoised: the labels hold money and must follow "hide amounts".
   const items: TreemapItem[] = head.map((position) => {
-    const percent = period === 'today' ? position.dayChangePercent : position.pnlPercent;
-    const amount = period === 'today' ? position.dayChange : position.pnl;
+    const { percent, amount } = moveOf(position, period, monthOf);
     const costUnknown = period === 'all' && position.costKnown === false;
     const accounts = position.lots ?? 1;
     return {
@@ -94,7 +105,7 @@ export function HoldingsMap({ positions, currency, holdingsCount, maxTiles }: Ho
             {costUnknown
               ? ' · Cost unknown'
               : amount != null &&
-                ` · ${formatSignedMoney(amount, currency)} ${period === 'today' ? 'today' : 'since bought'}`}
+                ` · ${formatSignedMoney(amount, currency)} ${PERIOD_WORDS[period].tooltip}`}
           </span>
           {accounts > 1 && <span className="block">In {accounts} accounts</span>}
         </>
@@ -113,27 +124,11 @@ export function HoldingsMap({ positions, currency, holdingsCount, maxTiles }: Ho
 
   const [low, high] = CHANGE_STEPS[period];
 
-  return (
-    <OverviewCard
-      title="Holdings map"
-      hint={`Box size is the share of your investments. Colour is the move ${
-        period === 'today' ? 'today' : 'since you bought it'
-      }.${merged ? ' A security held in several accounts is one box.' : ''}`}
-      actions={
-        hasToday && (
-          <Segmented
-            ariaLabel="Colour the map by"
-            options={[
-              { value: 'today', label: 'Today' },
-              { value: 'all', label: 'All time' },
-            ]}
-            value={period}
-            onChange={setPicked}
-            className={SEGMENTED_TOUCH}
-          />
-        )
-      }
-    >
+  const hint = `Box size is the share of your investments. Colour is the move ${PERIOD_WORDS[period].hint}.${
+    merged ? ' A security held in several accounts is one box.' : ''
+  }`;
+  const body = (
+    <>
       {items.length === 0 ? (
         <CardNote>No holdings to map yet.</CardNote>
       ) : (
@@ -190,6 +185,37 @@ export function HoldingsMap({ positions, currency, holdingsCount, maxTiles }: Ho
           </p>
         </>
       )}
+    </>
+  );
+  if (embedded) {
+    return (
+      <>
+        <p className="m-0 -mt-1.5 text-xs leading-5 text-cp-muted">{hint}</p>
+        {body}
+      </>
+    );
+  }
+
+  return (
+    <OverviewCard
+      title="Holdings map"
+      hint={hint}
+      actions={
+        hasToday && (
+          <Segmented
+            ariaLabel="Colour the map by"
+            options={[
+              { value: 'today', label: 'Today' },
+              { value: 'all', label: 'All time' },
+            ]}
+            value={period}
+            onChange={setPicked}
+            className={SEGMENTED_TOUCH}
+          />
+        )
+      }
+    >
+      {body}
     </OverviewCard>
   );
 }

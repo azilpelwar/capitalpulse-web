@@ -58,7 +58,7 @@ export function GetStarted({
         Once you have holdings, the Overview shows your total net worth, allocation, performance and
         top holdings, and{' '}
         <Link to="/chat" className="text-cp-accent underline underline-offset-2">
-          AI Chat
+          Ask AI
         </Link>{' '}
         can answer questions about them. You can already ask it general questions, like what a TFSA
         is.

@@ -54,3 +54,10 @@ export function formatDay(value: string): string {
     year: 'numeric',
   });
 }
+
+/** One line under the movers for each period. */
+export const MOVERS_HINT = {
+  today: 'Largest moves today, by amount.',
+  month: 'Largest moves over the last month at today\u2019s holdings, by amount.',
+  all: 'Largest unrealized gains and losses since you bought.',
+} as const;

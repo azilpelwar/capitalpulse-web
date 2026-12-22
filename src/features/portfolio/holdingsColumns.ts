@@ -57,7 +57,11 @@ export interface ColumnWidth {
   px: number;
 }
 
-export type TableDensity = 'wide' | 'narrow';
+/**
+ * 'snug' and 'compact' are for a list with a panel beside it: a narrower name
+ * and no share bar. 'snug' keeps the price line; 'compact' drops it too.
+ */
+export type TableDensity = 'wide' | 'narrow' | 'snug' | 'compact';
 
 export interface TablePlan {
   density: TableDensity;
@@ -73,7 +77,13 @@ export interface TablePlan {
 export const CH_PX = 8.9;
 /** Room the holding's name needs at the least. */
 export const HOLDING_MIN_PX = 220;
-export const LINE_WIDTH = { wide: 80, narrow: 64 } as const;
+export const LINE_WIDTH = { wide: 80, narrow: 64, snug: 48, compact: 48 } as const;
+/** The name gets less room in the compact table. */
+const HOLDING_COMPACT_PX = 190;
+/** With the price line kept beside a side panel, the name gives up a little more. */
+const HOLDING_SNUG_PX = 176;
+/** Two 28px icon buttons instead of two 32px ones. */
+const ACTIONS_SNUG_PX = 70;
 
 const HEADER_ICON = 20; // sort arrow and its gap
 const header = (label: string): number => textUnits(label, SMALL);
@@ -104,7 +114,7 @@ function widthsFor(rows: readonly RowTexts[], density: TableDensity): Record<Exc
     share: { ch: 6.5, px: CELL_PAD + 44 },
     gain: longest('Gain', (row) => pair(row.gain)),
     line: { ch: 0, px: LINE_WIDTH[density] + CELL_PAD },
-    actions: { ch: 0, px: 76 },
+    actions: { ch: 0, px: density === 'snug' ? ACTIONS_SNUG_PX : 76 },
   };
 }
 
@@ -112,13 +122,13 @@ function plan(rows: readonly RowTexts[], density: TableDensity, options: PlanOpt
   const all = widthsFor(rows, density);
   const columns = TABLE_COLUMNS.filter((column) => {
     if (column === 'today') return options.showToday;
-    if (column === 'line') return options.showLine;
+    if (column === 'line') return options.showLine && density !== 'compact';
     if (column === 'share') return density === 'wide';
     return true;
   });
   const widths: TablePlan['widths'] = {};
   let ch = 0;
-  let px = HOLDING_MIN_PX;
+  let px = density === 'snug' ? HOLDING_SNUG_PX : density === 'compact' ? HOLDING_COMPACT_PX : HOLDING_MIN_PX;
   for (const column of columns) {
     if (column === 'holding') continue;
     widths[column] = all[column];
@@ -136,14 +146,20 @@ function plan(rows: readonly RowTexts[], density: TableDensity, options: PlanOpt
 
 /**
  * The widest set of columns that fits `available` px, or null when not even
- * the narrow set fits (the caller then shows stacked rows). `available` 0
+ * the compact set fits (the caller then shows stacked rows). `available` 0
  * means "not measured yet": the wide set.
  */
 export function planTable(rows: readonly RowTexts[], available: number, options: PlanOptions): TablePlan | null {
   const wide = plan(rows, 'wide', options);
   if (!(available > 0) || wide.minWidth <= available) return wide;
   const narrow = plan(rows, 'narrow', options);
-  return narrow.minWidth <= available ? narrow : null;
+  if (narrow.minWidth <= available) return narrow;
+  if (options.showLine) {
+    const snug = plan(rows, 'snug', options);
+    if (snug.minWidth <= available) return snug;
+  }
+  const compact = plan(rows, 'compact', options);
+  return compact.minWidth <= available ? compact : null;
 }
 
 export function columnCss(width: ColumnWidth | undefined): string | undefined {

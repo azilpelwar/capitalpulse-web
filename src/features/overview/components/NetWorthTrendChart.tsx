@@ -41,6 +41,8 @@ interface NetWorthTrendChartProps {
   allocation?: Allocation;
   performance?: Performance | null;
   currency?: CurrencyCode;
+  /** Inside the Overview hero card: no card of its own around it. */
+  embedded?: boolean;
 }
 
 interface HistoryRequestResult {
@@ -60,7 +62,7 @@ function pointSource(point: NetWorthHistoryPoint): NetWorthPointSource {
  * never draws a made-up curve: with no history it says why instead.
  * The headline follows the pointer: hover, or tap on a phone, to read a day.
  */
-const NetWorthTrendChart = ({ summary, allocation, performance, currency }: NetWorthTrendChartProps) => {
+const NetWorthTrendChart = ({ summary, allocation, performance, currency, embedded = false }: NetWorthTrendChartProps) => {
   const { displayCurrency, convertAmount } = useDisplayCurrency(currency);
   const [range, setRange] = useState<HistoryRange>('1Y');
   const [result, setResult] = useState<HistoryRequestResult | null>(null);
@@ -169,15 +171,16 @@ const NetWorthTrendChart = ({ summary, allocation, performance, currency }: NetW
         : 'No history yet';
   // Cash balances have no history yet, so the chart and this total are investments only.
   const subtitle =
-    converted.cashValue !== 0 ? `${baseSubtitle} · Investments only, cash not included` : baseSubtitle;
+    converted.cashValue !== 0 ? `${baseSubtitle} · Cash balances are not in this line` : baseSubtitle;
 
   return (
     <OverviewCard
-      title="Net worth trend"
+      title="Investments over time"
       aria-busy={status === 'loading'}
+      className={embedded ? '!rounded-none !border-0 !bg-transparent !p-0' : ''}
       actions={
         <Segmented
-          ariaLabel="Net worth range"
+          ariaLabel="Chart range"
           size="md"
           options={RANGE_OPTIONS}
           value={range}
@@ -245,7 +248,7 @@ const NetWorthTrendChart = ({ summary, allocation, performance, currency }: NetW
             height={NET_WORTH_CHART_HEIGHT}
             positive={rangeUp}
             currency={displayCurrency}
-            ariaLabel={`Net worth over ${range}`}
+            ariaLabel={`Investments over ${range}`}
             onHover={onHover}
           />
           <p className="m-0 mt-2 text-xs text-cp-muted">

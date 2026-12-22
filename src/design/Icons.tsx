@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import type { IconType } from 'react-icons';
 import {
   LiaArrowDownSolid,
+  LiaArrowLeftSolid,
   LiaArrowRightSolid,
   LiaArrowUpSolid,
   LiaBellSolid,
@@ -45,6 +46,7 @@ import {
   LiaSunSolid,
   LiaSyncSolid,
   LiaTachometerAltSolid,
+  LiaExpandSolid,
   LiaTimesSolid,
   LiaTrashSolid,
   LiaUniversitySolid,
@@ -126,6 +128,8 @@ const ICON_MAP = {
   arrowDown: LiaArrowDownSolid,
   user: LiaUserSolid,
   arrowRight: LiaArrowRightSolid,
+  arrowLeft: LiaArrowLeftSolid,
+  expand: LiaExpandSolid,
   send: LiaPaperPlaneSolid,
   stop: LiaStopSolid,
   bell: LiaBellSolid,

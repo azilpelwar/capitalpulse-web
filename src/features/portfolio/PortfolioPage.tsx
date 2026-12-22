@@ -101,7 +101,7 @@ const PortfolioPage = () => {
         title="Holdings"
         description={
           holdingsCount > 0
-            ? `${holdingsCount} holding${holdingsCount === 1 ? '' : 's'} in ${accountsCount} account${accountsCount === 1 ? '' : 's'}. Filter, group and compare them, or add, edit and remove holdings here.`
+            ? `${holdingsCount} holding${holdingsCount === 1 ? '' : 's'} in ${accountsCount} account${accountsCount === 1 ? '' : 's'}`
             : 'Every stock and ETF you own. Add, edit or remove holdings here.'
         }
         actions={

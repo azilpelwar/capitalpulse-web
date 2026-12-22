@@ -38,6 +38,8 @@ interface HoldingsToolbarProps {
   institutionOf: (accountKey: string) => string | undefined;
   shownCount: number;
   totalCount: number;
+  /** Controls at the end of the first line (currency, export). */
+  trailing?: ReactNode;
 }
 
 const VIEW_OPTIONS: SegmentedOption<HoldingsView>[] = [
@@ -136,7 +138,10 @@ function ChipRow({ label, items }: { label: string; items: readonly ChipItem[] }
   );
 }
 
-/** Search, view, grouping, sort, filter chips and quick looks for the Holdings page. */
+/**
+ * One line of controls for the Holdings page: search, grouping, sort, the
+ * filter chips behind "Filters", and the view. Quick looks stay in sight.
+ */
 export function HoldingsToolbar({
   filters,
   onFiltersChange,
@@ -153,8 +158,11 @@ export function HoldingsToolbar({
   institutionOf,
   shownCount,
   totalCount,
+  trailing,
 }: HoldingsToolbarProps) {
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  // The chip rows sit behind "Filters". They start open when a link or an earlier choice set one of them.
+  const chipFilters = [filters.account, filters.sector, filters.type, filters.currency].filter((value) => value !== null).length;
+  const [filtersOpen, setFiltersOpen] = useState(chipFilters > 0);
   // The box keeps its own text so typing never waits on the URL; it follows the
   // URL again whenever the search changes from outside (Clear filters, a link).
   const [query, setQuery] = useState(filters.q);
@@ -166,7 +174,7 @@ export function HoldingsToolbar({
   const active = activeFilterCount(filters);
   const set = (patch: Partial<HoldingsFilters>) => onFiltersChange({ ...filters, ...patch });
 
-  const groupOptions: SegmentedOption<GroupBy>[] = [
+  const groupOptions: { value: GroupBy; label: string }[] = [
     { value: 'account', label: 'Account' },
     ...(facets.hasAccountTypes ? [{ value: 'accountType' as const, label: 'Account type' }] : []),
     ...(facets.hasSectors ? [{ value: 'sector' as const, label: 'Sector' }] : []),
@@ -220,10 +228,13 @@ export function HoldingsToolbar({
 
   const showRow = (list: readonly Facet[], value: string | null) => list.length > 1 || value !== null;
 
+  const control = 'flex min-w-0 max-w-full items-center gap-2';
+  const controlLabel = 'shrink-0 text-xs font-medium text-cp-muted';
+
   return (
-    <section aria-label="Find and arrange holdings" className="flex flex-col gap-3 rounded-cp-md border border-cp-border bg-cp-card p-4">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <label className="relative min-w-0 flex-[1_1_220px]">
+    <section aria-label="Find and arrange holdings" className="flex flex-col gap-2.5 rounded-cp-md border border-cp-border bg-cp-card px-4 py-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
+        <label className="relative min-w-0 flex-[1_1_120px]">
           <span className="sr-only">Search holdings</span>
           <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-cp-muted">
             <AppIcon name="search" size={16} color="currentColor" />
@@ -237,25 +248,30 @@ export function HoldingsToolbar({
               set({ q: event.target.value });
             }}
             placeholder="Search holdings"
-            className="h-10 w-full rounded-cp border border-cp-border bg-cp-canvas pl-9 pr-3 text-sm text-cp-text placeholder:text-cp-muted focus:border-cp-accent focus:outline-none"
+            className="h-10 w-full rounded-cp border border-cp-border bg-cp-canvas pl-9 pr-3 text-sm text-cp-text placeholder:text-cp-muted focus:border-cp-accent focus:outline-none md:h-9"
           />
         </label>
 
-        <div className="flex min-w-0 max-w-full items-center gap-2">
-          <span className="text-xs font-medium text-cp-muted">View</span>
-          <Segmented ariaLabel="View" options={VIEW_OPTIONS} value={view} onChange={onViewChange} className="[&>button]:min-h-10 md:[&>button]:min-h-8" />
-        </div>
-
         {view !== 'map' && (
-          <div className="flex min-w-0 max-w-full items-center gap-2">
-            <span className="shrink-0 text-xs font-medium text-cp-muted">Group by</span>
-            <Segmented ariaLabel="Group by" options={groupOptions} value={groupBy} onChange={onGroupByChange} className="[&>button]:min-h-10 md:[&>button]:min-h-8" />
-          </div>
+          <label className={control}>
+            <span className={controlLabel}>Group</span>
+            <Select
+              aria-label="Group by"
+              value={groupBy}
+              onChange={(event) => onGroupByChange(event.target.value as GroupBy)}
+            >
+              {groupOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          </label>
         )}
 
         {view !== 'map' && (
-          <label className="flex min-w-0 max-w-full items-center gap-2">
-            <span className="shrink-0 text-xs font-medium text-cp-muted">Sort</span>
+          <label className={control}>
+            <span className={controlLabel}>Sort</span>
             <Select
               value={knownSort ? sortValue : 'value-desc'}
               onChange={(event) => {
@@ -271,20 +287,82 @@ export function HoldingsToolbar({
             </Select>
           </label>
         )}
-      </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
           aria-expanded={filtersOpen}
           aria-controls="holdings-filter-panel"
           onClick={() => setFiltersOpen((open) => !open)}
-          className="inline-flex min-h-10 items-center gap-1.5 rounded-cp border border-cp-border bg-transparent px-3 text-[13px] font-medium text-cp-text md:hidden"
+          className={`inline-flex min-h-10 items-center gap-1.5 rounded-cp border px-3 text-[13px] font-medium md:min-h-9 ${
+            chipFilters > 0 ? 'border-cp-accent bg-cp-accent-soft text-cp-accent' : 'border-cp-border bg-transparent text-cp-text hover:border-cp-border-strong'
+          }`}
         >
           <AppIcon name="filter" size={14} color="currentColor" />
-          Filters{active > 0 ? ` · ${active}` : ''}
+          Filters{chipFilters > 0 ? ` · ${chipFilters}` : ''}
           <AppIcon name="chevronDown" size={14} color="currentColor" className={filtersOpen ? 'rotate-180' : ''} />
         </button>
+
+        <Segmented ariaLabel="View" options={VIEW_OPTIONS} value={view} onChange={onViewChange} className="[&>button]:min-h-10 md:[&>button]:min-h-8" />
+
+        {trailing}
+      </div>
+
+      {filtersOpen && (
+        <div id="holdings-filter-panel" className="flex min-w-0 flex-col gap-2 border-t border-cp-border pt-2.5">
+          {showRow(facets.accounts, filters.account) && (
+            <ChipRow
+              label="Account"
+              items={chips('account', facets.accounts, (facet) => (
+                <Logo src={logoFor(institutionOf(facet.key))} name={facet.label} size="xs" />
+              ))}
+            />
+          )}
+          {facets.hasSectors && showRow(facets.sectors, filters.sector) && (
+            <ChipRow
+              label="Sector"
+              items={chips('sector', facets.sectors, (facet) => (
+                <SectorIcon
+                  name={facet.label}
+                  size="sm"
+                  slot={facet.key === UNCLASSIFIED_KEY ? 'other' : sectorScale.slot(facet.label)}
+                />
+              ))}
+            />
+          )}
+          {facets.hasTypes && showRow(facets.types, filters.type) && (
+            <ChipRow
+              label="Type"
+              items={chips('type', facets.types, (facet) => (
+                <SectorIcon name={facet.label} size="sm" />
+              ))}
+            />
+          )}
+          {showRow(facets.currencies, filters.currency) && (
+            <ChipRow label="Currency" items={chips('currency', facets.currencies, () => null)} />
+          )}
+        </div>
+      )}
+
+      {quickLooks.length > 0 && (
+        <ChipRow
+          label="Quick looks"
+          items={quickLooks.map((look) => ({
+            key: look.id,
+            selected: filters.look === look.id,
+            node: (
+              <FilterChip
+                selected={filters.look === look.id}
+                count={look.count}
+                onClick={() => set({ look: filters.look === look.id ? null : look.id })}
+              >
+                {look.label}
+              </FilterChip>
+            ),
+          }))}
+        />
+      )}
+
+      <div className="flex flex-wrap items-center gap-x-3">
         <p className="m-0 text-[13px] text-cp-muted tabular-nums" aria-live="polite" data-testid="holdings-count">
           {shownCount === totalCount
             ? `${totalCount} holding${totalCount === 1 ? '' : 's'}`
@@ -298,61 +376,6 @@ export function HoldingsToolbar({
           >
             Clear filters
           </button>
-        )}
-      </div>
-
-      <div
-        id="holdings-filter-panel"
-        className={`${filtersOpen ? 'flex' : 'hidden'} min-w-0 flex-col gap-2 border-t border-cp-border pt-3 md:flex`}
-      >
-        {showRow(facets.accounts, filters.account) && (
-          <ChipRow
-            label="Account"
-            items={chips('account', facets.accounts, (facet) => (
-              <Logo src={logoFor(institutionOf(facet.key))} name={facet.label} size="xs" />
-            ))}
-          />
-        )}
-        {facets.hasSectors && showRow(facets.sectors, filters.sector) && (
-          <ChipRow
-            label="Sector"
-            items={chips('sector', facets.sectors, (facet) => (
-              <SectorIcon
-                name={facet.label}
-                size="sm"
-                slot={facet.key === UNCLASSIFIED_KEY ? 'other' : sectorScale.slot(facet.label)}
-              />
-            ))}
-          />
-        )}
-        {facets.hasTypes && showRow(facets.types, filters.type) && (
-          <ChipRow
-            label="Type"
-            items={chips('type', facets.types, (facet) => (
-              <SectorIcon name={facet.label} size="sm" />
-            ))}
-          />
-        )}
-        {showRow(facets.currencies, filters.currency) && (
-          <ChipRow label="Currency" items={chips('currency', facets.currencies, () => null)} />
-        )}
-        {quickLooks.length > 0 && (
-          <ChipRow
-            label="Quick looks"
-            items={quickLooks.map((look) => ({
-              key: look.id,
-              selected: filters.look === look.id,
-              node: (
-                <FilterChip
-                  selected={filters.look === look.id}
-                  count={look.count}
-                  onClick={() => set({ look: filters.look === look.id ? null : look.id })}
-                >
-                  {look.label}
-                </FilterChip>
-              ),
-            }))}
-          />
         )}
       </div>
     </section>

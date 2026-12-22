@@ -183,9 +183,11 @@ async function tilesDoNotOverlap({ page }) {
 }
 
 async function chipGroupsShowAtMostFive({ page, viewport }) {
-  if (viewport.mobile) {
-    const filters = page.locator('role=button[name=/^Filters/]');
-    if ((await filters.getAttribute('aria-expanded')) !== 'true') await filters.tap();
+  // The chip rows sit behind "Filters" at every width.
+  const filters = page.locator('role=button[name=/^Filters/]');
+  if ((await filters.getAttribute('aria-expanded')) !== 'true') {
+    if (viewport.mobile) await filters.tap();
+    else await filters.click();
   }
   const groups = page.locator('[role="group"][aria-label^="Filter by"]');
   const count = await groups.count();
@@ -364,6 +366,27 @@ async function linesAndNames({ page, viewport }) {
   if (!/left out: cost unknown/.test(summary)) throw new Error('the summary does not say how many holdings its gain leaves out');
 }
 
+/** Overview: a price line never runs into the figures or the name beside it. */
+async function linesHaveRoom({ page }) {
+  const problems = await page.evaluate(() => {
+    const found = [];
+    for (const line of document.querySelectorAll('[data-mover-line], [data-largest-line]')) {
+      const box = line.getBoundingClientRect();
+      if (box.width === 0) continue;
+      const row = line.closest('a');
+      for (const other of row.querySelectorAll('span.tabular-nums, span.truncate')) {
+        if (other.contains(line) || line.contains(other)) continue;
+        const rect = other.getBoundingClientRect();
+        if (rect.width === 0) continue;
+        const overlap = box.left < rect.right - 0.5 && rect.left < box.right - 0.5 && box.top < rect.bottom - 0.5 && rect.top < box.bottom - 0.5;
+        if (overlap) found.push(`line overlaps "${(other.textContent ?? '').trim().slice(0, 24)}"`);
+      }
+    }
+    return [...new Set(found)];
+  });
+  if (problems.length) throw new Error(problems.join('; '));
+}
+
 export const HOLDINGS_REVIEW_ROUTES = [
   {
     name: 'portfolio-many',
@@ -378,9 +401,11 @@ export const HOLDINGS_REVIEW_ROUTES = [
       paging,
       groupsKeepTheirTotalsAcrossPages,
       // Group by account type (the API's new field), then back.
-      { tap: 'role=radiogroup[name="Group by"] >> role=radio[name="Account type"]' },
+      async function groupByAccountType({ page }) {
+        await page.getByLabel('Group by').selectOption({ label: 'Account type' });
+      },
       { expectUrl: /group=accountType/ },
-      { expectVisible: 'section[data-group="other"]' },
+      { expectVisible: '[data-group="other"]' },
       { expectNoText: /^Manual$/ },
       { screenshot: 'by-account-type' },
       // Tiles are paged and measured too.
@@ -402,7 +427,10 @@ export const HOLDINGS_REVIEW_ROUTES = [
     steps: [
       { expectHidden: 'svg[data-sparkline]' },
       { expectNoText: '1 year' },
-      { expectHidden: 'role=radio[name="Account type"]' },
+      async function noAccountTypeGrouping({ page }) {
+        const options = await page.getByLabel('Group by').locator('option').allTextContents();
+        if (options.some((option) => option.trim() === 'Account type')) throw new Error('Group by offers Account type');
+      },
       { expectText: /Showing 1 to 14 of 14/ },
       { expectHidden: 'role=button[name="Next page"]' },
       async function oldServerHasNoOverlap({ page }) {
@@ -415,32 +443,17 @@ export const HOLDINGS_REVIEW_ROUTES = [
     // Overview: price lines in Movers and Largest holdings, funds by name.
     name: 'overview-many-lines',
     path: '/dev/app/overview?scenario=many',
-    waitFor: 'text=Largest holdings',
+    waitFor: '[data-testid="overview-headline"]',
     steps: [
       { scroll: '[data-mover-line]' },
       { expectVisible: '[data-mover-line] svg[data-sparkline]' },
-      { expectVisible: '[data-largest-line] svg[data-sparkline]', only: 'desktop' },
       { expectNoText: /MF:\d/ },
-      async function moversHaveRoom({ page }) {
-        const problems = await page.evaluate(() => {
-          const found = [];
-          for (const line of document.querySelectorAll('[data-mover-line], [data-largest-line]')) {
-            const box = line.getBoundingClientRect();
-            if (box.width === 0) continue;
-            const row = line.closest('a');
-            for (const other of row.querySelectorAll('span.tabular-nums, span.truncate')) {
-              if (other.contains(line) || line.contains(other)) continue;
-              const rect = other.getBoundingClientRect();
-              if (rect.width === 0) continue;
-              const overlap = box.left < rect.right - 0.5 && rect.left < box.right - 0.5 && box.top < rect.bottom - 0.5 && rect.top < box.bottom - 0.5;
-              if (overlap) found.push(`line overlaps "${(other.textContent ?? '').trim().slice(0, 24)}"`);
-            }
-          }
-          return [...new Set(found)];
-        });
-        if (problems.length) throw new Error(problems.join('; '));
-      },
+      linesHaveRoom,
       { screenshot: 'lines' },
+      { tap: 'role=radiogroup[name="Holdings view"] >> role=radio[name="Largest"]' },
+      { expectVisible: '[data-largest-line] svg[data-sparkline]', only: 'desktop' },
+      linesHaveRoom,
+      { screenshot: 'lines-largest' },
     ],
   },
 ];

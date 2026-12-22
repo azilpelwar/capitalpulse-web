@@ -11,19 +11,21 @@ interface HoldingsSummaryProps {
   isLoading?: boolean;
 }
 
-const tile = 'min-w-0 rounded-cp-md border border-cp-border bg-cp-card p-4';
+const strip = 'grid grid-cols-2 overflow-hidden rounded-cp-md border border-cp-border bg-cp-card';
+// Hairlines between the cells: the strip is one card, not four.
+const tile = 'min-w-0 border-cp-border px-4 py-3 [&:not(:first-child)]:border-t lg:[&:not(:first-child)]:border-l lg:[&:not(:first-child)]:border-t-0';
 const label = 'text-xs font-medium text-cp-muted';
 const sub = 'mt-0.5 truncate text-xs text-cp-muted';
 
-/** Summary strip for the holdings on screen. Leads with one number: their value. */
+/** One slim strip for the holdings on screen: their value, today, the gain and the biggest position. */
 export function HoldingsSummary({ summary, totalCount, currency, isLoading = false }: HoldingsSummaryProps) {
   if (isLoading) {
     return (
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-busy="true" aria-label="Loading summary">
+      <div className={`${strip} lg:grid-cols-4`} aria-busy="true" aria-label="Loading summary">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className={`${tile} ${i === 0 ? 'col-span-2 lg:col-span-1' : ''}`}>
             <div className="h-3 w-20 animate-pulse rounded bg-cp-border" />
-            <div className="mt-3 h-6 w-28 animate-pulse rounded bg-cp-border" />
+            <div className="mt-2 h-5 w-28 animate-pulse rounded bg-cp-border" />
           </div>
         ))}
       </div>
@@ -35,10 +37,10 @@ export function HoldingsSummary({ summary, totalCount, currency, isLoading = fal
   const allUnknown = summary.count > 0 && summary.costUnknown >= summary.count;
 
   return (
-    <section aria-label="Summary of the holdings shown" className={`grid grid-cols-2 gap-3 ${day === null ? 'lg:grid-cols-[1.4fr_1fr_1fr]' : 'lg:grid-cols-[1.4fr_1fr_1fr_1fr]'}`}>
+    <section aria-label="Summary of the holdings shown" className={`${strip} ${day === null ? 'lg:grid-cols-[1.4fr_1fr_1fr]' : 'lg:grid-cols-[1.4fr_1fr_1fr_1fr]'}`}>
       <div className={`${tile} col-span-2 lg:col-span-1`} data-testid="holdings-value-shown">
         <div className={label}>Value shown</div>
-        <div className="mt-1 truncate text-[28px] font-medium leading-9 tracking-tight text-cp-text tabular-nums">
+        <div className="mt-0.5 truncate text-[22px] font-medium leading-7 tracking-tight text-cp-text tabular-nums">
           {wholeMoney(summary.valueBase, currency)}
         </div>
         <div className={sub}>

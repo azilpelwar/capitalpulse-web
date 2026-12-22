@@ -58,7 +58,21 @@ describe('holdings table columns', () => {
     expect(narrow.columns).not.toContain('share');
     expect(narrow.minWidth).toBeLessThan(wide.minWidth);
 
-    expect(planTable(rows, narrow.minWidth - 1, ALL)).toBeNull();
+    // With a panel beside the list: the price line stays while it fits, with less room for the name and smaller buttons.
+    const snug = planTable(rows, narrow.minWidth - 1, ALL)!;
+    expect(snug.density).toBe('snug');
+    expect(snug.columns).toEqual(['holding', 'qty', 'price', 'today', 'value', 'gain', 'line', 'actions']);
+    expect(snug.minWidth).toBeLessThan(narrow.minWidth);
+    // Without price lines there is no snug step.
+    expect(planTable(rows, narrow.minWidth - 1, { ...ALL, showLine: false })!.density).not.toBe('snug');
+
+    // Narrower still: no price line either.
+    const compact = planTable(rows, snug.minWidth - 1, ALL)!;
+    expect(compact.density).toBe('compact');
+    expect(compact.columns).toEqual(['holding', 'qty', 'price', 'today', 'value', 'gain', 'actions']);
+    expect(compact.minWidth).toBeLessThan(snug.minWidth);
+
+    expect(planTable(rows, compact.minWidth - 1, ALL)).toBeNull();
     // Not measured yet: assume there is room.
     expect(planTable(rows, 0, ALL)!.density).toBe('wide');
   });

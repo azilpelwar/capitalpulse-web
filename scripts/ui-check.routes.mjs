@@ -29,6 +29,7 @@
 import { OVERVIEW_ROUTES } from './ui-check.overview.mjs';
 import { HOLDINGS_REVIEW_ROUTES } from './ui-check.holdings.mjs';
 import {
+  ASK_AI_ROUTE,
   CHAT_EXTRA_ROUTES,
   CHAT_STEPS,
   CONNECTIONS_EXTRA_ROUTES,
@@ -196,6 +197,36 @@ async function recurringColumnsLineUp({ page, viewport, shot }) {
   }
 }
 
+/** Holdings: the Group by select on the toolbar line. */
+function groupBy(label) {
+  return async function groupBySelect({ page }) {
+    await page.getByLabel('Group by').selectOption({ label });
+  };
+}
+
+/** Holdings: open the Breakdown and insights panel where it is folded away (under 1280px). */
+async function openSidePanel({ page, viewport }) {
+  const toggle = page.locator('button[aria-controls="holdings-side"]');
+  if (!(await toggle.isVisible())) return;
+  if ((await toggle.getAttribute('aria-expanded')) === 'true') return;
+  if (viewport.mobile) await toggle.tap();
+  else await toggle.click();
+}
+
+const TAB = (name) => `role=radiogroup[name="Spending sections"] >> role=radio[name=/${name}/]`;
+const PURCHASES = '[data-testid="purchases"]';
+
+/** The purchase list shows a page, never everything; its pager moves through the rest. */
+async function purchasesComeInPages({ page }) {
+  const rows = page.locator('[data-testid="purchases"] [data-testid="purchase-card"]');
+  const first = await rows.count();
+  if (first === 0 || first > 25) throw new Error(`the first page lists ${first} purchases, expected 1 to 25`);
+  const text = (await page.locator(PURCHASES).innerText()).replace(/\s+/g, ' ');
+  const match = text.match(/Showing 1 to (\d+) of (\d+)/);
+  if (!match) throw new Error('the purchases have no "Showing 1 to N of M" line');
+  if (Number(match[2]) > 25 && Number(match[1]) !== 25) throw new Error(`page one ends at ${match[1]} of ${match[2]}`);
+}
+
 const SPENDING_STEPS = [
   // Hide amounts masks the headline, the insight sentences and the chart axis; then restore.
   { tap: HIDE },
@@ -226,14 +257,43 @@ const SPENDING_STEPS = [
   { expectHidden: 'role=form[name="Custom date range"]' },
   { tap: '[data-preset="this_month"]' },
   { expectText: 'Spent so far in ' },
+  { expectVisible: '[data-testid="left-over"]' },
 
-  // The running total under the headline has the same crosshair and read-out.
+  // One chart in the hero. The running total leads, with the crosshair and read-out.
   { scroll: '[data-testid="running-total"]' },
   chartReadoutFollowsPointer('[data-testid="running-total"]'),
   { screenshot: 'running-total-readout' },
 
-  // Insights: menu opens and closes, dismiss, undo.
+  // The purchases come before everything but the hero, a page at a time.
+  async function purchasesAreNearTheTop({ page, viewport }) {
+    const box = await page.locator(PURCHASES).boundingBox();
+    const y = (box?.y ?? Infinity) + (await page.evaluate(() => window.scrollY));
+    const limit = viewport.mobile ? 1500 : 800;
+    if (!(y < limit)) throw new Error(`the purchases start at ${Math.round(y)}px, expected above ${limit}px`);
+  },
+  purchasesComeInPages,
+  { scroll: `${PURCHASES} >> role=button[name="Next page"]` },
+  { tap: `${PURCHASES} >> role=button[name="Next page"]` },
+  { expectText: /Showing 26 to \d+ of \d+/ },
+
+  // Chips: one card, pending only, larger purchases.
+  { scroll: '[data-testid="purchase-chips"]' },
+  { expectVisible: '[data-testid="purchase-chips"] >> [data-logo="image"]' },
+  { expectVisible: '[data-testid="purchase-chips"] >> [data-logo="initial"]' },
+  { tap: '[data-testid="purchase-chips"] >> role=button[name=/^Pending/]' },
+  { expectText: /\d+ of \d+ purchases/ },
+  { screenshot: 'pending-only' },
+  { tap: '[data-testid="purchase-chips"] >> role=button[name=/^Pending/]' },
+  { tap: '[data-testid="purchase-chips"] >> role=button[name=/^Over /]' },
+  { expectVisible: '[data-testid="purchase-chips"] >> role=button[name=/^Over /][pressed]' },
+  { tap: '[data-testid="purchase-chips"] >> role=button[name=/^Over /]' },
+  { tap: '[data-testid="purchase-chips"] >> role=button[name=/Juniper/]' },
+  { expectNoText: 'Greenfield Market PENDING' },
+  { tap: '[data-testid="purchase-chips"] >> role=button[name="All cards"]' },
+
+  // Insights in the side rail: three, the rest behind Show all; menu, dismiss, undo.
   { scroll: '[data-testid="worth-a-look"]' },
+  { expectText: /3 of \d+/ },
   { tap: '[data-testid="worth-a-look"] >> role=button[name="More options"] >> nth=0' },
   { expectVisible: 'role=menuitem[name="Don\'t show this kind again"]' },
   { press: 'Escape' },
@@ -242,29 +302,82 @@ const SPENDING_STEPS = [
   { expectText: '1 hidden' },
   { tap: 'role=button[name="Undo"]' },
   { expectNoText: '1 hidden' },
-  { tap: 'role=button[name=/^Show all \\d+$/]' },
-  { tap: 'role=button[name="Show fewer"] >> nth=0' },
+  { tap: '[data-testid="worth-a-look"] >> role=button[name="Show all"]' },
+  { tap: '[data-testid="worth-a-look"] >> role=button[name="Show fewer"]' },
 
-  // Category: pick one (filters chart and list), then clear it from the list's chip.
-  { scroll: '[data-testid="category-share-bar"]' },
+  // Category: a ring and the top five; picking one opens it above its purchases.
+  { scroll: '[data-testid="category-ring"]' },
+  async function categoriesAreCapped({ page }) {
+    const rows = await page.getByRole('list', { name: 'Spending by category' }).locator('li').count();
+    if (rows > 5) throw new Error(`By category lists ${rows} rows before "+N more"`);
+  },
   { tap: 'role=list[name="Spending by category"] >> role=button >> nth=1' },
-  { expectText: 'Showing ' },
+  { expectVisible: '[data-testid="category-detail"]' },
+  { expectVisible: '[data-testid="category-months"]' },
+  { expectVisible: '[data-testid="category-average-line"]' },
   { expectVisible: '[aria-label="Active filters"]' },
-  { screenshot: 'category-picked' },
+  { scroll: '[data-testid="category-detail"]' },
+  { screenshot: 'category-opened' },
+  // Inside it: a merchant narrows the purchases further.
+  { tap: '[data-testid="category-detail"] >> role=group >> role=button >> nth=0' },
+  { expectVisible: '[data-testid="category-detail"] >> role=group >> role=button[pressed]' },
+  { tap: '[data-testid="category-detail"] >> role=group >> role=button >> nth=0' },
 
-  // Chart: the read-out follows a real mouse on desktop, a tap and a sideways drag on phones, and the arrow keys.
+  // The other face of the chart: day by day, for the opened category. Mouse, touch and arrow keys.
+  { scroll: 'role=radiogroup[name="Chart"]' },
+  { tap: 'role=radio[name="Day by day"]' },
   { scroll: '[data-testid="daily-chart"]' },
+  { expectText: 'Showing ' },
   chartReadoutFollowsPointer('[data-testid="daily-chart"]'),
   { screenshot: 'chart-readout' },
   chartReadoutFollowsKeyboard('[data-testid="daily-chart"]'),
   { tap: 'role=radio[name="Weeks"]' },
   { expectVisible: 'role=radio[name="Weeks"][checked]' },
   { tap: 'role=radio[name="Days"]' },
-  { scroll: '[aria-label="Active filters"]' },
-  { tap: '[aria-label="Active filters"] >> role=button >> nth=0' },
+  { tap: 'role=radio[name="Running total"]' },
+  { scroll: '[data-testid="category-detail"]' },
+  { tap: '[data-testid="category-detail"] >> role=button[name="Clear"]' },
+  { expectHidden: '[data-testid="category-detail"]' },
   { expectHidden: '[aria-label="Active filters"]' },
 
-  // Recurring: header labels over their columns (desktop, also 1440 and 1920 wide), long names stay inside.
+  // Insight action: filters the purchases to the two charges and scrolls there.
+  { scroll: '[data-testid="worth-a-look"]' },
+  { tap: 'role=button[name="See the charges"] >> nth=0' },
+  { wait: 600 },
+  { expectText: '2 of ' },
+  { screenshot: 'insight-filter' },
+  { tap: '[aria-label="Active filters"] >> role=button >> nth=0' },
+
+  // Search narrows the list.
+  { fill: ['role=searchbox[name="Search purchases"]', 'transit'] },
+  { expectText: 'Metro Transit' },
+  { expectNoText: 'Greenfield Market PENDING' },
+  { fill: ['role=searchbox[name="Search purchases"]', ''] },
+
+  // Banks and card issuers carry their logo wherever a card or account is named.
+  { expectVisible: 'role=list[name="Data sources"] >> [data-logo="image"]' },
+  { scroll: PURCHASES },
+  async function purchaseRowsShowTheCardLogoInsideTheRow({ page }) {
+    const cards = page.locator('[data-testid="purchase-card"]');
+    if ((await cards.count()) === 0) throw new Error('no purchase row names its card');
+    if ((await page.locator('[data-testid="purchase-card"] [data-logo="image"]').count()) === 0) {
+      throw new Error('no purchase row shows a bank logo');
+    }
+    const viewport = page.viewportSize();
+    const box = await cards.first().boundingBox();
+    if (box && viewport && box.x + box.width > viewport.width + 1) throw new Error('the card label runs off the screen');
+  },
+
+  // Coming up: three, then the Recurring tab.
+  { scroll: '[data-testid="coming-up"]' },
+  async function comingUpIsCapped({ page }) {
+    const rows = await page.locator('[data-testid="coming-up"] li').count();
+    if (rows > 3) throw new Error(`Coming up lists ${rows} charges before "+N more"`);
+  },
+  { tap: '[data-testid="coming-up"] >> role=button[name="See all recurring"]' },
+  { expectVisible: `${TAB('Recurring')}[checked]` },
+
+  // Recurring tab: header labels over their columns (desktop, also 1440 and 1920 wide), long names stay inside.
   { scroll: '[data-testid="savings-finder"]' },
   recurringColumnsLineUp,
   { expectText: 'Based on 2 charges' },
@@ -292,56 +405,16 @@ const SPENDING_STEPS = [
   { screenshot: 'planned-cancel' },
   { tap: 'role=button[name="Undo cancel plan Lumen Streaming"]' },
   { expectVisible: 'role=button[name="Plan to cancel Lumen Streaming"]' },
+  { scroll: 'bottom' },
 
-  // Insight action: filters the purchases to the two charges and scrolls there.
-  { scroll: '[data-testid="worth-a-look"]' },
-  { tap: 'role=button[name="See the charges"] >> nth=0' },
-  { wait: 600 },
-  { expectText: '2 of ' },
-  { screenshot: 'insight-filter' },
-  { tap: '[aria-label="Active filters"] >> role=button >> nth=0' },
-
-  // Merchant row filters the list; search narrows it; last control on the page is reachable.
-  { scroll: 'role=list[name="Top merchants"]' },
-  { tap: 'role=list[name="Top merchants"] >> role=button >> nth=0' },
-  { wait: 600 },
-  { expectVisible: '[aria-label="Active filters"]' },
-  { tap: '[aria-label="Active filters"] >> role=button >> nth=0' },
-  { fill: ['role=searchbox[name="Search purchases"]', 'transit'] },
-  { expectText: 'Metro Transit' },
-  { expectNoText: 'Greenfield Market PENDING' },
-  { fill: ['role=searchbox[name="Search purchases"]', ''] },
-
-  // Banks and card issuers carry their logo wherever a card or account is named; one without a logo shows its initial.
-  { scroll: 'role=list[name="Spending by card"]' },
-  { expectVisible: 'role=list[name="Spending by card"] >> [data-logo="image"]' },
-  { expectVisible: 'role=list[name="Spending by card"] >> [data-logo="initial"]' },
-  { screenshot: 'by-card-logos' },
-  { expectVisible: 'role=list[name="Data sources"] >> [data-logo="image"]' },
-  { scroll: '[data-testid="purchases"]' },
-  async function purchaseRowsShowTheCardLogoInsideTheRow({ page }) {
-    const cards = page.locator('[data-testid="purchase-card"]');
-    if ((await cards.count()) === 0) throw new Error('no purchase row names its card');
-    if ((await page.locator('[data-testid="purchase-card"] [data-logo="image"]').count()) === 0) {
-      throw new Error('no purchase row shows a bank logo');
-    }
-    const viewport = page.viewportSize();
-    const box = await cards.first().boundingBox();
-    if (box && viewport && box.x + box.width > viewport.width + 1) throw new Error('the card label runs off the screen');
-  },
-
-  // The count under the list is a count, not a sentence: no full stop after it.
-  { scroll: '[data-testid="purchases-shown"]' },
-  async function purchasesCountHasNoFullStop({ page }) {
-    const text = (await page.locator('[data-testid="purchases-shown"]').innerText()).trim();
-    if (!/^Showing \d+ of \d+$/.test(text)) throw new Error(`purchases count reads "${text}"`);
-  },
-  { screenshot: 'purchases-count' },
+  // To review tab: matches, money in, not counted; the last row clears the bottom bar.
+  { scroll: 'role=radiogroup[name="Spending sections"]' },
+  { tap: TAB('To review') },
+  { expectVisible: '[data-testid="money-in"]' },
+  { screenshot: 'to-review' },
   { scroll: 'bottom' },
   async function lastControlIsReachable({ page }) {
-    const more = page.getByRole('button', { name: 'Show more' });
-    if ((await more.count()) > 0) await more.first().click();
-    const rows = page.getByRole('list', { name: 'Money in' }).locator('li').last();
+    const rows = page.locator('[data-testid="left-out"]').locator('li, label').last();
     await rows.scrollIntoViewIfNeeded();
     const box = await rows.boundingBox();
     const nav = await page.locator('nav').last().boundingBox();
@@ -350,6 +423,9 @@ const SPENDING_STEPS = [
       throw new Error('the last row is under the bottom navigation');
     }
   },
+  { scroll: 'role=radiogroup[name="Spending sections"]' },
+  { tap: TAB('Activity') },
+  { expectVisible: PURCHASES },
 ];
 // ---- Spending (redesign/spending): end ----
 
@@ -375,8 +451,9 @@ export const ROUTES = [
       { expectUrl: /[?&]q=bank/ },
       { fill: ['role=searchbox[name="Search holdings"]', ''] },
       { expectHidden: '[data-testid="holdings-count"] >> text=Showing' },
-      // Filter chips (behind "Filters" on a phone).
-      { tap: 'role=button[name=/^Filters/]', only: 'mobile' },
+      // Filter chips sit behind "Filters" at every width; the quick looks stay in view.
+      { expectVisible: 'role=group[name="Filter by quick looks"]' },
+      { tap: 'role=button[name=/^Filters/]' },
       { tap: 'role=group[name="Filter by sector"] >> role=button[name=/Technology/]' },
       { expectUrl: /sector=Technology/ },
       { expectText: 'Showing 3 of 14 holdings' },
@@ -385,13 +462,20 @@ export const ROUTES = [
       { expectUrl: /look=multi/ },
       { tap: 'role=button[name="Clear filters"]' },
       { expectHidden: '[data-testid="holdings-count"] >> text=Showing' },
-      { tap: 'role=button[name=/^Filters/]', only: 'mobile' },
-      // Group by, collapse and expand.
-      { tap: 'role=radiogroup[name="Group by"] >> role=radio[name="Sector"]' },
+      { tap: 'role=button[name=/^Filters/]' },
+      // Group by (a select on the toolbar line), collapse and expand.
+      groupBy('Sector'),
       { expectUrl: /group=sector/ },
-      { expectVisible: 'section[data-group="technology"]' },
+      { expectVisible: '[data-group="technology"]' },
       { screenshot: 'group-sector' },
-      { tap: 'role=radiogroup[name="Group by"] >> role=radio[name="Account"]' },
+      groupBy('Account'),
+      // One column header for the whole list, and each account says when it was last updated.
+      async function oneColumnHeader({ page, viewport }) {
+        if (viewport.mobile) return;
+        const headers = await page.locator('[data-testid="holdings-column-header"]:visible').count();
+        if (headers > 1) throw new Error(`${headers} column headers are on screen, expected one`);
+      },
+      { expectVisible: '[data-testid="group-updated"] >> nth=0' },
       { tap: 'role=button[name="Hide Maple Brokerage · TFSA"] >> visible=true' },
       { expectHidden: '[data-group="maple brokerage · tfsa"] >> text=AIDX' },
       { tap: 'role=button[name="Show Maple Brokerage · TFSA"] >> visible=true' },
@@ -419,7 +503,9 @@ export const ROUTES = [
       { screenshot: 'map-sector' },
       { tap: 'role=radiogroup[name="View"] >> role=radio[name="Table"]' },
       // Insight card: menu opens and closes, dismiss removes the card.
-      { scroll: 'role=button[name="Dismiss"]' },
+      // The side panel is beside the list on a wide screen and behind one toggle below that.
+      openSidePanel,
+      { scroll: 'role=button[name="Dismiss"] >> nth=0' },
       { tap: 'role=button[name="More options"] >> nth=0' },
       { expectVisible: 'role=menuitem[name="Don\'t show this kind again"]' },
       { press: 'Escape' },
@@ -457,7 +543,7 @@ export const ROUTES = [
       // Bottom of the page: the last control is reachable (above the phone's bottom bar) and works.
       { scroll: 'bottom' },
       async function lastControlWorks({ page, viewport, expect }) {
-        const last = page.locator('section[aria-label^="Sector mix"] button').last();
+        const last = page.locator('section[aria-label="Breakdown"] li button').last();
         await last.scrollIntoViewIfNeeded();
         if (viewport.mobile) await last.tap();
         else await last.click();
@@ -475,7 +561,8 @@ export const ROUTES = [
     steps: [
       { expectText: 'Showing 2 of 14 holdings' },
       { expectNoText: 'No holdings match' },
-      { tap: 'role=button[name=/^Filters · 2/]', only: 'mobile' },
+      // A link that arrives with filters opens the chip rows.
+      { expectVisible: 'role=button[name=/^Filters · 2/][expanded]' },
       { expectVisible: 'role=button[name=/Technology/][pressed]' },
       { expectVisible: 'role=button[name=/^USD/][pressed]' },
     ],
@@ -486,9 +573,12 @@ export const ROUTES = [
     path: '/dev/app/portfolio?scenario=plain',
     waitFor: 'text=Value shown',
     steps: [
-      { expectHidden: 'role=radio[name="Sector"]' },
-      { expectHidden: 'role=radio[name="Type"]' },
-      { expectText: 'Currency mix' },
+      async function noSectorOrTypeGrouping({ page }) {
+        const options = await page.getByLabel('Group by').locator('option').allTextContents();
+        if (options.some((option) => /^(Sector|Type)$/.test(option.trim()))) throw new Error(`Group by offers ${options.join(', ')}`);
+      },
+      openSidePanel,
+      { expectVisible: 'role=region[name="Breakdown"]' },
       { tap: 'role=radiogroup[name="View"] >> role=radio[name="Map"]' },
       { expectVisible: '[data-tile]' },
       { scroll: 'bottom' },
@@ -512,8 +602,9 @@ export const ROUTES = [
   {
     name: 'spending-matches',
     path: '/dev/app/spending',
-    waitFor: '[data-testid="matches"]',
+    waitFor: '[data-testid="purchases"]',
     steps: [
+      { tap: TAB('To review') },
       { scroll: '[data-testid="matches"]' },
       { tap: 'text=/Matched automatically or by you/' },
       { expectVisible: 'role=button[name="Undo match for SAMPLE TRANSIT FARE"]' },
@@ -530,7 +621,8 @@ export const ROUTES = [
     waitFor: '[data-testid="purchases"]',
     steps: [
       { expectHidden: '[data-testid="date-range"]' },
-      { expectHidden: '[data-testid="savings-finder"]' },
+      { expectHidden: TAB('Recurring') },
+      { expectHidden: '[data-testid="coming-up"]' },
       { expectHidden: '[data-testid="worth-a-look"]' },
       { expectVisible: '[data-testid="today-total"]' },
       { scroll: '[data-testid="daily-chart"]' },
@@ -544,6 +636,7 @@ export const ROUTES = [
     path: '/dev/app/spending',
     waitFor: '[data-testid="purchases"]',
     steps: [
+      { tap: TAB('Recurring') },
       { scroll: '[data-testid="savings-finder"]' },
       { tap: 'role=button[name="Review Saffron Garden Kitchen"]' },
       { tap: 'role=button[name="Not a subscription: hide Saffron Garden Kitchen"]' },
@@ -555,6 +648,7 @@ export const ROUTES = [
       { expectText: 'Restored 1 insight.' },
       { tap: 'role=button[name="Spending"] >> visible=true' },
       { expectUrl: '/dev/app/spending' },
+      { tap: TAB('Recurring') },
       { scroll: '[data-testid="savings-finder"]' },
       { expectVisible: 'role=button[name="Review Saffron Garden Kitchen"]' },
       { expectHidden: '[data-testid="hidden-series"]' },
@@ -583,6 +677,7 @@ export const ROUTES = [
       ...CHAT_STEPS,
     ],
   },
+  ASK_AI_ROUTE,
   ...CHAT_EXTRA_ROUTES,
   {
     name: 'settings',

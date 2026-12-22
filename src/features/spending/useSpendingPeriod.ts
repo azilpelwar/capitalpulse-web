@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browserTimeZone } from '@/features/spending/format';
-import type { PeriodSelection, RecurringResponse, SpendingPeriod } from '@/features/spending/periodContract';
+import type { PeriodSelection, RecurringResponse, SpendingMonthly, SpendingPeriod } from '@/features/spending/periodContract';
 import { isAbortError } from '@/lib/api/errors';
 import { isEndpointMissing, spendingPeriodService } from '@/services/spendingPeriod';
 
@@ -114,4 +114,27 @@ export function useRecurring(): RecurringState {
   }, []);
 
   return { data, loading, error, missing, refetch, update };
+}
+
+/**
+ * `GET /spending/monthly`, asked for once and only when something needs it
+ * (a category is opened). Null while loading, and when the endpoint is not
+ * there or fails: the month-by-month part is then simply left out.
+ */
+export function useSpendingMonthly(enabled: boolean): SpendingMonthly | null {
+  const [data, setData] = useState<SpendingMonthly | null>(null);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (!enabled || asked.current) return;
+    asked.current = true;
+    const controller = new AbortController();
+    spendingPeriodService
+      .getSpendingMonthly(browserTimeZone(), 12, controller.signal)
+      .then((next) => {
+        if (!controller.signal.aborted) setData(next);
+      })
+      .catch(() => undefined);
+    // Not aborted on cleanup: the answer is kept for the next time a category is opened.
+  }, [enabled]);
+  return data;
 }

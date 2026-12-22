@@ -10,7 +10,7 @@ import { buildPortfolioInsightFacts } from '@/features/overview/portfolioInsight
 import { buildFacets, buildQuickLooks, buildRows, summarize } from '@/features/portfolio/holdingsModel';
 import { buildHoldingsInsights } from '@/features/portfolio/holdingsInsights';
 import { concentrationOf, gainTotals } from '@/lib/portfolio/portfolioStats';
-import { buildMovers, gainByAccount } from '@/features/overview/overviewModel';
+import { buildMovers, buildSplits } from '@/features/overview/overviewModel';
 import { groupRows, rowLot, totalsOf } from '@/features/portfolio/holdingsModel';
 import type { Holding } from '@/types/portfolio';
 
@@ -118,14 +118,21 @@ describe('Overview and Holdings agree', () => {
     expect(holdings.costUnknown).toBe(overview.unknown);
     expect(overview.unknown).toBe(3);
 
-    // Per institution: the Overview's "Where the gain comes from" against the Holdings groups.
-    const byInstitution = new Map<string, { gain: number; unknown: number }>();
-    for (const group of groupRows(rows, 'account')) {
-      byInstitution.set(group.label, { gain: group.gainBase, unknown: group.costUnknown });
-    }
-    for (const gainRow of gainByAccount(HOLDINGS as OverviewHolding[], 'CAD', convert)) {
-      expect(byInstitution.get(gainRow.label)?.gain).toBeCloseTo(gainRow.gain);
-      expect(byInstitution.get(gainRow.label)?.unknown).toBe(gainRow.unknownCostCount ?? 0);
+    // Per institution: the gain column of the Overview's "Where the money sits" against the Holdings groups.
+    const groups = groupRows(rows, 'account');
+    const institutions = buildSplits(
+      { byBroker: groups.map((group) => ({ broker: group.label, value: 1 })) },
+      positions,
+      'CAD',
+      convert,
+      HOLDINGS as OverviewHolding[],
+    ).find((split) => split.dimension === 'institution');
+    expect(institutions?.rows).toHaveLength(groups.length);
+    for (const group of groups) {
+      const gain = institutions?.rows.find((splitRow) => splitRow.label === group.label)?.gain;
+      // A group whose every cost is unknown has no gain on either page.
+      if (gain == null) expect(group.gainBase).toBe(0);
+      else expect(gain).toBeCloseTo(group.gainBase);
     }
 
     // No holding with an unknown cost is ranked as a mover since bought.

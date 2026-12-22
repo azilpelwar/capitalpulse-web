@@ -62,6 +62,11 @@ function renderPage() {
   );
 }
 
+/** The page's own tabs: Activity, Recurring, To review. */
+async function openTab(name: RegExp) {
+  fireEvent.click(await screen.findByRole('radio', { name }));
+}
+
 describe('SpendingPage', () => {
   afterEach(() => {
     vi.clearAllMocks();
@@ -77,7 +82,9 @@ describe('SpendingPage', () => {
     expect(screen.getByTestId('week-total')).toHaveTextContent('$310.25');
     expect(screen.getByTestId('month-delta')).toHaveTextContent('$235 more than this point last month');
     expect(screen.getByTestId('category-row-groceries')).toBeInTheDocument();
-    expect(screen.getByRole('list', { name: 'Spending by card' })).toHaveTextContent('Example Visa');
+    // The old "By card" card is gone; the split is on the purchase chips when there is more than one card.
+    expect(screen.queryByRole('list', { name: 'Spending by card' })).not.toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: 'Spending sections' })).toBeInTheDocument();
     // The daily chart has one mark per day of the summary's 30 days (read here from its table for screen readers).
     expect(screen.getByTestId('daily-chart').querySelectorAll('tbody tr')).toHaveLength(30);
     // Nothing that needs the missing endpoints is offered.
@@ -121,11 +128,16 @@ describe('SpendingPage', () => {
       }),
     );
     renderPage();
+    // Money in is a thing to check, not to read every day: it sits on To review.
+    expect(await screen.findByTestId('left-over')).toHaveTextContent('$1,265');
+    expect(screen.queryByTestId('money-in')).not.toBeInTheDocument();
+    await openTab(/To review/);
     const panel = await screen.findByTestId('money-in');
     expect(panel).toHaveTextContent('$2,500.00');
     expect(panel).toHaveTextContent('none of this is subtracted from spending');
     expect(panel).toHaveTextContent('INR');
     expect(screen.getByRole('list', { name: 'Money in' })).toHaveTextContent('Example Payroll');
+    await openTab(/Activity/);
     expect(screen.getByTestId('month-total')).toHaveTextContent('$1,234.56');
   });
 
@@ -160,10 +172,12 @@ describe('SpendingPage', () => {
     setPayeeTreatment.mockResolvedValue({ updated: 1 });
     renderPage();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Count E-transfer EXAMPLE PERSON as spending' }));
-    await waitFor(() => expect(setPayeeTreatment).toHaveBeenLastCalledWith('E-transfer EXAMPLE PERSON', 'debit', 'count'));
+    await waitFor(() => expect(listLeftOut).toHaveBeenCalled());
     fireEvent.change(await screen.findByLabelText('Category for Sample Cafe'), { target: { value: '__not_spending__' } });
     await waitFor(() => expect(setPayeeTreatment).toHaveBeenLastCalledWith('Sample Cafe', 'debit', 'leave_out'));
+    await openTab(/To review/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Count E-transfer EXAMPLE PERSON as spending' }));
+    await waitFor(() => expect(setPayeeTreatment).toHaveBeenLastCalledWith('E-transfer EXAMPLE PERSON', 'debit', 'count'));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Example wire is not income' })).toBeEnabled());
     fireEvent.click(screen.getByRole('button', { name: 'Example wire is not income' }));
     await waitFor(() => expect(setPayeeTreatment).toHaveBeenLastCalledWith('Example wire', 'credit', 'leave_out'));
@@ -185,6 +199,8 @@ describe('SpendingPage', () => {
     decideMatch.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('nope'));
     renderPage();
 
+    // The tab says how many matches wait for an answer.
+    await openTab(/To review · 1/);
     fireEvent.click(await screen.findByRole('button', { name: 'Yes, match EXAMPLE BILL' }));
     await waitFor(() => expect(decideMatch).toHaveBeenLastCalledWith(unsure, 'same'));
     fireEvent.click(screen.getByText('Matched automatically or by you (1)'));

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactNode } from 'react';
@@ -54,6 +54,15 @@ function Harness({ fetchImpl }: { fetchImpl: typeof fetch }) {
       <ChatView {...chat} />
     </ChatTransportProvider>
   );
+}
+
+function ContextHarness({ fetchImpl }: { fetchImpl: typeof fetch }) {
+  const chat = useChat({
+    fetchImpl,
+    getToken: async () => 'test-token',
+    getContext: () => ({ page: 'spending', items: [{ label: 'Category', value: 'Groceries' }] }),
+  });
+  return <ChatView {...chat} embedded contextSlot={<p>Looking at Spending</p>} />;
 }
 
 function renderChat(fetchImpl: typeof fetch) {
@@ -829,5 +838,24 @@ describe('ChatView follow-up chips', () => {
     ]);
 
     expect(screen.queryByText('Suggested follow-ups')).not.toBeInTheDocument();
+  });
+});
+
+describe('ChatView with page context', () => {
+  it('always shows the one-line disclaimer', () => {
+    renderChat(createMockFetch('text', { chunking: 'burst' }));
+    expect(screen.getByTestId('chat-disclaimer')).toHaveTextContent('AI can make mistakes. Not financial advice.');
+  });
+
+  it('labels a sent question with what was open, and drops its own title bar inside the drawer', async () => {
+    render(<ContextHarness fetchImpl={createMockFetch('text', { chunking: 'burst' })} />, {
+      wrapper: ({ children }: { children: ReactNode }) => <MemoryRouter>{children}</MemoryRouter>,
+    });
+    expect(screen.queryByText('Portfolio AI Assistant')).not.toBeInTheDocument();
+    expect(screen.getByText('Looking at Spending')).toBeInTheDocument();
+    expect(screen.getByTestId('chat-disclaimer')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'What did I spend?' } });
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    expect(await screen.findByTestId('asked-on')).toHaveTextContent('Asked on Spending · Groceries');
   });
 });

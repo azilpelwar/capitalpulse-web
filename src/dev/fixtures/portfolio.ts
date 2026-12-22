@@ -45,6 +45,8 @@ function holding(
     broker,
     institutionName,
     assetType,
+    // Synced accounts are a few hours old; a hand-entered holding is as old as its last edit.
+    lastUpdated: isoTimeAgo(broker === 'manual' ? 24 * 9 : 2 + (institutionName.length % 5)),
   };
 }
 

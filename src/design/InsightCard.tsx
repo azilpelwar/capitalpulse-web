@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { AppIcon, type AppIconName } from '@/design/Icons';
 import { chatPrefillHref } from '@/utils/chatPrefill';
+import { useAskAiActions } from '@/features/chat/session/askAi';
 
 export interface InsightAction {
   label: string;
@@ -17,13 +18,15 @@ export interface InsightCardProps {
   icon?: AppIconName;
   /** Optional primary action ("See concentration"). */
   action?: InsightAction;
-  /** Question to open AI Chat with (prefilled in the composer, not sent). */
+  /** Question to open Ask AI with (typed in the composer, never sent for the user). */
   askAi?: string;
   askAiLabel?: string;
   /** Hide this one insight. The dismiss button shows only when this is given. */
   onDismiss?: () => void;
   /** "Don't show this kind again". The overflow menu shows only when this is given. */
   onMute?: () => void;
+  /** 'row': no card of its own, for a list inside one card (`InsightList variant="rows"`). */
+  variant?: 'card' | 'row';
   className?: string;
 }
 
@@ -49,8 +52,10 @@ export function InsightCard({
   askAiLabel = 'Ask AI',
   onDismiss,
   onMute,
+  variant = 'card',
   className = '',
 }: InsightCardProps) {
+  const askAiActions = useAskAiActions();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -79,9 +84,12 @@ export function InsightCard({
   return (
     <article
       aria-labelledby={titleId}
-      className={`flex min-w-0 flex-col rounded-cp-md border border-cp-border bg-cp-card p-4 ${
-        // The links bring their own (touch sized) height, so the card needs less room under them.
-        action || askAi ? 'pb-2' : ''
+      data-variant={variant}
+      className={`flex min-w-0 flex-col ${
+        variant === 'row'
+          ? `border-t border-cp-border py-2.5 ${action || askAi ? 'pb-0.5' : ''}`
+          : // The links bring their own (touch sized) height, so the card needs less room under them.
+            `rounded-cp-md border border-cp-border bg-cp-card p-4 ${action || askAi ? 'pb-2' : ''}`
       } ${className}`}
     >
       {/* Title row: icon, title, controls. The sentence and links below span the whole card. */}
@@ -143,26 +151,38 @@ export function InsightCard({
         )}
       </div>
 
-      <p className="m-0 mt-1.5 text-[13px] leading-5 text-cp-muted">{sentence}</p>
-      {(action || askAi) && (
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-0">
-          {action &&
-            (action.to ? (
-              <Link to={action.to} onClick={action.onClick} className={linkClass}>
-                {action.label}
+      {/* A row keeps the sentence and its links on one line where there is room. */}
+      <div className={variant === 'row' ? 'md:flex md:flex-wrap md:items-center md:gap-x-4 md:pl-10 [&>div]:md:mt-0' : 'contents'}>
+        <p className={`m-0 text-[13px] leading-5 text-cp-muted ${variant === 'row' ? '' : 'mt-1.5'}`}>{sentence}</p>
+        {(action || askAi) && (
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-0">
+            {action &&
+              (action.to ? (
+                <Link to={action.to} onClick={action.onClick} className={linkClass}>
+                  {action.label}
+                </Link>
+              ) : (
+                <button type="button" onClick={action.onClick} className={`${linkClass} bg-transparent p-0`}>
+                  {action.label}
+                </button>
+              ))}
+            {askAi && (
+              <Link
+                to={chatPrefillHref(askAi)}
+                className={linkClass}
+                onClick={(event) => {
+                  // Inside the app the question opens beside this page, typed but not sent.
+                  if (!askAiActions || event.metaKey || event.ctrlKey || event.shiftKey) return;
+                  event.preventDefault();
+                  askAiActions.openDrawer(askAi);
+                }}
+              >
+                {askAiLabel}
               </Link>
-            ) : (
-              <button type="button" onClick={action.onClick} className={`${linkClass} bg-transparent p-0`}>
-                {action.label}
-              </button>
-            ))}
-          {askAi && (
-            <Link to={chatPrefillHref(askAi)} className={linkClass}>
-              {askAiLabel}
-            </Link>
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        )}
+      </div>
     </article>
   );
 }

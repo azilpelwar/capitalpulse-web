@@ -6,6 +6,8 @@ export interface NavItem {
   /** Label under the icon in the mobile bottom bar, when `label` is too long for a 360px screen. */
   shortLabel?: string;
   icon: AppIconName;
+  /** Opens the Ask AI drawer beside the current page instead of going to a page of its own. */
+  opensAskAi?: boolean;
 }
 
 export const navItems: NavItem[] = [
@@ -16,7 +18,8 @@ export const navItems: NavItem[] = [
   { id: 'connections', label: 'Connections', icon: 'brokers' },
   // LAUNCH-HIDDEN: Family view is UI-only (data fetch + add member are TODOs, no backend). Restore with the /family route in routes.tsx.
   // { id: 'family', label: 'Family', icon: 'family' },
-  { id: 'chat', label: 'AI Chat', shortLabel: 'AI', icon: 'chat' },
+  // The assistant opens beside the page you are on; its full page (/chat) is reached from the drawer.
+  { id: 'chat', label: 'Ask AI', icon: 'spark', opensAskAi: true },
   { id: 'settings', label: 'Settings', icon: 'settings' },
 ];
 

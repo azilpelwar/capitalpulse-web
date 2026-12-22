@@ -1,6 +1,6 @@
 /**
  * Invented data for the redesign spending endpoints in the DEV preview:
- * `GET /spending/period`, `GET /spending/recurring`, `POST /spending/recurring/cancel-plan`.
+ * `GET /spending/period`, `GET /spending/monthly`, `GET /spending/recurring`, `POST /spending/recurring/cancel-plan`.
  * Merchants, banks and cards are made up. One pool of purchases covers the
  * last 14 months, so every date range answers with consistent numbers.
  *
@@ -16,6 +16,7 @@ import type {
   PeriodTransaction,
   RecurringResponse,
   RecurringSeries,
+  SpendingMonthly,
   SpendingPeriod,
 } from '@/features/spending/periodContract';
 import { json, type FixtureRequest } from '@/dev/fixtureFetch';
@@ -305,6 +306,54 @@ export function spendingPeriodFixture({ url, scenario }: FixtureRequest): Spendi
   const to = url.searchParams.get('to');
   const preset = (url.searchParams.get('preset') ?? (from && to ? 'custom' : 'this_month')) as PeriodPreset;
   return buildPeriod(preset, from, to, scenario === 'empty');
+}
+
+/** GET /spending/monthly: a total per month and category, from the same purchases as the period. */
+export function spendingMonthlyFixture({ url, scenario }: FixtureRequest): SpendingMonthly | Response {
+  if (scenario === 'legacy') return notDeployed();
+  const count = Math.min(24, Math.max(2, Number(url.searchParams.get('months') ?? 12) || 12));
+  const now = today();
+  const months: string[] = [];
+  let cursor = monthStart(now);
+  for (let i = 0; i < count; i += 1) {
+    months.unshift(cursor.slice(0, 7));
+    cursor = monthStart(addDays(cursor, -1));
+  }
+  const rows = scenario === 'empty' ? [] : getPool();
+  const earliest = monthStart(isoDaysAgo(HISTORY_DAYS));
+  // Finished months the history covers from their first day.
+  const averaged = months.slice(0, -1).filter((month) => `${month}-01` > earliest);
+  const averageOf = (totals: number[]) =>
+    averaged.length === 0
+      ? null
+      : round2(averaged.reduce((sum, month) => sum + (totals[months.indexOf(month)] ?? 0), 0) / averaged.length);
+  const byCategory = new Map<string, { totals: number[]; counts: number[] }>();
+  const totals = months.map(() => 0);
+  for (const tx of rows) {
+    const index = months.indexOf(tx.date.slice(0, 7));
+    if (index < 0) continue;
+    const entry = byCategory.get(tx.category) ?? { totals: months.map(() => 0), counts: months.map(() => 0) };
+    entry.totals[index] = (entry.totals[index] ?? 0) + tx.amount;
+    entry.counts[index] = (entry.counts[index] ?? 0) + 1;
+    byCategory.set(tx.category, entry);
+    totals[index] = (totals[index] ?? 0) + tx.amount;
+  }
+  return {
+    currency: 'CAD',
+    generatedAt: new Date().toISOString(),
+    timezone: 'America/Toronto',
+    months,
+    averagedMonths: scenario === 'empty' ? 0 : averaged.length,
+    totals: totals.map(round2),
+    monthlyAverage: scenario === 'empty' ? null : averageOf(totals),
+    categories: [...byCategory.entries()].map(([category, entry]) => ({
+      category,
+      totals: entry.totals.map(round2),
+      counts: entry.counts,
+      monthlyAverage: averageOf(entry.totals),
+    })),
+    customCategories: CUSTOM,
+  };
 }
 
 /** Cancel plans made in this preview session, by series id. */

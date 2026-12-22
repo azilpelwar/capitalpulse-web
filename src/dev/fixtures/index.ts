@@ -39,7 +39,12 @@ import {
 } from '@/dev/fixtures/reconciliation';
 import { sparklinesFixture } from '@/dev/fixtures/sparklines';
 import { spendingSummaryFixture, widgetTokensFixture } from '@/dev/fixtures/spending';
-import { cancelPlanFixture, spendingPeriodFixture, spendingRecurringFixture } from '@/dev/fixtures/spendingPeriod';
+import {
+  cancelPlanFixture,
+  spendingMonthlyFixture,
+  spendingPeriodFixture,
+  spendingRecurringFixture,
+} from '@/dev/fixtures/spendingPeriod';
 
 export const FIXTURES: readonly FixtureRoute[] = [
   // Overview redesign: today's move per holding and history `current` (first match wins)
@@ -70,6 +75,7 @@ export const FIXTURES: readonly FixtureRoute[] = [
   get('/spending/capture-tokens', captureTokensFixture),
   get('/spending/capture/review', captureReviewFixture),
   get('/spending/period', spendingPeriodFixture),
+  get('/spending/monthly', spendingMonthlyFixture),
   get('/spending/recurring', spendingRecurringFixture),
   post('/spending/recurring/cancel-plan', cancelPlanFixture),
   get('/spending/categories', spendingCategoriesFixture),
