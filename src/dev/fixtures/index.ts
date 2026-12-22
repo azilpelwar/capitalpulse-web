@@ -28,6 +28,7 @@ import { publicInstitutionsFixture } from '@/dev/fixtures/publicInstitutions';
 import { holdingsPortfolioFixture, holdingsWriteFixture } from '@/dev/fixtures/holdings';
 import { accountDeleteFixture, accountExportFixture } from '@/dev/fixtures/account';
 import { insightPreferencesGetFixture, insightPreferencesPostFixture } from '@/dev/fixtures/insights';
+import { smartInsightsFixture } from '@/dev/fixtures/smartInsights';
 import { MANY_SCENARIO, manyAnalyticsFixture, manyPortfolioFixture } from '@/dev/fixtures/manyHoldings';
 import { overviewAnalyticsFixture, overviewPortfolioFixture } from '@/dev/fixtures/overview';
 import { analyticsFixture, exchangeRatesFixture } from '@/dev/fixtures/portfolio';
@@ -100,6 +101,7 @@ export const FIXTURES: readonly FixtureRoute[] = [
   // Insights
   get('/insights/preferences', insightPreferencesGetFixture),
   post('/insights/preferences', insightPreferencesPostFixture),
+  post('/insights/smart', smartInsightsFixture),
 
   // Settings > Data and privacy
   get('/account/export', accountExportFixture),

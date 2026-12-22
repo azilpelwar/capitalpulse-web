@@ -47,7 +47,7 @@ vi.mock('@/services/spendingPeriod', () => {
   const notDeployed = () => Promise.reject(Object.assign(new Error('Not found'), { status: 404 }));
   return {
     isEndpointMissing: (error: unknown) => (error as { status?: number } | null)?.status === 404,
-    spendingPeriodService: { getSpendingPeriod: notDeployed, getRecurring: notDeployed, setCancelPlan: notDeployed },
+    spendingPeriodService: { getSpendingPeriod: notDeployed, getRecurring: notDeployed, getSpendingMonthly: notDeployed, setCancelPlan: notDeployed },
   };
 });
 

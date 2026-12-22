@@ -47,6 +47,9 @@ import {
   type HoldingsView,
 } from '@/features/portfolio/holdingsUrl';
 import { buildHoldingsInsights } from '@/features/portfolio/holdingsInsights';
+import { buildHoldingsFactPack } from '@/features/portfolio/holdingsFactPack';
+import { mergeSmartInsights } from '@/features/insights/smartInsights';
+import { useSmartInsights } from '@/features/insights/useSmartInsights';
 import { holdingsInsightCards } from '@/features/portfolio/holdingsInsightCards';
 import { downloadHoldingsCsv } from '@/features/portfolio/exportHoldingsCsv';
 import { useInstitutionLogos } from '@/features/portfolio/useInstitutionLogos';
@@ -219,7 +222,10 @@ export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete, onSet
     [isWide, pageGroups, currency, listWidth, facets.hasDayChange, sparklines.available, amountsHidden],
   );
 
-  const insights = holdingsInsightCards(buildHoldingsInsights(all, currency), {
+  const ruleFacts = useMemo(() => buildHoldingsInsights(all, currency), [all, currency]);
+  const factPack = useMemo(() => (loading ? null : buildHoldingsFactPack(all, ruleFacts, currency)), [loading, all, ruleFacts, currency]);
+  const smartInsights = useSmartInsights('holdings', factPack);
+  const ruleInsights = holdingsInsightCards(ruleFacts, {
     currency,
     label: (symbol) => titleOf(all, symbol),
     onShow: (patch) => {
@@ -227,6 +233,8 @@ export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete, onSet
       document.getElementById('holdings-list')?.scrollIntoView?.({ block: 'start' });
     },
   });
+  // AI-written insights first, then the rules they do not cover. Without an answer: the rules, as before.
+  const insights = mergeSmartInsights(ruleInsights, smartInsights, currency);
   const hasInsights = visibleInsights(insights, preferences).length > 0;
 
   const groupId = (group: HoldingGroup) => `${group.groupBy}:${group.key}`;

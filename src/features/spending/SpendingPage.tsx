@@ -48,6 +48,9 @@ import {
   type FlagActions,
 } from '@/features/spending/spendingInsights';
 import { useInsightPreferences } from '@/hooks/useInsightPreferences';
+import { buildSpendingFactPack } from '@/features/spending/spendingFactPack';
+import { mergeSmartInsights } from '@/features/insights/smartInsights';
+import { useSmartInsights } from '@/features/insights/useSmartInsights';
 import {
   DEFAULT_SELECTION,
   displayCategoryLabel,
@@ -150,8 +153,8 @@ export default function SpendingPage() {
   const [openSeriesId, setOpenSeriesId] = useState<string | null>(null);
   const [pickedTab, setTab] = useState<SpendingTab>('activity');
   const tab: SpendingTab = pickedTab === 'recurring' && recurring.missing ? 'activity' : pickedTab;
-  // Month-by-month totals are asked for the first time a category is opened.
-  const monthly = useSpendingMonthly(category !== null);
+  // Month-by-month totals: an open category shows them, and the insights are worded from them.
+  const monthly = useSpendingMonthly(true);
   const preferences = useInsightPreferences();
   // Bank and card issuer logos, from the connections catalog; the initial shows until (or unless) it loads.
   const institutionLogo = useInstitutionLogos();
@@ -370,9 +373,25 @@ export default function SpendingPage() {
     [recurring.data, preferences.dismissed],
   );
   const seriesById = new Map((shownRecurring?.data.recurring ?? []).map((s) => [s.id, s]));
-  const insights = shownRecurring
+  const ruleInsights = shownRecurring
     ? flagsToInsights(shownRecurring.data.flags, { actions: flagActions, seriesById, categoryLabel: visuals.label })
     : [];
+  // Facts for the AI wording. They describe now, so they are only built while the page shows the current month;
+  // on another range the last answer stays.
+  const onThisMonth = selection.preset === 'this_month' && period.data?.preset === 'this_month';
+  const recurringFacts = shownRecurring?.data ?? null;
+  const thisMonthFacts = onThisMonth ? period.data : null;
+  const labelOf = visuals.label;
+  const factPack = useMemo(
+    () =>
+      onThisMonth && recurringFacts
+        ? buildSpendingFactPack({ recurring: recurringFacts, monthly, thisMonth: thisMonthFacts, categoryLabel: labelOf })
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- labelOf: a new function each render over the same category names
+    [onThisMonth, recurringFacts, monthly, thisMonthFacts],
+  );
+  // AI-written insights first, then the flags they do not cover. Without an answer: the flags, as before.
+  const insights = mergeSmartInsights(ruleInsights, useSmartInsights('spending', factPack), period.data?.currency ?? shownRecurring?.data.currency ?? 'USD');
 
   const handleCancelPlan = async (series: RecurringSeries, planned: boolean) => {
     const res = await spendingPeriodService.setCancelPlan(series.id, planned, browserTimeZone());
