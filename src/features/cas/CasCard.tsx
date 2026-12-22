@@ -4,8 +4,9 @@ import { AppIcon } from '@/design/Icons';
 import { ConnectionRow } from '@/features/connections/ConnectionTable';
 import { friendlyError } from '@/features/gmail/friendlyError';
 import { casService } from '@/services/cas';
-import { CAMS_CAS_URL, MAX_CAS_PDF_BYTES, type CasAccount, type CasImport, type CasStatus } from './contract';
+import { CAMS_CAS_URL, MAX_CAS_PDF_BYTES, isValidCamsPassword, type CasAccount, type CasImport, type CasStatus } from './contract';
 import { CasSetupForm } from './CasSetupForm';
+import { copyText } from '@/utils/copyText';
 
 interface CasCardProps {
   refreshTrigger?: number;
@@ -59,6 +60,8 @@ export function CasCard({ refreshTrigger = 0, onChanged }: CasCardProps) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [camsPassword, setCamsPassword] = useState<string | null>(null);
+  const [ownPassword, setOwnPassword] = useState('');
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [file, setFile] = useState<File | null>(null);
   const [filePassword, setFilePassword] = useState('');
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -268,21 +271,38 @@ export function CasCard({ refreshTrigger = 0, onChanged }: CasCardProps) {
             <p className="font-medium text-cp-text">Ask CAMS for a statement</p>
             <p className="text-xs text-cp-muted">
               On the CAMS page pick <strong>Detailed</strong>, <strong>Specific period</strong> from your first investment to
-              today, <strong>With zero balance folios</strong>, enter the email CapitalPulse reads, and use the password below.
-              CAMS emails the PDF within minutes.
+              today, <strong>With zero balance folios</strong>, and enter the email CapitalPulse reads. For the password,
+              create one below or use your own and save it here, so CapitalPulse can open the PDF when it arrives. CAMS
+              emails it within minutes.
             </p>
             {camsPassword ? (
-              <p className="text-xs text-cp-text" data-testid="cams-password">
-                Password: <code className="rounded bg-cp-canvas px-1.5 py-0.5 font-mono">{camsPassword}</code>{' '}
-                <button
-                  type="button"
-                  className="text-cp-accent underline underline-offset-2"
-                  onClick={() => void navigator.clipboard?.writeText(camsPassword).catch(() => undefined)}
-                >
-                  Copy
-                </button>
-                <span className="block text-cp-muted">Shown once. A new one replaces it.</span>
-              </p>
+              <div className="rounded-cp border border-cp-border bg-cp-canvas p-3" data-testid="cams-password">
+                <p className="text-xs text-cp-muted">Password for the CAMS form</p>
+                <div className="mt-1 flex flex-wrap items-center gap-3">
+                  <code
+                    className="select-all font-mono text-2xl font-semibold tracking-[0.2em] text-cp-text"
+                    aria-label={`CAMS password ${camsPassword.split('').join(' ')}`}
+                  >
+                    {camsPassword}
+                  </code>
+                  <button
+                    type="button"
+                    className="text-sm text-cp-accent underline underline-offset-2"
+                    onClick={() => void copyText(camsPassword).then((ok) => setCopyState(ok ? 'copied' : 'failed'))}
+                  >
+                    {copyState === 'copied' ? 'Copied' : 'Copy'}
+                  </button>
+                </div>
+                {copyState === 'failed' ? (
+                  <p className="mt-1 text-xs text-cp-loss" role="status">
+                    Couldn't copy. Select the password and copy it.
+                  </p>
+                ) : null}
+                <p className="mt-1 text-xs text-cp-muted">
+                  CAMS doesn't allow pasting, so type it exactly (capitals matter) in both password boxes. It has no look-alike
+                  characters (no I, l, 1, O or 0). Shown once; a new one replaces it.
+                </p>
+              </div>
             ) : null}
             <div className="flex flex-wrap gap-2">
               <Button
@@ -293,7 +313,10 @@ export function CasCard({ refreshTrigger = 0, onChanged }: CasCardProps) {
                 onClick={() =>
                   void run(
                     'cams',
-                    async () => setCamsPassword(await casService.createCamsPassword()),
+                    async () => {
+                      setCamsPassword(await casService.createCamsPassword());
+                      setCopyState('idle');
+                    },
                     "Couldn't create a password. Try again.",
                   )
                 }
@@ -309,6 +332,52 @@ export function CasCard({ refreshTrigger = 0, onChanged }: CasCardProps) {
                 Open CAMS <AppIcon name="external" size={14} />
               </a>
             </div>
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const p = ownPassword.trim();
+                if (!isValidCamsPassword(p)) return;
+                void run(
+                  'own',
+                  async () => {
+                    await casService.saveOwnCamsPassword(p);
+                    setOwnPassword('');
+                    setCamsPassword(null);
+                    onChanged?.(
+                      status.gmail.connected
+                        ? 'CAMS password saved. CAMS statements in your email will open with it.'
+                        : 'CAMS password saved. Connect Gmail or upload the statement.',
+                    );
+                    if (status.gmail.connected) await casService.syncCasEmail().catch(() => undefined);
+                  },
+                  "Couldn't save the password. Try again.",
+                );
+              }}
+            >
+              <label className="flex flex-col gap-1 text-xs text-cp-muted">
+                Or save the password you used on CAMS
+                <input
+                  type="password"
+                  autoComplete="off"
+                  value={ownPassword}
+                  onChange={(e) => setOwnPassword(e.target.value)}
+                  className={field}
+                  aria-invalid={ownPassword.length > 0 && !isValidCamsPassword(ownPassword.trim())}
+                />
+              </label>
+              <Button type="submit" size="sm" variant="secondary" loading={busy === 'own'} disabled={!isValidCamsPassword(ownPassword.trim())}>
+                Save password
+              </Button>
+              {ownPassword.length > 0 && !isValidCamsPassword(ownPassword.trim()) ? (
+                <p className="w-full text-xs text-cp-muted">
+                  CAMS passwords are 8-15 letters and digits, start with a letter, and have a capital, a digit and one of @ # $ * _.
+                </p>
+              ) : null}
+              {id.hasCamsPassword && !camsPassword ? (
+                <p className="w-full text-xs text-cp-muted">A CAMS password is saved. Saving another replaces it.</p>
+              ) : null}
+            </form>
           </div>
 
           <div className="space-y-2">

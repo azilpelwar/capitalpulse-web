@@ -2,14 +2,14 @@ import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { friendlyError } from '@/features/gmail/friendlyError';
 import { casService } from '@/services/cas';
-import { PAN_PATTERN, type CasHolds } from './contract';
+import { PAN_PATTERN } from './contract';
 
 const field =
   'rounded-cp border border-cp-border bg-cp-card px-3 py-2 text-sm text-cp-text focus:border-cp-accent focus:outline-none';
 
 interface CasSetupFormProps {
   /** Present when editing: the PAN is typed again, never shown. */
-  current?: { panLast4: string; holds: CasHolds; hasDob: boolean } | null;
+  current?: { panLast4: string; hasDob: boolean } | null;
   onSaved: (r: { panChanged: boolean }) => void;
   onCancel?: () => void;
 }
@@ -21,7 +21,6 @@ interface CasSetupFormProps {
 export function CasSetupForm({ current, onSaved, onCancel }: CasSetupFormProps) {
   const [pan, setPan] = useState('');
   const [dob, setDob] = useState('');
-  const [holds, setHolds] = useState<CasHolds>(current?.holds ?? 'both');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const normalized = pan.replace(/\s+/g, '').toUpperCase();
@@ -33,7 +32,7 @@ export function CasSetupForm({ current, onSaved, onCancel }: CasSetupFormProps) 
     setBusy(true);
     setError(null);
     try {
-      const r = await casService.saveCasIdentity({ pan: normalized, holds, ...(dob ? { dob } : {}) });
+      const r = await casService.saveCasIdentity({ pan: normalized, ...(dob ? { dob } : {}) });
       setPan('');
       setDob('');
       onSaved(r);
@@ -64,7 +63,7 @@ export function CasSetupForm({ current, onSaved, onCancel }: CasSetupFormProps) 
           removes everything imported for the old one.
         </p>
       ) : null}
-      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <label className="flex flex-col gap-1 text-xs text-cp-muted">
           PAN
           <input
@@ -82,15 +81,6 @@ export function CasSetupForm({ current, onSaved, onCancel }: CasSetupFormProps) 
           Date of birth (optional)
           <input type="date" value={dob} onChange={(e) => setDob(e.target.value)} className={field} />
           <span className="text-[11px]">Some statements use PAN + date of birth as the password.</span>
-        </label>
-        <label className="flex flex-col gap-1 text-xs text-cp-muted">
-          What do you hold?
-          <select value={holds} onChange={(e) => setHolds(e.target.value as CasHolds)} className={field}>
-            <option value="both">Shares in demat and mutual funds</option>
-            <option value="demat">Shares in demat only</option>
-            <option value="mf">Mutual funds only (no demat)</option>
-            <option value="unknown">Not sure</option>
-          </select>
         </label>
       </div>
       {pan.length > 0 && !valid ? <p className="mt-2 text-xs text-cp-loss">A PAN looks like ABCDE1234F.</p> : null}
