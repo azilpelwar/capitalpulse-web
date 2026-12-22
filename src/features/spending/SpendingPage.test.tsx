@@ -12,6 +12,10 @@ const listWidgetTokens = vi.fn().mockResolvedValue({ tokens: [] });
 const createCategory = vi.fn();
 const deleteCategory = vi.fn();
 const recategorize = vi.fn();
+const setPayeeTreatment = vi.fn();
+const listLeftOut = vi.fn().mockResolvedValue(null);
+const listMatches = vi.fn().mockRejectedValue(new Error('Not found'));
+const decideMatch = vi.fn();
 
 vi.mock('@/services/spending', () => ({
   spendingService: {
@@ -22,6 +26,10 @@ vi.mock('@/services/spending', () => ({
     createCategory: (...a: unknown[]) => createCategory(...a),
     deleteCategory: (...a: unknown[]) => deleteCategory(...a),
     recategorize: (...a: unknown[]) => recategorize(...a),
+    setPayeeTreatment: (...a: unknown[]) => setPayeeTreatment(...a),
+    listLeftOut: (...a: unknown[]) => listLeftOut(...a),
+    listMatches: (...a: unknown[]) => listMatches(...a),
+    decideMatch: (...a: unknown[]) => decideMatch(...a),
     createWidgetToken: vi.fn(),
     revokeWidgetToken: vi.fn(),
     createSpendingLinkToken: vi.fn(),
@@ -131,6 +139,70 @@ describe('SpendingPage', () => {
     });
     await waitFor(() => expect(setMerchantCategory).toHaveBeenCalledWith('Sample Cafe', 'groceries'));
     await waitFor(() => expect(getSpendingSummary).toHaveBeenCalledTimes(2));
+  });
+
+  it('leaves a payee out of spending or income, and counts one again', async () => {
+    getSpendingSummary.mockResolvedValue(
+      makeSummary({
+        moneyIn: {
+          month: { total: 400, count: 1 },
+          otherCurrencies: [],
+          recent: [{ id: 'mi1', date: '2026-12-10', description: 'Example wire', amount: 400, currency: 'CAD', accountLabel: 'Example Bank', source: 'statement' }],
+        },
+      }),
+    );
+    listLeftOut.mockResolvedValue({
+      payees: [
+        { payee: 'E-transfer EXAMPLE PERSON', direction: 'debit', countAs: 'spending', currency: 'CAD', count: 2, total: 900, lastDate: '2026-12-02' },
+      ],
+      countPeople: true,
+    });
+    setPayeeTreatment.mockResolvedValue({ updated: 1 });
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Count E-transfer EXAMPLE PERSON as spending' }));
+    await waitFor(() => expect(setPayeeTreatment).toHaveBeenLastCalledWith('E-transfer EXAMPLE PERSON', 'debit', 'count'));
+    fireEvent.change(await screen.findByLabelText('Category for Sample Cafe'), { target: { value: '__not_spending__' } });
+    await waitFor(() => expect(setPayeeTreatment).toHaveBeenLastCalledWith('Sample Cafe', 'debit', 'leave_out'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Example wire is not income' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Example wire is not income' }));
+    await waitFor(() => expect(setPayeeTreatment).toHaveBeenLastCalledWith('Example wire', 'credit', 'leave_out'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Example wire is a refund' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Example wire is a refund' }));
+    await waitFor(() => expect(setPayeeTreatment).toHaveBeenLastCalledWith('Example wire', 'credit', 'refund'));
+    const people = screen.getByRole('checkbox', { name: 'Count payments to people as spending' });
+    await waitFor(() => expect(people).toBeEnabled());
+    fireEvent.click(people);
+    await waitFor(() => expect(setPayeeTreatment).toHaveBeenLastCalledWith('*', 'debit', 'leave_out'));
+  });
+
+  it('asks about unsure matches and lets automatic ones be undone', async () => {
+    getSpendingSummary.mockResolvedValue(makeSummary());
+    const side = (id: string, description: string, account: string) => ({ id, date: '2026-12-02', description, account, source: 'statement' });
+    const unsure = { type: 'card_payment', amount: 100, currency: 'CAD', a: side('a1', 'EXAMPLE BILL', 'Example Bank'), b: side('b1', 'PAYMENT', 'Sample Card') };
+    const linked = { type: 'duplicate', amount: 5, currency: 'CAD', a: side('a2', 'SAMPLE BUS', 'Sample Card'), b: side('b2', 'SAMPLE BUS FARE', 'Sample Card') };
+    listMatches.mockResolvedValue({ suggested: [unsure], matched: [linked] });
+    decideMatch.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('nope'));
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, match EXAMPLE BILL' }));
+    await waitFor(() => expect(decideMatch).toHaveBeenLastCalledWith(unsure, 'same'));
+    fireEvent.click(screen.getByText('Matched automatically or by you (1)'));
+    const undo = screen.getByRole('button', { name: 'Undo match for SAMPLE BUS' });
+    await waitFor(() => expect(undo).toBeEnabled());
+    fireEvent.click(undo);
+    await waitFor(() => expect(decideMatch).toHaveBeenLastCalledWith(linked, 'separate'));
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save your answer. Try again.");
+    listMatches.mockRejectedValue(new Error('Not found'));
+  });
+
+  it('hides payee choices when the backend does not offer them', async () => {
+    getSpendingSummary.mockResolvedValue(makeSummary());
+    listLeftOut.mockResolvedValue(null);
+    renderPage();
+    await screen.findByLabelText('Category for Sample Cafe');
+    expect(screen.queryByText('Not spending (own transfer)')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('left-out')).not.toBeInTheDocument();
   });
 
   it('adds a custom category from the dropdown and labels it in the chart', async () => {

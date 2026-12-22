@@ -31,6 +31,12 @@ import { insightPreferencesGetFixture, insightPreferencesPostFixture } from '@/d
 import { MANY_SCENARIO, manyAnalyticsFixture, manyPortfolioFixture } from '@/dev/fixtures/manyHoldings';
 import { overviewAnalyticsFixture, overviewPortfolioFixture } from '@/dev/fixtures/overview';
 import { analyticsFixture, exchangeRatesFixture } from '@/dev/fixtures/portfolio';
+import {
+  spendingAccountsFixture,
+  spendingCategoriesFixture,
+  spendingMatchesFixture,
+  statementImportFixture,
+} from '@/dev/fixtures/reconciliation';
 import { sparklinesFixture } from '@/dev/fixtures/sparklines';
 import { spendingSummaryFixture, widgetTokensFixture } from '@/dev/fixtures/spending';
 import { cancelPlanFixture, spendingPeriodFixture, spendingRecurringFixture } from '@/dev/fixtures/spendingPeriod';
@@ -66,6 +72,13 @@ export const FIXTURES: readonly FixtureRoute[] = [
   get('/spending/period', spendingPeriodFixture),
   get('/spending/recurring', spendingRecurringFixture),
   post('/spending/recurring/cancel-plan', cancelPlanFixture),
+  get('/spending/categories', spendingCategoriesFixture),
+  put('/spending/merchant-category', { updated: 1 }),
+  get('/spending/matches', spendingMatchesFixture),
+  put('/spending/matches', { saved: true }),
+  get('/spending/accounts', spendingAccountsFixture),
+  get('/spending/statements/mappings', { mappings: [] }),
+  post('/spending/statements/import', statementImportFixture),
 
   // Public pages: "Connects to" logos (no sign-in)
   get('/public/institutions', publicInstitutionsFixture),

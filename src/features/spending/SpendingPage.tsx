@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageShell } from '@/design/PageShell';
 import { Alert } from '@/components/ui/Alert';
@@ -9,7 +9,13 @@ import { AppIcon } from '@/design/Icons';
 import type {
   CategoryKey,
   CustomCategory,
+  LeftOut,
+  LeftOutPayee,
+  MatchDecision,
+  SpendingMatch,
+  SpendingMatches,
   SpendingSource,
+  TreatAs,
 } from '@/features/spending/contract';
 import { ApiError } from '@/lib/api/errors';
 import { RecentTransactions } from '@/features/spending/RecentTransactions';
@@ -21,6 +27,8 @@ import { CategoryBreakdown } from '@/features/spending/CategoryBreakdown';
 import type { CategoryVisuals } from '@/features/spending/categoryVisualsContext';
 import { DailySpendChart } from '@/features/spending/DailySpendChart';
 import { DateRangeControl } from '@/features/spending/DateRangeControl';
+import { LeftOutPanel } from '@/features/spending/LeftOutPanel';
+import { MatchesPanel } from '@/features/spending/MatchesPanel';
 import { Logo } from '@/design/Logo';
 import { useInstitutionLogos } from '@/features/connections/useInstitutionLogos';
 import { MoneyInPanel } from '@/features/spending/MoneyInPanel';
@@ -143,9 +151,34 @@ export default function SpendingPage() {
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
 
+  /** null: not loaded, or the backend doesn't offer payee choices yet. */
+  const [leftOut, setLeftOut] = useState<LeftOut | null>(null);
+  /** null: not loaded, or the backend doesn't offer matches yet. */
+  const [matches, setMatches] = useState<SpendingMatches | null>(null);
+  const loadLeftOut = (signal?: AbortSignal) =>
+    spendingService
+      .listLeftOut(signal)
+      .then((list) => {
+        if (!signal?.aborted) setLeftOut(list);
+      })
+      .catch(() => undefined);
+  const loadMatches = (signal?: AbortSignal) =>
+    spendingService
+      .listMatches(signal)
+      .then((list) => {
+        if (!signal?.aborted) setMatches(list);
+      })
+      .catch(() => undefined);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    void loadLeftOut(ctrl.signal);
+    void loadMatches(ctrl.signal);
+    return () => ctrl.abort();
+  }, []);
+
   /** Reload everything on the page. */
   const refetch = async () => {
-    await Promise.all([refetchSummary(), period.refetch(), recurring.refetch()]);
+    await Promise.all([refetchSummary(), period.refetch(), recurring.refetch(), loadLeftOut(), loadMatches()]);
   };
 
   const handleSync = async () => {
@@ -167,6 +200,16 @@ export default function SpendingPage() {
 
   const handleCategoryChange = async (merchant: string, category: CategoryKey) => {
     await spendingService.setMerchantCategory(merchant, category);
+    await refetch();
+  };
+
+  const handleMarkPayee = async (payee: string, direction: LeftOutPayee['direction'], treatAs: TreatAs) => {
+    await spendingService.setPayeeTreatment(payee, direction, treatAs);
+    await refetch();
+  };
+
+  const handleDecideMatch = async (match: SpendingMatch, decision: MatchDecision) => {
+    await spendingService.decideMatch(match, decision);
     await refetch();
   };
 
@@ -333,7 +376,7 @@ export default function SpendingPage() {
   return (
     <PageShell
       title="Spending"
-      description="Where your money is going, across your cards and bank accounts. Transfers and card payments aren't counted. Data can be a few hours behind your bank."
+      description="Where your money is going, across your cards and bank accounts. Transfers between your accounts and card payments aren't counted. Data can be a few hours behind your bank."
       actions={actions}
     >
       <div className="space-y-6">
@@ -551,6 +594,7 @@ export default function SpendingPage() {
                 transactions={list.rows}
                 currency={summary.currency}
                 onCategoryChange={handleCategoryChange}
+                onNotSpending={leftOut ? (merchant, direction) => handleMarkPayee(merchant, direction, 'leave_out') : undefined}
                 customCategories={summary.customCategories}
                 onCreateCategory={handleCreateCategory}
               />
@@ -562,7 +606,24 @@ export default function SpendingPage() {
 
             {view.moneyIn ? (
               <SectionCard title={view.mode === 'legacy' ? 'Money in this month' : 'Money in'}>
-                <MoneyInPanel moneyIn={view.moneyIn} currency={view.currency} />
+                <MoneyInPanel
+                  moneyIn={view.moneyIn}
+                  currency={view.currency}
+                  onNotIncome={leftOut ? (payee) => handleMarkPayee(payee, 'credit', 'leave_out') : undefined}
+                  onRefund={leftOut ? (payee) => handleMarkPayee(payee, 'credit', 'refund') : undefined}
+                />
+              </SectionCard>
+            ) : null}
+
+            {matches && matches.suggested.length + matches.matched.length > 0 ? (
+              <SectionCard title="Matched transactions">
+                <MatchesPanel matches={matches} onDecide={handleDecideMatch} />
+              </SectionCard>
+            ) : null}
+
+            {leftOut ? (
+              <SectionCard title="Not counted">
+                <LeftOutPanel leftOut={leftOut} onMark={handleMarkPayee} />
               </SectionCard>
             ) : null}
 

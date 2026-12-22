@@ -21,6 +21,8 @@ const getSpendingSummary = vi.fn();
 const setMerchantCategory = vi.fn();
 vi.mock('@/services/spending', () => ({
   spendingService: {
+    listLeftOut: () => Promise.resolve(null),
+    listMatches: () => Promise.reject(new Error('Not found')),
     getSpendingSummary: (...a: unknown[]) => getSpendingSummary(...a),
     setMerchantCategory: (...a: unknown[]) => setMerchantCategory(...a),
     syncSpendingTransactions: vi.fn(),

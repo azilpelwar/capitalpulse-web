@@ -2,11 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { AppIcon } from '@/design/Icons';
+import { formatCurrency } from '@/utils/formatters';
 import { friendlyError } from './friendlyError';
+import { StatementReview } from './StatementReview';
 import { gmailService } from '@/services/gmail';
 import {
   MAX_PDF_BYTES,
   MAX_STATEMENT_ROWS,
+  type PdfStatement,
   type SpendingAccount,
   type StatementAccountInput,
   type StatementAccountType,
@@ -19,6 +22,7 @@ import {
   detectProfile,
   formatKey,
   headerIsShareable,
+  last4FromFileName,
   profileById,
   type BankProfile,
   type ProfileGroup,
@@ -40,6 +44,8 @@ interface StatementImportModalProps {
 }
 
 type NewAccount = { bankName: string; accountType: StatementAccountType; last4: string; currency: string };
+
+const EMPTY_ACCOUNT: NewAccount = { bankName: '', accountType: 'credit_card', last4: '', currency: 'CAD' };
 
 const POLL_MS = 3000;
 /** Wall clock for the PDF poll loop (an event handler, not render). */
@@ -73,11 +79,18 @@ function matchAccount(accounts: SpendingAccount[], g: ProfileGroup): string {
   const bank = g.account.bankName.toLowerCase();
   const sameBank = (a: SpendingAccount) => a.institution.toLowerCase().includes(bank) && a.currency === g.account.currency;
   const hit = g.account.last4
-    ? accounts.find((a) => a.last4 === g.account.last4 && a.currency === g.account.currency)
+    ? (accounts.find((a) => a.last4 === g.account.last4 && a.currency === g.account.currency) ??
+      // Imported earlier without its number.
+      (g.needsLast4 ? accounts.find((a) => sameBank(a) && a.last4 == null && a.source === 'statement') : undefined))
     : accounts.filter(sameBank).length === 1
       ? accounts.find(sameBank)
       : undefined;
   return hit?.id ?? 'new';
+}
+
+/** The dialog scrolls on a phone: a message under the button must not appear off screen. */
+function showInView(element: HTMLElement | null) {
+  element?.scrollIntoView?.({ block: 'nearest' });
 }
 
 export function StatementImportModal({ open, onClose, onImported, initialBank }: StatementImportModalProps) {
@@ -90,10 +103,13 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
   const [rows, setRows] = useState<StatementRow[] | null>(null);
   const [csv, setCsv] = useState<{ header: string[]; data: string[][] } | null>(null);
   const [mapping, setMapping] = useState<CsvMapping | null>(null);
+  const [pdfCheck, setPdfCheck] = useState<PdfStatement['check'] | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [accounts, setAccounts] = useState<SpendingAccount[]>([]);
+  /** The latest account list, awaited so a file picked before it arrives still finds its card. */
+  const accountsLoad = useRef<Promise<SpendingAccount[]>>(Promise.resolve([]));
   const [accountId, setAccountId] = useState<string>('new');
-  const [newAccount, setNewAccount] = useState<NewAccount>({ bankName: '', accountType: 'credit_card', last4: '', currency: 'CAD' });
+  const [newAccount, setNewAccount] = useState<NewAccount>(EMPTY_ACCOUNT);
   const [importing, setImporting] = useState(false);
   const [result, setResult] = useState<StatementImportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -102,14 +118,10 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
   useEffect(() => {
     if (!open) return;
     const ctrl = new AbortController();
-    gmailService
-      .listSpendingAccounts()
-      .then((list) => {
-        if (ctrl.signal.aborted) return;
-        setAccounts(list);
-        if (list[0]) setAccountId(list[0].id);
-      })
-      .catch(() => undefined);
+    accountsLoad.current = gmailService.listSpendingAccounts().catch(() => []);
+    void accountsLoad.current.then((list) => {
+      if (!ctrl.signal.aborted) setAccounts(list);
+    });
     gmailService
       .listCsvMappings()
       .then((m) => {
@@ -132,6 +144,9 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
     setProfileGroups(null);
     setGroupAccounts([]);
     setMappingNote(null);
+    setPdfCheck(null);
+    setAccountId('new');
+    setNewAccount(EMPTY_ACCOUNT);
     setPdfBusy(false);
     setResult(null);
     setError(null);
@@ -152,6 +167,7 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
   const onCsv = async (file: File) => {
     reset();
     const all = parseCsv(await file.text());
+    const loaded = await accountsLoad.current;
     const first = all[0];
     if (!first) {
       setError('That file has no rows.');
@@ -163,15 +179,26 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
     // Known bank export: fixed rules, no column screen.
     const known = hasHeader ? detectProfile(header) : null;
     if (known) {
-      const converted = known.convert(header, data);
+      const read = known.convert(header, data);
+      // Some downloads leave the card number out; the file name may have it.
+      const fileLast4 = read.groups.length === 1 ? last4FromFileName(file.name) : null;
+      const converted = {
+        ...read,
+        groups: read.groups.map((g) => (g.account.last4 ? g : { ...g, needsLast4: true, account: { ...g.account, last4: fileLast4 } })),
+      };
       // Show the institution this file came from, when the list knows it.
       const from = banks.find((b) => b.statementProfile === known.id);
       if (from && from.id !== bank) setBank(from.id);
       setProfileGroups({ profile: known, ...converted });
-      setGroupAccounts(converted.groups.map((g) => matchAccount(accounts, g)));
+      setGroupAccounts(converted.groups.map((g) => matchAccount(loaded, g)));
       return;
     }
     setCsv({ header, data });
+    // Never default to an unrelated account: rows would land on the wrong card.
+    const fileLast4 = last4FromFileName(file.name);
+    const sameCard = fileLast4 ? loaded.filter((a) => a.last4 === fileLast4) : [];
+    if (sameCard.length === 1) setAccountId(sameCard[0]!.id);
+    setNewAccount({ ...EMPTY_ACCOUNT, bankName: bankName ?? '', last4: fileLast4 ?? '' });
     const saved = hasHeader ? savedMappings.find((m) => m.formatKey === formatKey(header)) : undefined;
     if (saved) {
       setMapping(saved.mapping);
@@ -197,11 +224,37 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
     }
   };
 
+  /** The last 4 typed for a file that has no card number. */
+  const setGroupLast4 = (index: number, value: string) => {
+    if (!profileGroups) return;
+    const last4 = value.replace(/\D/g, '').slice(0, 4);
+    const groups = profileGroups.groups.map((g, i) => (i === index ? { ...g, account: { ...g.account, last4: last4 || null } } : g));
+    setProfileGroups({ ...profileGroups, groups });
+    if (last4.length === 4) setGroupAccounts((prev) => prev.map((v, i) => (i === index ? matchAccount(accounts, groups[index]!) : v)));
+  };
+
+  /** Fresh accounts, so the result can show how everything matches up. */
+  const refreshAccounts = () =>
+    gmailService
+      .listSpendingAccounts()
+      .then((list) => {
+        accountsLoad.current = Promise.resolve(list);
+        setAccounts(list);
+      })
+      .catch(() => undefined);
+
   const groupInput = (g: ProfileGroup, choice: string): StatementAccountInput =>
     choice !== 'new' ? { accountId: choice } : { ...g.account };
 
   const importGroups = async () => {
     if (!profileGroups) return;
+    const badLast4 = profileGroups.groups.some(
+      (g, i) => (groupAccounts[i] ?? 'new') === 'new' && g.account.last4 != null && g.account.last4.length !== 4,
+    );
+    if (badLast4) {
+      setError('Give all 4 of the last digits, or leave them empty.');
+      return;
+    }
     setError(null);
     setImporting(true);
     const total: StatementImportResult = { imported: 0, skipped: 0, duplicatesFlagged: 0, accountId: '' };
@@ -214,6 +267,7 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
         total.duplicatesFlagged += r.duplicatesFlagged;
         total.accountId = r.accountId;
       }
+      await refreshAccounts();
       setResult(total);
       onImported(total);
     } catch (e: unknown) {
@@ -242,11 +296,13 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
         if (job.status === 'done' && job.statement) {
           const s = job.statement;
           setRows(s.rows);
-          setAccountId(
-            accounts.find((a) => s.last4 && a.last4 === s.last4)?.id ?? (accounts[0]?.id ?? 'new'),
-          );
+          setPdfCheck(s.check ?? null);
+          const loaded = await accountsLoad.current;
+          if (ctrl.signal.aborted) return;
+          const sameCard = loaded.filter((a) => s.last4 && a.last4 === s.last4 && (!s.currency || a.currency === s.currency));
+          setAccountId((sameCard.find((a) => a.accountType === s.accountType) ?? sameCard[0])?.id ?? 'new');
           setNewAccount({
-            bankName: s.bankName ?? '',
+            bankName: s.bankName ?? bankName ?? '',
             accountType: s.accountType ?? 'credit_card',
             last4: s.last4 ?? '',
             currency: s.currency ?? 'CAD',
@@ -289,6 +345,7 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
     setImporting(true);
     try {
       const r = await gmailService.importStatement(account, previewRows);
+      await refreshAccounts();
       setResult(r);
       onImported(r);
       // Remember confirmed CSV columns for this format (best effort).
@@ -353,6 +410,7 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
               {result.skipped ? ` ${result.skipped} were already imported.` : ''}
               {result.duplicatesFlagged ? ` ${result.duplicatesFlagged} matched rows from Plaid or Gmail.` : ''}
             </p>
+            <StatementReview accounts={accounts} />
             <div className="mt-3 flex gap-2">
               <Button type="button" size="sm" variant="secondary" onClick={reset}>
                 Import another
@@ -515,11 +573,24 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
                           <option value="new">New: {g.label}</option>
                         </select>
                       </label>
+                      {g.needsLast4 && (groupAccounts[i] ?? 'new') === 'new' ? (
+                        <label className="mt-2 flex flex-col gap-1 text-xs text-cp-muted">
+                          Last 4 digits of the card (this file doesn't include them)
+                          <input
+                            className={field}
+                            inputMode="numeric"
+                            maxLength={4}
+                            data-testid={`group-last4-${i}`}
+                            value={g.account.last4 ?? ''}
+                            onChange={(e) => setGroupLast4(i, e.target.value)}
+                          />
+                        </label>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
                 <p className="mt-2 text-xs text-cp-muted">
-                  Only the last 4 digits of account numbers are kept. Transfers, card payments and deposits are kept but
+                  Only the last 4 digits of account numbers are kept. Transfers between your accounts and card payments are kept but
                   not counted as spending.
                 </p>
                 <div className="mt-4">
@@ -601,6 +672,19 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
                     ? ` ${csvResult.skipped.length} row(s) couldn't be read (check the date format and columns).`
                     : ''}
                 </p>
+                {pdfCheck?.status === 'match' ? (
+                  <p className="mt-1 text-sm text-cp-muted">These add up to the balances printed on the statement.</p>
+                ) : pdfCheck?.status === 'mismatch' ? (
+                  <p role="alert" className="mt-1 text-sm text-cp-loss">
+                    These don't add up to the statement's closing balance (off by{' '}
+                    {formatCurrency(Math.abs(pdfCheck.difference ?? 0), newAccount.currency)}). A transaction may be missing or
+                    misread. Compare with the PDF, or import a CSV instead.
+                  </p>
+                ) : pdfCheck ? (
+                  <p className="mt-1 text-sm text-cp-muted">
+                    The statement's balances couldn't be read, so check that no transaction is missing.
+                  </p>
+                ) : null}
                 {tooMany ? (
                   <p className="mt-1 text-sm text-cp-loss">At most {MAX_STATEMENT_ROWS} rows per import. Split the file.</p>
                 ) : null}
@@ -693,7 +777,7 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
                     </div>
                   ) : null}
                   <p className="mt-2 text-xs text-cp-muted">
-                    Transfers, card payments and deposits are kept but not counted as spending.
+                    Transfers between your accounts, card payments and deposits are kept but not counted as spending.
                   </p>
                 </div>
 
@@ -714,7 +798,7 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
         )}
 
         {error ? (
-          <p role="alert" className="mt-3 text-sm text-cp-loss">
+          <p ref={showInView} role="alert" className="mt-3 text-sm text-cp-loss">
             {error}
           </p>
         ) : null}

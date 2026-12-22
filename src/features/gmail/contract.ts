@@ -90,6 +90,20 @@ export interface SpendingAccount {
   last4: string | null;
   currency: string;
   source: string;
+  /** Imported statement rows on this account (absent on an older backend). */
+  statement?: StatementReviewData | null;
+}
+
+export interface StatementReviewData {
+  from: string;
+  to: string;
+  refunds: { count: number; amount: number };
+  /** Card payments and own-account transfers with both halves found. */
+  paired: number;
+  /** Money sent out with no other half; not counted as spending. */
+  unpaired: { count: number; amount: number };
+  /** YYYY-MM with no rows between the first and last row. */
+  emptyMonths: string[];
 }
 
 export type StatementAccountInput =
@@ -109,6 +123,8 @@ export interface PdfStatement {
   accountType: StatementAccountType | null;
   last4: string | null;
   currency: string | null;
+  /** Rows against the statement's own balances (absent on an older backend). */
+  check?: { status: 'match' | 'mismatch' | 'unknown'; difference: number | null };
 }
 
 export interface PdfJobStatus {
