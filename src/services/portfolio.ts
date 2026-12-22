@@ -30,6 +30,16 @@ export const portfolioService = {
     });
   },
 
+  /** Set the sector of a holding no sector list covers; null clears it. */
+  async setHoldingSector(symbol: string, sector: string | null): Promise<PortfolioResponse | undefined> {
+    return apiRequest<PortfolioResponse>(`/portfolio/${symbol}`, {
+      method: 'PUT',
+      body: { sector },
+      fallbackMessage: 'Failed to set the sector',
+      parseErrorBody: false,
+    });
+  },
+
   async deleteHolding(symbol: string): Promise<PortfolioResponse | undefined> {
     return apiRequest<PortfolioResponse>(`/portfolio/${symbol}`, {
       method: 'DELETE',

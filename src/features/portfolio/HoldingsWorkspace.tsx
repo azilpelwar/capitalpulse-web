@@ -55,6 +55,7 @@ interface HoldingsWorkspaceProps {
   isLoading: boolean;
   onEdit: (holding: Holding) => void;
   onDelete: (symbol: string) => void;
+  onSetSector?: (symbol: string, sector: string | null) => Promise<void>;
 }
 
 /** Groups after this many start collapsed (until the user filters or opens them). */
@@ -66,7 +67,7 @@ const MAX_INSIGHTS = 3;
  * summary, controls, the list in its three views, insights and the side panels.
  * Filters, grouping, view and sort live in the URL (see holdingsUrl.ts).
  */
-export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete }: HoldingsWorkspaceProps) {
+export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete, onSetSector }: HoldingsWorkspaceProps) {
   const { displayCurrency, convertAmount } = useDisplayCurrency();
   const [currencyOverride, setCurrencyOverride] = useState<CurrencyCode | null>(null);
   const currency = currencyOverride ?? displayCurrency;
@@ -126,9 +127,9 @@ export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete }: Hol
   const institutionOf = useCallback((key: string) => institutionByAccount.get(key), [institutionByAccount]);
 
   const ctx = useMemo<RowContext>(
-    () => ({ currency, groupBy, showToday: facets.hasDayChange, sectorScale, onEdit, onDelete }),
+    () => ({ currency, groupBy, showToday: facets.hasDayChange, sectorScale, onEdit, onDelete, onSetSector }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- amountsHidden: new object so memoised children re-format money
-    [currency, groupBy, facets.hasDayChange, sectorScale, onEdit, onDelete, amountsHidden],
+    [currency, groupBy, facets.hasDayChange, sectorScale, onEdit, onDelete, onSetSector, amountsHidden],
   );
 
   const insights = holdingsInsightCards(buildHoldingsInsights(all, currency), {

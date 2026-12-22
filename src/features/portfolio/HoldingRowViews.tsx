@@ -13,6 +13,7 @@ import {
   type HoldingsSort,
   type SortColumn,
 } from '@/features/portfolio/holdingsModel';
+import { SectorPicker } from '@/features/portfolio/SectorPicker';
 import { percent, signedMoney, signedPercent, toneClass, wholeMoney } from '@/features/portfolio/holdingsFormat';
 
 export interface RowContext {
@@ -23,9 +24,20 @@ export interface RowContext {
   sectorScale: DataColorScale;
   onEdit: (holding: Holding) => void;
   onDelete: (symbol: string) => void;
+  /** Saves the user's sector for a holding no sector list covers (null clears). */
+  onSetSector?: (symbol: string, sector: string | null) => Promise<void>;
 }
 
-function SectorTag({ row, scale }: { row: HoldingRow; scale: DataColorScale }) {
+/** A sector the user can set: none from a list, or one they set before. */
+function canSetSector(row: HoldingRow, ctx: RowContext): boolean {
+  return Boolean(ctx.onSetSector) && (!row.sector || Boolean(row.holding.sectorChoice));
+}
+
+function SectorTag({ row, ctx }: { row: HoldingRow; ctx: RowContext }) {
+  const scale = ctx.sectorScale;
+  if (ctx.onSetSector && canSetSector(row, ctx)) {
+    return <SectorPicker symbol={row.symbol} choice={row.holding.sectorChoice ?? null} onChange={ctx.onSetSector} />;
+  }
   if (!row.sector) return null;
   return (
     <span className="inline-flex min-w-0 max-w-[11rem] shrink-0 items-center gap-1 rounded-md border border-cp-border px-1.5 py-px text-[11px] font-medium leading-4 text-cp-muted">
@@ -207,9 +219,9 @@ export function HoldingsTableView({ rows, ctx, sort, onSort, caption }: TablePro
                           </span>
                         )}
                       </span>
-                      {(row.sector || ctx.groupBy !== 'account') && (
+                      {(row.sector || canSetSector(row, ctx) || ctx.groupBy !== 'account') && (
                         <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
-                          <SectorTag row={row} scale={ctx.sectorScale} />
+                          <SectorTag row={row} ctx={ctx} />
                           {ctx.groupBy !== 'account' && (
                             <span className="truncate text-xs text-cp-muted" title={row.account.label}>
                               {row.account.label}
@@ -281,7 +293,7 @@ export function HoldingCard({ row, ctx, framed = false }: { row: HoldingRow; ctx
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <span className="text-[15px] font-medium text-cp-text">{row.symbol}</span>
-            <SectorTag row={row} scale={ctx.sectorScale} />
+            <SectorTag row={row} ctx={ctx} />
           </div>
           {sub && <div className="truncate text-xs text-cp-muted">{sub}</div>}
         </div>

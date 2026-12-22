@@ -22,6 +22,8 @@ export interface Holding {
   assetType?: string;
   /** Sector label. Shown, filtered and grouped on only when the API sends it. */
   sector?: string | null;
+  /** Sector the user set for a holding no sector list covers (PUT { sector }). */
+  sectorChoice?: string | null;
   /** Today's change of the whole position, in the holding's currency. Null: not known. */
   dayChange?: number | null;
   dayChangePercent?: number | null;
