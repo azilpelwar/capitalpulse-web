@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Pagination } from '@/design/Pagination';
-import { clampPage, PAGE_GAP, pageAfterResize, pageCountOf, pageItems, pageRange, pageSlice } from '@/design/pagination';
+import { clampPage, PAGE_GAP, pageAfterResize, pageCountOf, pageItems, pageRange, pageSlice } from '@/design/paginationMath';
 
 describe('page arithmetic', () => {
   it('counts pages and clamps a wanted page', () => {
