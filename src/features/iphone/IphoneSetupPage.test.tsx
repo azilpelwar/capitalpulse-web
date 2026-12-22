@@ -27,7 +27,9 @@ describe('IphoneSetupPage', () => {
     render(<IphoneSetupPage />);
     expect(screen.getByRole('button', { name: 'Copy setup code' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Add shortcut' })).toHaveAttribute('href', SHORTCUT);
-    expect(screen.getByLabelText('Setup steps')).toHaveTextContent('Run Immediately');
+    expect(screen.getByLabelText('Setup steps')).toHaveTextContent('automation switch');
+    // iOS 26 and older still make the Wallet automation by hand.
+    expect(screen.getByTestId('older-ios-steps')).toHaveTextContent('Run Immediately');
   });
 
   it('explains a link without a code', () => {
