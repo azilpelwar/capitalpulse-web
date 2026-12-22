@@ -24,6 +24,10 @@ import { hasSpendingData } from '@/features/spending/freshness';
 import { createDataColorScale } from '@/design/dataColors';
 import { useAmountsHidden } from '@/contexts/useAmountsHidden';
 import { CategoryBreakdown } from '@/features/spending/CategoryBreakdown';
+import { CategoryDetail } from '@/features/spending/CategoryDetail';
+import { ComingUp } from '@/features/spending/ComingUp';
+import { downloadPurchasesCsv } from '@/features/spending/exportPurchasesCsv';
+import { Segmented } from '@/design/Segmented';
 import type { CategoryVisuals } from '@/features/spending/categoryVisualsContext';
 import { DailySpendChart } from '@/features/spending/DailySpendChart';
 import { DateRangeControl } from '@/features/spending/DateRangeControl';
@@ -50,9 +54,8 @@ import {
   viewFromPeriod,
   viewFromSummary,
 } from '@/features/spending/spendingView';
-import { CardSplit, TopMerchants } from '@/features/spending/TopMerchants';
 import { usePurchaseList, type PurchaseFocus } from '@/features/spending/usePurchaseList';
-import { useRecurring, useSpendingPeriod } from '@/features/spending/useSpendingPeriod';
+import { useRecurring, useSpendingMonthly, useSpendingPeriod } from '@/features/spending/useSpendingPeriod';
 import { SectionCard } from '@/features/spending/SectionCard';
 import { WorthALook } from '@/features/spending/WorthALook';
 import { spendingPeriodService } from '@/services/spendingPeriod';
@@ -121,6 +124,8 @@ function sourceLine(source: SpendingSource, now: number): string {
  */
 const NO_TRANSACTIONS: never[] = [];
 
+type SpendingTab = 'activity' | 'recurring' | 'review';
+
 function scrollToElement(id: string) {
   // After the state change that reveals or filters the target has rendered.
   window.setTimeout(() => {
@@ -140,6 +145,10 @@ export default function SpendingPage() {
   const [category, setCategory] = useState<string | null>(null);
   const [focus, setFocus] = useState<PurchaseFocus | null>(null);
   const [openSeriesId, setOpenSeriesId] = useState<string | null>(null);
+  const [pickedTab, setTab] = useState<SpendingTab>('activity');
+  const tab: SpendingTab = pickedTab === 'recurring' && recurring.missing ? 'activity' : pickedTab;
+  // Month-by-month totals are asked for the first time a category is opened.
+  const monthly = useSpendingMonthly(category !== null);
   const preferences = useInsightPreferences();
   // Bank and card issuer logos, from the connections catalog; the initial shows until (or unless) it loads.
   const institutionLogo = useInstitutionLogos();
@@ -304,13 +313,21 @@ export default function SpendingPage() {
     selectableCategories: summary?.customCategories,
   });
 
+  /** Open (or close) a category: its detail and only its purchases. A merchant picked inside another one is let go. */
+  const openCategory = (next: string | null) => {
+    setCategory(next);
+    setFocus((current) => (current?.kind === 'merchant' ? null : current));
+  };
+
   const flagActions: FlagActions = {
     showSeries: (seriesId) => {
+      setTab('recurring');
       setOpenSeriesId(seriesId);
       scrollToElement(`series-${seriesId}`);
     },
     showTransactions: (ids, label) => {
       setCategory(null);
+      setTab('activity');
       setFocus({ kind: 'transactions', ids, label });
       // Charges outside the range on screen: widen it so they can be listed.
       const onScreen = view?.transactions.some((tx) => ids.includes(tx.id)) ?? false;
@@ -321,10 +338,12 @@ export default function SpendingPage() {
     },
     showMerchant: (merchantKey, label) => {
       setCategory(null);
+      setTab('activity');
       setFocus({ kind: 'merchant', merchantKey, label });
       scrollToElement('spending-purchases');
     },
     showCategory: (key, range) => {
+      setTab('activity');
       setFocus(null);
       setCategory(key);
       if (range && !period.missing) setSelection({ preset: 'custom', from: range.from, to: range.to });
@@ -373,10 +392,21 @@ export default function SpendingPage() {
       ? 'These are your most recent purchases; search and filters cover these only.'
       : 'This range has more purchases than can be listed, so the newest are here. The totals above cover all of them.';
 
+  const recurringCount = shownRecurring?.data.recurring.length ?? 0;
+  const reviewCount = matches?.suggested.length ?? 0;
+  const tabOptions: { value: SpendingTab; label: string }[] = [
+    { value: 'activity', label: 'Activity' },
+    // Without the recurring endpoint there is nothing to put on that tab.
+    ...(recurring.missing
+      ? []
+      : [{ value: 'recurring' as const, label: recurringCount > 0 ? `Recurring · ${recurringCount}` : 'Recurring' }]),
+    { value: 'review', label: reviewCount > 0 ? `To review · ${reviewCount}` : 'To review' },
+  ];
+
   return (
     <PageShell
       title="Spending"
-      description="Where your money is going, across your cards and bank accounts. Transfers between your accounts and card payments aren't counted. Data can be a few hours behind your bank."
+      description="Across your cards and bank accounts. Transfers between your own accounts and card payments aren't counted."
       actions={actions}
     >
       <div className="space-y-6">
@@ -450,15 +480,23 @@ export default function SpendingPage() {
               </ul>
             ) : null}
 
-            {!period.missing ? (
-              <DateRangeControl
-                selection={selection}
-                onChange={setSelection}
-                period={view.period}
-                previous={view.previous}
-                loading={period.loading}
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+              <Segmented<SpendingTab>
+                ariaLabel="Spending sections"
+                value={tab}
+                onChange={setTab}
+                options={tabOptions}
               />
-            ) : null}
+              {!period.missing ? (
+                <DateRangeControl
+                  selection={selection}
+                  onChange={setSelection}
+                  period={view.period}
+                  previous={view.previous}
+                  loading={period.loading}
+                />
+              ) : null}
+            </div>
 
             {period.error ? (
               <Alert
@@ -479,152 +517,182 @@ export default function SpendingPage() {
               </Alert>
             ) : null}
 
-            <SpendingHeadline view={view} />
-
-            {insights.length > 0 ? <WorthALook insights={insights} /> : null}
-
-            <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-              <SectionCard
-                title="By category"
-                note={view.byCategory.length > 0 ? 'Pick one to filter the chart and the purchases' : undefined}
-              >
-                <CategoryBreakdown
-                  items={view.byCategory}
-                  currency={view.currency}
-                  visuals={visuals}
-                  compareLabel={view.compareLabel}
-                  selected={category}
-                  onSelect={setCategory}
-                />
-              </SectionCard>
-              <SectionCard title={view.mode === 'legacy' ? 'Last 30 days' : 'Day by day'}>
-                <DailySpendChart
-                  key={`${view.daily[0]?.date ?? ''}:${view.daily.length}`}
+            {tab === 'activity' ? (
+              <>
+                <SpendingHeadline
                   view={view}
-                  visuals={visuals}
-                  category={category}
+                  dayByDay={
+                    <DailySpendChart
+                      key={`${view.daily[0]?.date ?? ''}:${view.daily.length}`}
+                      view={view}
+                      visuals={visuals}
+                      category={category}
+                    />
+                  }
                 />
-              </SectionCard>
-            </div>
 
-            {shownRecurring ? (
-              <SavingsFinder
-                data={shownRecurring.data}
-                hiddenSeries={shownRecurring.hidden}
-                onHideSeries={(series) => {
-                  setOpenSeriesId(null);
-                  // The server leaves a marked series out of its lists and totals: pick up its view.
-                  void preferences.dismiss(notSubscriptionKey(series.id)).then(() => recurring.refetch());
-                }}
-                onRestoreSeries={(series) =>
-                  void preferences.restore(notSubscriptionKey(series.id)).then(() => recurring.refetch())
-                }
-                hideError={preferences.error}
-                openSeriesId={openSeriesId}
-                onToggleSeries={setOpenSeriesId}
-                onCancelPlan={handleCancelPlan}
-                onShowMerchant={(series) => flagActions.showMerchant(series.merchantKey, series.merchant)}
-              />
-            ) : recurring.error ? (
-              <p className="text-sm text-cp-muted" role="status" data-testid="recurring-error">
-                {recurring.error}{' '}
-                <button
-                  type="button"
-                  onClick={() => void recurring.refetch()}
-                  className="font-medium text-cp-accent hover:opacity-80"
-                >
-                  Try again
-                </button>
-              </p>
+                <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+                  <PurchasesFrame
+                    list={list}
+                    currency={view.currency}
+                    total={view.transactions.length}
+                    visuals={visuals}
+                    categories={filterCategories}
+                    category={category}
+                    onCategoryChange={openCategory}
+                    focus={focus}
+                    onClearFocus={() => setFocus(null)}
+                    rangeLabel={view.period ? formatRange(view.period.from, view.period.to) : null}
+                    partialNote={partialNote}
+                    institutionLogo={institutionLogo}
+                    cards={view.byCard}
+                    onExport={() => downloadPurchasesCsv(list.matching, view.currency, visuals.label)}
+                    detail={
+                      category ? (
+                        <CategoryDetail
+                          key={category}
+                          category={category}
+                          visuals={visuals}
+                          currency={view.currency}
+                          total={view.byCategory.find((row) => row.category === category)?.total ?? 0}
+                          periodSpend={view.spend}
+                          periodLabel={view.headlineLabel}
+                          transactions={view.transactions}
+                          monthly={monthly}
+                          merchantKey={focus?.kind === 'merchant' ? focus.merchantKey : null}
+                          onMerchant={(merchantKey, label) =>
+                            setFocus(merchantKey === null ? null : { kind: 'merchant', merchantKey, label })
+                          }
+                          onClear={() => openCategory(null)}
+                        />
+                      ) : null
+                    }
+                  >
+                    <div className="-mt-2 mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-cp-muted">
+                      <p>Changing a category applies to every purchase from that merchant, now and later.</p>
+                      <button
+                        type="button"
+                        onClick={() => void handleRecategorize()}
+                        disabled={recategorizing}
+                        title="Re-check purchases you haven't categorized yourself against the latest rules"
+                        className="inline-flex min-h-10 items-center font-medium text-cp-accent hover:opacity-80 disabled:opacity-50 md:min-h-0"
+                      >
+                        {recategorizing ? 'Re-running…' : 'Re-run auto categories'}
+                      </button>
+                    </div>
+                    {categoryMessage ? (
+                      <p className="mb-3 text-xs text-cp-muted" role="status">
+                        {categoryMessage}
+                      </p>
+                    ) : null}
+                    <RecentTransactions
+                      transactions={list.rows}
+                      currency={summary.currency}
+                      onCategoryChange={handleCategoryChange}
+                      onNotSpending={leftOut ? (merchant, direction) => handleMarkPayee(merchant, direction, 'leave_out') : undefined}
+                      customCategories={summary.customCategories}
+                      onCreateCategory={handleCreateCategory}
+                    />
+                    <CustomCategoryList
+                      categories={summary.customCategories ?? []}
+                      onRemove={handleRemoveCategory}
+                    />
+                  </PurchasesFrame>
+
+                  <aside className="flex min-w-0 flex-col gap-4" aria-label="Spending at a glance">
+                    {insights.length > 0 ? <WorthALook insights={insights} variant="rows" /> : null}
+                    <SectionCard
+                      title="By category"
+                      note={view.byCategory.length > 0 ? 'Pick one to open it' : undefined}
+                    >
+                      <CategoryBreakdown
+                        items={view.byCategory}
+                        currency={view.currency}
+                        visuals={visuals}
+                        compareLabel={view.compareLabel}
+                        selected={category}
+                        onSelect={openCategory}
+                        limit={5}
+                      />
+                    </SectionCard>
+                    {shownRecurring ? (
+                      <ComingUp
+                        upcoming={shownRecurring.data.upcoming}
+                        currency={view.currency}
+                        onSeeRecurring={() => setTab('recurring')}
+                      />
+                    ) : null}
+                  </aside>
+                </div>
+              </>
             ) : null}
 
-            {view.byMerchant.length > 0 || view.byCard.length > 0 ? (
-              <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-                {view.byMerchant.length > 0 ? (
-                  <SectionCard title="Where it goes most" note="Pick a merchant to see its purchases">
-                    <TopMerchants
-                      merchants={view.byMerchant}
+            {tab === 'recurring' ? (
+              shownRecurring ? (
+                <SavingsFinder
+                  data={shownRecurring.data}
+                  hiddenSeries={shownRecurring.hidden}
+                  onHideSeries={(series) => {
+                    setOpenSeriesId(null);
+                    // The server leaves a marked series out of its lists and totals: pick up its view.
+                    void preferences.dismiss(notSubscriptionKey(series.id)).then(() => recurring.refetch());
+                  }}
+                  onRestoreSeries={(series) =>
+                    void preferences.restore(notSubscriptionKey(series.id)).then(() => recurring.refetch())
+                  }
+                  hideError={preferences.error}
+                  openSeriesId={openSeriesId}
+                  onToggleSeries={setOpenSeriesId}
+                  onCancelPlan={handleCancelPlan}
+                  onShowMerchant={(series) => flagActions.showMerchant(series.merchantKey, series.merchant)}
+                />
+              ) : recurring.error ? (
+                <p className="text-sm text-cp-muted" role="status" data-testid="recurring-error">
+                  {recurring.error}{' '}
+                  <button
+                    type="button"
+                    onClick={() => void recurring.refetch()}
+                    className="font-medium text-cp-accent hover:opacity-80"
+                  >
+                    Try again
+                  </button>
+                </p>
+              ) : (
+                <div className="flex justify-center py-16">
+                  <LoadingSpinner />
+                </div>
+              )
+            ) : null}
+
+            {tab === 'review' ? (
+              <>
+                {matches && matches.suggested.length + matches.matched.length > 0 ? (
+                  <SectionCard title="Matched transactions">
+                    <MatchesPanel matches={matches} onDecide={handleDecideMatch} />
+                  </SectionCard>
+                ) : null}
+
+                {view.moneyIn ? (
+                  <SectionCard title={view.mode === 'legacy' ? 'Money in this month' : 'Money in'}>
+                    <MoneyInPanel
+                      moneyIn={view.moneyIn}
                       currency={view.currency}
-                      visuals={visuals}
-                      compareLabel={view.compareLabel}
-                      onSelect={(merchant) => flagActions.showMerchant(merchant.merchantKey, merchant.merchant)}
+                      onNotIncome={leftOut ? (payee) => handleMarkPayee(payee, 'credit', 'leave_out') : undefined}
+                      onRefund={leftOut ? (payee) => handleMarkPayee(payee, 'credit', 'refund') : undefined}
                     />
                   </SectionCard>
                 ) : null}
-                {view.byCard.length > 0 ? (
-                  <SectionCard title="By card and account">
-                    <CardSplit cards={view.byCard} currency={view.currency} institutionLogo={institutionLogo} />
+
+                {leftOut ? (
+                  <SectionCard title="Not counted">
+                    <LeftOutPanel leftOut={leftOut} onMark={handleMarkPayee} />
                   </SectionCard>
                 ) : null}
-              </div>
-            ) : null}
 
-            <PurchasesFrame
-              list={list}
-              currency={view.currency}
-              total={view.transactions.length}
-              visuals={visuals}
-              categories={filterCategories}
-              category={category}
-              onCategoryChange={setCategory}
-              focus={focus}
-              onClearFocus={() => setFocus(null)}
-              rangeLabel={view.period ? formatRange(view.period.from, view.period.to) : null}
-              partialNote={partialNote}
-              institutionLogo={institutionLogo}
-            >
-              <div className="-mt-2 mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-cp-muted">
-                <p>Changing a category applies to every purchase from that merchant, now and later.</p>
-                <button
-                  type="button"
-                  onClick={() => void handleRecategorize()}
-                  disabled={recategorizing}
-                  title="Re-check purchases you haven't categorized yourself against the latest rules"
-                  className="inline-flex min-h-10 items-center font-medium text-cp-accent hover:opacity-80 disabled:opacity-50 md:min-h-0"
-                >
-                  {recategorizing ? 'Re-running…' : 'Re-run auto categories'}
-                </button>
-              </div>
-              {categoryMessage ? (
-                <p className="mb-3 text-xs text-cp-muted" role="status">
-                  {categoryMessage}
-                </p>
-              ) : null}
-              <RecentTransactions
-                transactions={list.rows}
-                currency={summary.currency}
-                onCategoryChange={handleCategoryChange}
-                onNotSpending={leftOut ? (merchant, direction) => handleMarkPayee(merchant, direction, 'leave_out') : undefined}
-                customCategories={summary.customCategories}
-                onCreateCategory={handleCreateCategory}
-              />
-              <CustomCategoryList
-                categories={summary.customCategories ?? []}
-                onRemove={handleRemoveCategory}
-              />
-            </PurchasesFrame>
-
-            {view.moneyIn ? (
-              <SectionCard title={view.mode === 'legacy' ? 'Money in this month' : 'Money in'}>
-                <MoneyInPanel
-                  moneyIn={view.moneyIn}
-                  currency={view.currency}
-                  onNotIncome={leftOut ? (payee) => handleMarkPayee(payee, 'credit', 'leave_out') : undefined}
-                  onRefund={leftOut ? (payee) => handleMarkPayee(payee, 'credit', 'refund') : undefined}
-                />
-              </SectionCard>
-            ) : null}
-
-            {matches && matches.suggested.length + matches.matched.length > 0 ? (
-              <SectionCard title="Matched transactions">
-                <MatchesPanel matches={matches} onDecide={handleDecideMatch} />
-              </SectionCard>
-            ) : null}
-
-            {leftOut ? (
-              <SectionCard title="Not counted">
-                <LeftOutPanel leftOut={leftOut} onMark={handleMarkPayee} />
-              </SectionCard>
+                {!view.moneyIn && !leftOut && !(matches && matches.suggested.length + matches.matched.length > 0) ? (
+                  <p className="text-sm text-cp-muted">Nothing to review.</p>
+                ) : null}
+              </>
             ) : null}
 
             {view.otherCurrencies.length > 0 ? (

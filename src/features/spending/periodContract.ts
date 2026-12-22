@@ -216,3 +216,24 @@ export interface CancelPlanResponse {
   seriesId: string;
   plannedCancel: { plannedAt: string } | null;
 }
+
+/** `GET /spending/monthly`: spend per month and category, with the monthly average. */
+export interface SpendingMonthly {
+  currency: string;
+  generatedAt: string;
+  timezone: string;
+  /** 'YYYY-MM', oldest first. The last entry is the current, unfinished month. */
+  months: string[];
+  /** How many finished months the averages cover. 0: every average is null. */
+  averagedMonths: number;
+  totals: number[];
+  monthlyAverage: number | null;
+  categories: {
+    category: string;
+    /** Same order as `months`, zeros included. */
+    totals: number[];
+    counts: number[];
+    monthlyAverage: number | null;
+  }[];
+  customCategories: CustomCategoryLabel[];
+}

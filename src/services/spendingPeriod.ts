@@ -12,6 +12,7 @@ import type {
   CancelPlanResponse,
   PeriodSelection,
   RecurringResponse,
+  SpendingMonthly,
   SpendingPeriod,
 } from '@/features/spending/periodContract';
 
@@ -51,6 +52,16 @@ export async function getRecurring(tz: string, signal?: AbortSignal): Promise<Re
   return required(res, 'Failed to load recurring charges');
 }
 
+/** Spend per month and category for the last `months` months (the newest is the current one). */
+export async function getSpendingMonthly(tz: string, months = 12, signal?: AbortSignal): Promise<SpendingMonthly> {
+  const res = await apiRequest<SpendingMonthly>('/spending/monthly', {
+    query: { months: String(months), tz },
+    signal,
+    fallbackMessage: 'Failed to load spending by month',
+  });
+  return required(res, 'Failed to load spending by month');
+}
+
 /** Mark or unmark a series "plan to cancel". Nothing is cancelled anywhere; it is a note. */
 export async function setCancelPlan(seriesId: string, planned: boolean, tz: string): Promise<CancelPlanResponse> {
   const res = await apiRequest<CancelPlanResponse>('/spending/recurring/cancel-plan', {
@@ -65,5 +76,6 @@ export async function setCancelPlan(seriesId: string, planned: boolean, tz: stri
 export const spendingPeriodService = {
   getSpendingPeriod,
   getRecurring,
+  getSpendingMonthly,
   setCancelPlan,
 };

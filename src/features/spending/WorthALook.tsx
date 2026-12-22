@@ -7,12 +7,13 @@ import { useInsightPreferences } from '@/hooks/useInsightPreferences';
 const FIRST = 3;
 
 /**
- * "Worth a look": insight cards from the spending flags. Dismiss hides one
+ * "Worth a look": insights from the spending flags, as cards or (in the side
+ * rail) as rows in one card that shows three and keeps the rest behind "Show all". Dismiss hides one
  * fact (by flag id), "Don't show this kind again" mutes the rule (by kind);
  * both are saved through the shared insight preferences and can be undone
  * here until the page is left.
  */
-export function WorthALook({ insights }: { insights: readonly Insight[] }) {
+export function WorthALook({ insights, variant = 'cards' }: { insights: readonly Insight[]; variant?: 'cards' | 'rows' }) {
   const preferences = useInsightPreferences();
   const [undo, setUndo] = useState<{ type: 'dismiss' | 'mute'; key: string }[]>([]);
   const [all, setAll] = useState(false);
@@ -34,26 +35,33 @@ export function WorthALook({ insights }: { insights: readonly Insight[] }) {
 
   return (
     <section aria-labelledby="worth-a-look" className="min-w-0 scroll-mt-20" data-testid="worth-a-look">
-      <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span
-          aria-hidden="true"
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-cp-accent-soft text-cp-accent"
-        >
-          <AppIcon name="spark" size={15} color="currentColor" />
-        </span>
-        <h2 id="worth-a-look" className="m-0 text-base font-medium tracking-tight text-cp-text">
+      {variant === 'cards' ? (
+        <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span
+            aria-hidden="true"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-cp-accent-soft text-cp-accent"
+          >
+            <AppIcon name="spark" size={15} color="currentColor" />
+          </span>
+          <h2 id="worth-a-look" className="m-0 text-base font-medium tracking-tight text-cp-text">
+            Worth a look
+          </h2>
+          <span className="text-[13px] text-cp-muted">Things that are easy to miss in a statement</span>
+        </div>
+      ) : (
+        <h2 id="worth-a-look" className="sr-only">
           Worth a look
         </h2>
-        <span className="text-[13px] text-cp-muted">Things that are easy to miss in a statement</span>
-      </div>
+      )}
 
       <InsightListView
         insights={insights}
         dismissed={preferences.dismissed}
         muted={preferences.muted}
-        max={all ? undefined : FIRST}
+        max={all && variant === 'cards' ? undefined : FIRST}
         ariaLabel="Spending insights"
-        className="lg:[grid-template-columns:repeat(3,minmax(0,1fr))]"
+        variant={variant}
+        className={variant === 'rows' ? undefined : 'lg:[grid-template-columns:repeat(3,minmax(0,1fr))]'}
         onDismiss={(id) => {
           setUndo((list) => [...list, { type: 'dismiss', key: id }]);
           void preferences.dismiss(id);
@@ -62,11 +70,11 @@ export function WorthALook({ insights }: { insights: readonly Insight[] }) {
           setUndo((list) => [...list, { type: 'mute', key: kind }]);
           void preferences.mute(kind);
         }}
-        empty={<p className="m-0 text-sm text-cp-muted">Nothing left to look at.</p>}
+        empty={variant === 'rows' ? null : <p className="m-0 text-sm text-cp-muted">Nothing left to look at.</p>}
       />
 
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-cp-muted">
-        {visible.length > FIRST ? (
+        {variant === 'cards' && visible.length > FIRST ? (
           <button
             type="button"
             aria-expanded={all}

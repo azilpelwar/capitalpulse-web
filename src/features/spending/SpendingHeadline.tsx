@@ -1,4 +1,5 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Segmented } from '@/design/Segmented';
 import { TimeBarChart, type TimeBarDatum } from '@/design/charts';
 import { HideAmountsToggle } from '@/design/HideAmountsToggle';
 import { AppIcon } from '@/design/Icons';
@@ -76,7 +77,7 @@ function RunningTotal({ view }: { view: SpendingView }) {
   };
 
   return (
-    <div className="mt-4" data-testid="running-total">
+    <div data-testid="running-total">
       <TimeBarChart
         variant="area"
         ariaLabel={`Running total, ${view.seriesLabel}`}
@@ -87,7 +88,7 @@ function RunningTotal({ view }: { view: SpendingView }) {
         compareLabel={view.compareLabel}
         summary={summary}
         describeDifference={spendDifference(currency)}
-        height={160}
+        height={190}
       />
     </div>
   );
@@ -173,41 +174,57 @@ function buildTiles(view: SpendingView): Tile[] {
       }
     }
 
-    tiles.push({
-      key: 'count',
-      label: 'Purchases',
-      value: String(view.count),
-      note:
-        view.refunds !== null && view.refunds > 0
-          ? `${formatMoney(view.refunds, currency, { whole: true })} in refunds already taken off`
-          : 'No refunds in this period',
-    });
   }
 
-  if (view.moneyIn) {
+  if (view.moneyIn && view.moneyIn.total > 0) {
+    const moneyIn = view.moneyIn.total;
+    const left = moneyIn - view.spend;
+    const kept = Math.round((left / moneyIn) * 100);
     tiles.push({
-      key: 'money-in',
-      label: 'Money in',
-      value: formatMoney(view.moneyIn.total, currency, { whole: true }),
-      note: `${view.moneyIn.count} ${view.moneyIn.count === 1 ? 'deposit' : 'deposits'} · transfers left out`,
+      key: 'left-over',
+      label: left >= 0 ? 'Left over so far' : 'Spent more than came in',
+      value: formatMoney(Math.abs(left), currency, { whole: true }),
+      note:
+        left >= 0
+          ? `of ${formatMoney(moneyIn, currency, { whole: true })} in · ${kept}% kept`
+          : `${formatMoney(moneyIn, currency, { whole: true })} came in · transfers left out`,
+      testId: 'left-over',
     });
   }
   return tiles;
 }
 
-/** The one number the page leads with, its change against the previous period, and a few supporting figures. */
-export function SpendingHeadline({ view }: { view: SpendingView }) {
+type ChartKind = 'running' | 'daily';
+
+interface SpendingHeadlineProps {
+  view: SpendingView;
+  /** The day-by-day bars, shown in place of the running total when picked. */
+  dayByDay?: ReactNode;
+}
+
+/**
+ * One card the page leads with: the total, its change against the previous
+ * period, a few supporting figures, and one chart that switches between the
+ * running total and the day-by-day bars.
+ */
+export function SpendingHeadline({ view, dayByDay }: SpendingHeadlineProps) {
   const delta = spendDelta(view);
   const tiles = buildTiles(view);
+  const [picked, setPicked] = useState<ChartKind>('running');
   const tone =
     delta?.direction === 'more' ? 'text-cp-loss' : delta?.direction === 'less' ? 'text-cp-gain' : 'text-cp-muted';
+  const canRun = view.mode === 'period' && view.daily.length >= 2;
+  const kind: ChartKind = canRun && (picked === 'running' || !dayByDay) ? 'running' : 'daily';
+  const hasChart = canRun || Boolean(dayByDay);
 
   return (
-    <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-      <section
-        aria-label="Spending totals"
-        className="min-w-0 rounded-cp-md border border-cp-border bg-cp-card p-4 sm:p-5"
-      >
+    <section
+      aria-label="Spending totals"
+      className={`grid min-w-0 gap-x-8 gap-y-5 rounded-cp-md border border-cp-border bg-cp-card p-4 sm:p-5 ${
+        hasChart ? 'lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]' : ''
+      }`}
+    >
+      <div className="min-w-0">
         <div className="text-[13px] font-medium text-cp-muted">{view.headlineLabel}</div>
         <div className="mt-1 flex items-center gap-2">
           <div
@@ -231,28 +248,44 @@ export function SpendingHeadline({ view }: { view: SpendingView }) {
             <span className="min-w-0">{delta.text}</span>
           </div>
         ) : null}
-        {view.mode === 'period' ? <RunningTotal view={view} /> : null}
-      </section>
 
-      {tiles.length > 0 ? (
-        <dl className="m-0 grid min-w-0 grid-cols-2 gap-3 sm:gap-4 [&>*:last-child:nth-child(odd)]:col-span-2">
-          {tiles.map((tile) => (
-            <div
-              key={tile.key}
-              className="flex min-w-0 flex-col gap-1 rounded-cp-md border border-cp-border bg-cp-card p-3.5 sm:p-4"
-            >
-              <dt className="text-xs font-medium text-cp-muted">{tile.label}</dt>
-              <dd
-                className="m-0 truncate text-[22px] font-medium leading-tight text-cp-text tabular-nums"
-                data-testid={tile.testId}
-              >
-                {tile.value}
-              </dd>
-              <dd className="m-0 text-xs text-cp-muted">{tile.note}</dd>
+        {tiles.length > 0 ? (
+          <dl className="m-0 mt-4 grid min-w-0 grid-cols-2 gap-x-6 gap-y-3 border-t border-cp-border pt-4 sm:grid-cols-3">
+            {tiles.map((tile) => (
+              <div key={tile.key} className="flex min-w-0 flex-col gap-0.5">
+                <dt className="text-xs font-medium text-cp-muted">{tile.label}</dt>
+                <dd
+                  className="m-0 truncate text-lg font-medium leading-tight text-cp-text tabular-nums"
+                  data-testid={tile.testId}
+                >
+                  {tile.value}
+                </dd>
+                <dd className="m-0 text-xs text-cp-muted">{tile.note}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+      </div>
+
+      {hasChart ? (
+        <div className="min-w-0">
+          {canRun && dayByDay ? (
+            <div className="mb-2 flex justify-end">
+              <Segmented<ChartKind>
+                ariaLabel="Chart"
+                size="sm"
+                value={kind}
+                onChange={setPicked}
+                options={[
+                  { value: 'running', label: 'Running total' },
+                  { value: 'daily', label: 'Day by day' },
+                ]}
+              />
             </div>
-          ))}
-        </dl>
+          ) : null}
+          {kind === 'running' ? <RunningTotal view={view} /> : dayByDay}
+        </div>
       ) : null}
-    </div>
+    </section>
   );
 }

@@ -12,9 +12,18 @@ export interface PurchaseFilters {
   search: string;
   category: string | null;
   focus: PurchaseFocus | null;
+  /** One card or account (`cardId`), or null for all of them. */
+  card?: string | null;
+  /** Only purchases the bank has not posted yet. */
+  pendingOnly?: boolean;
+  /** Only purchases of at least this amount. */
+  minAmount?: number | null;
 }
 
-const PAGE = 40;
+export const PURCHASE_PAGE_SIZES = [10, 25, 50] as const;
+export const DEFAULT_PURCHASE_PAGE_SIZE = 25;
+/** The "larger purchases" chip: purchases of at least this much, in the page's currency. */
+export const LARGE_PURCHASE = 100;
 
 /** Rows that match the search text (merchant, card or category label), the category and the focus. */
 export function filterPurchases(
@@ -29,6 +38,9 @@ export function filterPurchases(
     if (filters.category !== null && tx.category !== filters.category) return false;
     if (ids && !ids.has(tx.id)) return false;
     if (focus?.kind === 'merchant' && tx.merchantKey !== focus.merchantKey) return false;
+    if (filters.card != null && tx.cardId !== filters.card) return false;
+    if (filters.pendingOnly && !tx.pending) return false;
+    if (filters.minAmount != null && tx.amount < filters.minAmount) return false;
     if (!text) return true;
     return (
       tx.merchant.toLowerCase().includes(text) ||
@@ -41,17 +53,29 @@ export function filterPurchases(
 export interface PurchaseListState {
   search: string;
   setSearch: (value: string) => void;
+  card: string | null;
+  setCard: (cardId: string | null) => void;
+  pendingOnly: boolean;
+  setPendingOnly: (on: boolean) => void;
+  largeOnly: boolean;
+  setLargeOnly: (on: boolean) => void;
   /** Every row that matches. */
   matching: PeriodTransaction[];
+  /** How many purchases are pending, before the chips narrow the list. */
+  pendingCount: number;
+  largeCount: number;
   /**
-   * The rows on screen, in the shape the row list takes. A category the
-   * dropdown cannot show (not built in and not in `selectableCategories`)
+   * The rows of the current page, in the shape the row list takes. A category
+   * the dropdown cannot show (not built in and not in `selectableCategories`)
    * is passed as "other" so the dropdown never shows a wrong selection.
    */
   rows: SpendingTransaction[];
   dayTotals: Map<string, { total: number; count: number }>;
-  hasMore: boolean;
-  showMore: () => void;
+  /** Current page, from 1. */
+  page: number;
+  pageSize: number;
+  setPage: (page: number) => void;
+  setPageSize: (size: number) => void;
 }
 
 interface Options {
@@ -63,7 +87,7 @@ interface Options {
   selectableCategories?: readonly { key: string }[];
 }
 
-/** Search, filters and paging of the purchase list. */
+/** Search, filters and pages of the purchase list. */
 export function usePurchaseList({
   transactions,
   category,
@@ -72,19 +96,32 @@ export function usePurchaseList({
   selectableCategories,
 }: Options): PurchaseListState {
   const [search, setSearch] = useState('');
-  const [limit, setLimit] = useState(PAGE);
+  const [card, setCard] = useState<string | null>(null);
+  const [pendingOnly, setPendingOnly] = useState(false);
+  const [largeOnly, setLargeOnly] = useState(false);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<number>(DEFAULT_PURCHASE_PAGE_SIZE);
   // Back to the first page whenever what is listed changes.
-  const filterKey = `${search}|${category ?? ''}|${focus ? JSON.stringify(focus) : ''}|${transactions.length}`;
+  const filterKey = `${search}|${category ?? ''}|${focus ? JSON.stringify(focus) : ''}|${card ?? ''}|${pendingOnly}|${largeOnly}|${transactions.length}`;
   const [seenKey, setSeenKey] = useState(filterKey);
   if (seenKey !== filterKey) {
     setSeenKey(filterKey);
-    setLimit(PAGE);
+    setPage(1);
   }
+  // A card that is not in this range any more (the range changed) stops filtering.
+  const activeCard = card !== null && transactions.some((tx) => tx.cardId === card) ? card : null;
 
   const matching = useMemo(
-    () => filterPurchases(transactions, { search, category, focus }, categoryLabel),
-    [transactions, search, category, focus, categoryLabel],
+    () =>
+      filterPurchases(
+        transactions,
+        { search, category, focus, card: activeCard, pendingOnly, minAmount: largeOnly ? LARGE_PURCHASE : null },
+        categoryLabel,
+      ),
+    [transactions, search, category, focus, activeCard, pendingOnly, largeOnly, categoryLabel],
   );
+  const pendingCount = useMemo(() => transactions.filter((tx) => tx.pending).length, [transactions]);
+  const largeCount = useMemo(() => transactions.filter((tx) => tx.amount >= LARGE_PURCHASE).length, [transactions]);
 
   const dayTotals = useMemo(() => {
     const totals = new Map<string, { total: number; count: number }>();
@@ -97,9 +134,12 @@ export function usePurchaseList({
     return totals;
   }, [matching]);
 
+  const pageCount = Math.max(1, Math.ceil(matching.length / pageSize));
+  const current = Math.min(Math.max(1, page), pageCount);
+
   const rows = useMemo(() => {
     const selectable = new Set((selectableCategories ?? []).map((c) => c.key));
-    return matching.slice(0, limit).map(
+    return matching.slice((current - 1) * pageSize, current * pageSize).map(
       (tx): SpendingTransaction => ({
         id: tx.id,
         date: tx.date,
@@ -113,15 +153,28 @@ export function usePurchaseList({
         source: tx.source,
       }),
     );
-  }, [matching, limit, selectableCategories]);
+  }, [matching, current, pageSize, selectableCategories]);
 
   return {
     search,
     setSearch,
+    card: activeCard,
+    setCard,
+    pendingOnly,
+    setPendingOnly,
+    largeOnly,
+    setLargeOnly,
     matching,
+    pendingCount,
+    largeCount,
     rows,
     dayTotals,
-    hasMore: matching.length > limit,
-    showMore: () => setLimit((n) => n + PAGE),
+    page: current,
+    pageSize,
+    setPage,
+    setPageSize: (size) => {
+      setPageSize(size);
+      setPage(1);
+    },
   };
 }
