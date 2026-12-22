@@ -1,6 +1,7 @@
 import { useId, useMemo, type ReactNode } from 'react';
 import { AppIcon } from '@/design/Icons';
 import { CategoryVisualsContext, type CategoryVisuals } from '@/features/spending/categoryVisualsContext';
+import type { InstitutionLogoLookup } from '@/features/connections/useInstitutionLogos';
 import { PurchaseListContext } from '@/features/spending/purchaseListContext';
 import type { PurchaseFocus, PurchaseListState } from '@/features/spending/usePurchaseList';
 
@@ -21,6 +22,8 @@ interface PurchasesFrameProps {
   rangeLabel: string | null;
   /** Says why the list is not every purchase of the range, when it is not. */
   partialNote: string | null;
+  /** Bank and card issuer logos for the rows' card labels. */
+  institutionLogo?: InstitutionLogoLookup;
   /** The row list and anything that belongs with it (notes, category tools). */
   children: ReactNode;
 }
@@ -45,6 +48,7 @@ export function PurchasesFrame({
   onClearFocus,
   rangeLabel,
   partialNote,
+  institutionLogo,
   children,
 }: PurchasesFrameProps) {
   const searchId = useId();
@@ -58,8 +62,8 @@ export function PurchasesFrame({
         ? 'Those charges are not in this period. Pick a wider range to see them.'
         : 'No purchases match. Change the search or clear the filters.';
   const context = useMemo(
-    () => ({ currency, dayTotals: list.dayTotals, emptyText }),
-    [currency, list.dayTotals, emptyText],
+    () => ({ currency, dayTotals: list.dayTotals, emptyText, institutionLogo }),
+    [currency, list.dayTotals, emptyText, institutionLogo],
   );
   const fieldClass =
     'min-h-10 min-w-0 rounded-cp border border-cp-border bg-cp-canvas px-3 text-sm text-cp-text focus:border-cp-accent focus:outline-none';
@@ -144,9 +148,14 @@ export function PurchasesFrame({
 
       {list.hasMore || partialNote ? (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-cp-border px-4 py-2 text-[13px] text-cp-muted sm:px-5">
-          <span className="py-2">
-            {list.hasMore ? `Showing ${list.rows.length} of ${matching}. ` : ''}
-            {partialNote ?? ''}
+          <span className="flex min-w-0 flex-col gap-0.5 py-2">
+            {/* A count, not a sentence: no full stop. */}
+            {list.hasMore ? (
+              <span data-testid="purchases-shown">
+                Showing {list.rows.length} of {matching}
+              </span>
+            ) : null}
+            {partialNote ? <span>{partialNote}</span> : null}
           </span>
           {list.hasMore ? (
             <button

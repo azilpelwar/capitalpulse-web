@@ -1,9 +1,20 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AuthLayout } from '@/features/auth/AuthLayout';
 import { AUTH_SLIDES } from '@/features/auth/authSlides';
 import { TRADEMARK_NOTE, connectsTo } from '@/features/marketing/landingContent';
+
+const { getPublicInstitutions } = vi.hoisted(() => ({ getPublicInstitutions: vi.fn() }));
+vi.mock('@/services/publicInstitutions', () => ({
+  getPublicInstitutions,
+  cachedPublicInstitutions: () => null,
+}));
+
+beforeEach(() => {
+  getPublicInstitutions.mockReset();
+  getPublicInstitutions.mockRejectedValue(new Error('not deployed'));
+});
 
 function renderLayout() {
   return render(
@@ -38,9 +49,25 @@ describe('AuthLayout', () => {
     expect(container.textContent ?? '').not.toMatch(/plaid|kite\b/i);
   });
 
-  it('draws previews from sample data, with no images or logo requests', () => {
+  it('draws the previews without images, and does not label them as sample data', async () => {
     const { container } = renderLayout();
+    await act(async () => {});
     expect(container.querySelectorAll('img')).toHaveLength(0);
+    expect(container.textContent ?? '').not.toMatch(/sample (data|figures)/i);
+  });
+
+  it('shows institution logos from the public list, and no other image', async () => {
+    const listed = [
+      { name: 'Invented Bank', logoUrl: 'https://logos.example.com/bank.png' },
+      { name: 'Invented Broker', logoUrl: 'https://logos.example.com/broker.png' },
+    ];
+    getPublicInstitutions.mockResolvedValue(listed);
+    const { container } = renderLayout();
+    // Tiles only here; the name stays in the page for screen readers.
+    expect(await screen.findByText('Invented Bank')).toBeTruthy();
+    const images = Array.from(container.querySelectorAll('img'));
+    expect(images.map((img) => img.getAttribute('src'))).toEqual(listed.map((item) => item.logoUrl));
+    for (const img of images) expect(img.getAttribute('alt')).toBe('');
   });
 
   it('names what it connects to and carries the trademark note', () => {

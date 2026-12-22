@@ -30,6 +30,15 @@ describe('Logo', () => {
     expect(container.querySelector('img')?.getAttribute('src')).toBe('https://logos.example.com/good.png');
   });
 
+  it('renders an inline image (data URI), and no other data URI', () => {
+    const inline = 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E';
+    expect(safeLogoUrl(inline)).toBe(inline);
+    expect(safeLogoUrl('data:image/png;base64,AAAA')).toBe('data:image/png;base64,AAAA');
+    expect(safeLogoUrl('data:text/html,<script>alert(1)</script>')).toBeNull();
+    const { container } = render(<Logo src={inline} name="Acme" />);
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(inline);
+  });
+
   it('never renders a non-https URL', () => {
     const { container } = render(<Logo src="javascript:alert(1)" name="Acme" />);
     expect(container.querySelector('img')).toBeNull();

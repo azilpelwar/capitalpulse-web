@@ -65,6 +65,14 @@ import { Logo } from '@/design/Logo';
 <Logo src={holding.logoUrl} name={holding.companyName ?? holding.symbol} />
 <Logo name={institution.name} size="sm" outlined />   {/* quiet variant for public pages */}
 ```
+`src` may be an https URL or an inline image (`data:image/...`); anything else shows the initial.
+
+The public "Connects to" row (`ConnectsToList` in `features/marketing/publicUi.tsx`) takes its logos from the unauthenticated `GET /public/institutions` (`services/publicInstitutions.ts`, kept in memory for the session) and falls back to the built-in names while loading, on any error and for an empty list.
+
+### Scroll position on route changes
+
+`ScrollManager` (`@/app/ScrollManager`) is rendered once inside each router (`App.tsx`, `DevApp.tsx`). A new page starts at the top (or at its `#section`), back / forward returns to where the page was left, and a query-only or hash-only change on the same page is left alone. Pages do not need their own scroll-to-top code.
+
 
 Shows the image when the URL is https and loads, otherwise the first letter of `name` on a neutral tile. `SecurityAvatar` (`@/components/ui/SecurityAvatar`) is now a thin wrapper around it.
 
@@ -136,6 +144,20 @@ const insights: Insight[] = [
 
 Use `InsightCard` directly for a one-off card, and `InsightListView` when you want to supply the dismissed / muted lists yourself. Build the `sentence` with the masking formatters; the page re-renders on "hide amounts" because every app page sits inside `AmountsAware`.
 
+Layout: the icon, the title and the controls share the first row; the sentence and the links run the full width of the card underneath. Do not wrap the card in something that narrows the sentence.
+
+### ActionMenu
+
+`@/design/ActionMenu`: an icon-only button (accessible name and tooltip from `label`) that opens a small menu of actions. Use it to keep a page header to one row: one primary button with words, everything else an icon button or a menu. Arrow keys, Home / End, Escape and Tab work; rows are 40px on touch screens; the menu never grows wider than the screen. `ICON_BUTTON_CLASS` is the matching style for a plain icon button (give it `aria-label` and `title`).
+
+### Labels from the API (`humanizeLabel`)
+
+Never print a raw key. `humanizeLabel` in `@/utils/labels` turns any machine key or lower-case name into a display label by rule (`mutual_fund` -> "Mutual Fund", `cdsl` -> "CDSL", `etf` -> "ETF", "mutual Funds" -> "Mutual Funds"), with no list of the values seen: words the source wrote with capitals are kept, a short word without a vowel is a code, plus a small documented set of generic finance acronyms. `describeAccountType` adds the two account types that need words: a missing type is "Other accounts" (with a note), `manual` is "Added by hand".
+
+### Portfolio numbers shared by pages
+
+`@/lib/portfolio/portfolioStats` is the one place that works out the numbers more than one page prints: the largest security and "top 5" share, how many holdings are above / below cost, and how many are down more than 10%. Overview and Holdings both call it (map your rows to `Lot`s). Its header comment fixes the definitions: a holding is one security in one account, a security is the same symbol and currency added up, shares are of investments (no cash), and a holding with unknown cost (`costKnown: false`) has no gain. `pagesAgree.test.ts` checks the two pages against each other.
+
 ### "Ask AI" prefill
 
 ```ts
@@ -182,6 +204,35 @@ import { BarChart, formatChartMoney } from '@/design/charts';
 
 For daily or monthly amounts (values below zero draw as zero). The net worth trend stays on TradingView Lightweight Charts through `TimeSeriesChart`.
 
+### `TimeBarChart`: amounts over time with a crosshair and a read-out
+
+For a time axis where people want to read single days (Spending "Day by day" and its running total). It is TradingView Lightweight Charts, like `TimeSeriesChart`: histogram bars (`variant="histogram"`, the default) or a filled line (`variant="area"`), the previous period as a muted line, a crosshair that follows the pointer, and a read-out row above the plot with the date, both amounts, the difference and a note. `BarChart` stays for small category-style bar charts (the public pages use it).
+
+```tsx
+import { TimeBarChart } from '@/design/charts';
+
+<TimeBarChart
+  ariaLabel="Spending by day"
+  data={days.map((d) => ({ time: d.date, title: d.longDate, value: d.total, compare: d.previous, note: `${d.count} purchases` }))}
+  formatValue={(v) => formatMoney(v, currency)}                       // read-out and table; masked by "hide amounts"
+  formatAxisValue={(v) => formatMoney(v, currency, { whole: true })}  // optional shorter axis labels
+  slot={1}                       // data colour of the main series (resolved for the canvas, follows the theme)
+  seriesLabel="December"
+  compareLabel="November"
+  summary={{ title: 'Dec 1 – Dec 22, 2026', value: total, compare: previousTotal, note: '64 purchases' }}  // shown while nothing is pointed at
+  describeDifference={(value, compare) => ({ text: '$12.40 more', tone: 'loss' })}  // optional wording of the difference
+/>
+```
+
+- Mouse: move over the plot. Touch: tap, or drag sideways (vertical swipes still scroll the page). Keyboard: the chart is focusable; Left / Right / Home / End walk the marks, Escape clears. Each keyboard step is announced, and the same numbers are in a visually hidden table.
+- `time` is a calendar day (`YYYY-MM-DD`), ascending and unique; for week or month buckets pass the bucket's first day and set `customTicks` to print each datum's `label` on the axis.
+- The library draws without animation, so there is nothing extra to do for `prefers-reduced-motion`. Its attribution logo stays on, as on the net worth trend.
+- Tests: jsdom has no canvas. Mock the library with the shared stand-in and drive it from `chartMock` (`moveCrosshair('2026-12-10')`, `series`, `charts`):
+
+```ts
+vi.mock('lightweight-charts', async () => (await import('@/test/lightweightChartsMock')).lightweightChartsModule());
+```
+
 ## Mobile
 
 - `AppLayout`: below `md` the header keeps brand, hide-amounts, theme and account (40px targets) and the pages are in the fixed bottom bar (52px targets). Add `shortLabel` to a nav item whose label is too long for a 360px screen.
@@ -202,6 +253,8 @@ For daily or monthly amounts (values below zero draw as zero). The net worth tre
 Add `?scenario=empty` to see empty states (`/dev/app/overview?scenario=empty`). Links inside the app stay inside the preview.
 
 The real public routes (`/`, `/privacy`, `/login`, `/signup`) need `REACT_APP_CLERK_PUBLISHABLE_KEY`; without it the app stops at start-up, which is why they have previews here.
+
+`?scenario=many` (Overview and Holdings) is a generated portfolio of about 190 invented holdings with a long tail, the same security in several accounts, raw keys in place of labels, missing account types and unknown cost (`src/dev/fixtures/manyHoldings.ts`). Use it for anything that lists or counts holdings.
 
 ### Adding fixtures
 

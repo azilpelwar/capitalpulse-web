@@ -72,7 +72,6 @@ export function Hero({ mounted, handleJoinWaitlist }: LandingChromeProps) {
           }`}
         >
           <NetWorthPreview />
-          <p className="mt-2 text-right text-[11px] text-cp-muted">Sample data</p>
         </div>
       </section>
     </>

@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   bestAndWorstToday,
+  buildLots,
   buildMovers,
   buildPositions,
   buildSplits,
   foldRows,
   gainByAccount,
   gainByCurrency,
+  mapTileCount,
+  MAP_RULES,
   positionsFromAnalytics,
   topShare,
   type OverviewHolding,
@@ -77,11 +80,14 @@ describe('buildPositions', () => {
 
   it('falls back to the broker label, and to cost when there is no current value', () => {
     const [position] = buildPositions(
-      [holding({ symbol: 'X', currentValue: undefined, currentPrice: undefined, totalInvested: 70, broker: 'manual' })],
+      [holding({ symbol: 'X', currentValue: undefined, currentPrice: undefined, totalInvested: 70, broker: 'kite' })],
       'CAD',
       convert,
     );
-    expect(position).toMatchObject({ value: 70, pnl: 0, accounts: ['Manual'], sector: null, pnlPercent: 0 });
+    expect(position).toMatchObject({ value: 70, pnl: 0, accounts: ['Kite'], sector: null, pnlPercent: 0 });
+    // A holding typed in by hand has no institution: named as what it is, not by its key.
+    const [byHand] = buildPositions([holding({ symbol: 'Y', broker: 'manual' })], 'CAD', convert);
+    expect(byHand?.accounts).toEqual(['Added by hand']);
   });
 
   it('skips rows without a symbol and survives an empty list', () => {
@@ -159,7 +165,7 @@ describe('buildSplits', () => {
     );
     const sector = buildSplits(allocation, withSectors, 'CAD', convert).find((s) => s.dimension === 'sector');
     expect(sector?.rows).toEqual([
-      { key: 'A brand new sector', label: 'A brand new sector', value: 300, percent: 75 },
+      { key: 'A brand new sector', label: 'A Brand New Sector', value: 300, percent: 75 },
       { key: 'Unclassified', label: 'Unclassified', value: 100, percent: 25 },
     ]);
   });
@@ -202,7 +208,7 @@ describe('gain breakdown', () => {
       'CAD',
       convert,
     );
-    expect(rows[0]).toEqual({ key: 'First Broker', label: 'First Broker', gain: 25, invested: 100, returnPercent: 25, holdingsCount: 2 });
+    expect(rows[0]).toEqual({ key: 'First Broker', label: 'First Broker', gain: 25, invested: 100, returnPercent: 25, holdingsCount: 2, unknownCostCount: 0 });
     expect(rows[1]).toMatchObject({ label: 'Kite', gain: -4, returnPercent: null });
   });
 });
@@ -222,5 +228,130 @@ describe('positionsFromAnalytics', () => {
     expect(positions.map((p) => p.symbol)).toEqual(['AAA', 'ZZZ']);
     expect(positions[0]).toMatchObject({ value: 200, pnl: 40, pnlPercent: 25, share: 50, name: 'Triple A', dayChange: null });
     expect(positions[1]).toMatchObject({ value: 40, pnl: -10, invested: 50, pnlPercent: -20, share: 10 });
+  });
+});
+
+describe('labels from raw keys', () => {
+  it('never shows a raw key for a currency, institution, account type or sector', () => {
+    const positions = buildPositions(
+      [holding({ symbol: 'A', currentValue: 300, sector: 'information_technology', broker: 'xqzt' })],
+      'CAD',
+      convert,
+    );
+    const splits = buildSplits(
+      {
+        byCurrency: [{ currency: 'cad', value: 300 }],
+        byBroker: [{ broker: 'xqzt', value: 200 }, { broker: 'mutual Funds', value: 100 }],
+        byAccountType: [{ type: 'spousal_rrsp', value: 200 }, { type: 'etf', value: 100 }],
+      },
+      positions,
+      'CAD',
+      convert,
+    );
+    const labels = (dimension: string) => splits.find((s) => s.dimension === dimension)?.rows.map((r) => r.label);
+    expect(labels('currency')).toEqual(['CAD']);
+    expect(labels('institution')).toEqual(['XQZT', 'Mutual Funds']);
+    expect(labels('account')).toEqual(['Spousal RRSP', 'ETF']);
+    expect(labels('sector')).toEqual(['Information Technology']);
+    expect(gainByAccount([holding({ symbol: 'A', broker: 'xqzt' })], 'CAD', convert)[0]?.label).toBe('XQZT');
+  });
+
+  it('calls a missing account type Other accounts and a hand-entered one Added by hand', () => {
+    const splits = buildSplits(
+      {
+        byAccountType: [
+          { type: null as unknown as string, value: 500 },
+          { type: 'unknown', value: 100 },
+          { type: 'manual', value: 200 },
+          { type: 'tfsa', value: 200 },
+        ],
+      },
+      [],
+      'CAD',
+      convert,
+    );
+    const rows = splits.find((s) => s.dimension === 'account')?.rows ?? [];
+    // null and "unknown" are one bucket, and nothing is labelled "Manual".
+    expect(rows.map((r) => [r.label, r.value])).toEqual([
+      ['Other accounts', 600],
+      ['Added by hand', 200],
+      ['TFSA', 200],
+    ]);
+    expect(rows[0]?.note).toMatch(/not on record/);
+    expect(rows[2]?.note).toBeUndefined();
+  });
+});
+
+describe('unknown cost', () => {
+  const holdings: OverviewHolding[] = [
+    holding({ symbol: 'KNOWN', institutionName: 'First Broker', currentValue: 120, totalInvested: 100, pnl: 20 }),
+    holding({
+      symbol: 'NOCOST',
+      institutionName: 'First Broker',
+      currentValue: 400,
+      costKnown: false,
+      totalInvested: null,
+      averagePurchasePrice: null,
+      pnl: null,
+    }),
+    // Half of this security has a cost.
+    holding({ symbol: 'HALF', institutionName: 'Second Broker', currentValue: 50, totalInvested: 40, pnl: 10 }),
+    holding({ symbol: 'HALF', institutionName: 'Third Broker', currentValue: 50, costKnown: false, totalInvested: null, pnl: null }),
+  ];
+
+  it('gives a holding without cost no gain instead of a gain of zero', () => {
+    const positions = buildPositions(holdings, 'CAD', convert);
+    const noCost = positions.find((p) => p.symbol === 'NOCOST');
+    expect(noCost).toMatchObject({ value: 400, invested: 0, pnl: null, pnlPercent: null, costKnown: false });
+    // A security with some cost known reports the gain over that part only.
+    expect(positions.find((p) => p.symbol === 'HALF')).toMatchObject({ value: 100, invested: 40, pnl: 10, pnlPercent: 25, costKnown: true, lots: 2 });
+    expect(buildLots(holdings, 'CAD', convert).map((lot) => lot.gain)).toEqual([20, null, 10, null]);
+  });
+
+  it('leaves it out of the all-time movers and the gain per institution', () => {
+    const positions = buildPositions(holdings, 'CAD', convert);
+    const movers = buildMovers(positions, 'all');
+    expect([...movers.gaining, ...movers.losing].map((m) => m.position.symbol)).toEqual(['KNOWN', 'HALF']);
+    const rows = gainByAccount(holdings, 'CAD', convert);
+    expect(rows.find((r) => r.label === 'First Broker')).toMatchObject({ gain: 20, invested: 100, returnPercent: 20, holdingsCount: 2, unknownCostCount: 1 });
+    expect(rows.find((r) => r.label === 'Third Broker')).toMatchObject({ gain: 0, invested: 0, returnPercent: null, unknownCostCount: 1 });
+  });
+
+  it('still reads responses from before the cost fields could be null', () => {
+    const [position] = buildPositions([holding({ symbol: 'OLD', currentValue: 150, totalInvested: 100 })], 'CAD', convert);
+    expect(position).toMatchObject({ pnl: 50, pnlPercent: 50, costKnown: true });
+  });
+});
+
+describe('mapTileCount', () => {
+  // A long tail: a few large positions, then many small ones.
+  const values = Array.from({ length: 190 }, (_, i) => 1000 / Math.pow(i + 1, 0.85));
+
+  it('draws more boxes on a wide screen than on a phone, and never all of a long tail', () => {
+    const phone = mapTileCount(values, 328, 320);
+    const desktop = mapTileCount(values, 560, 320);
+    expect(phone).toBeGreaterThan(MAP_RULES.minTiles);
+    expect(desktop).toBeGreaterThan(phone);
+    expect(desktop).toBeLessThanOrEqual(MAP_RULES.maxTiles);
+    expect(desktop).toBeLessThan(values.length);
+  });
+
+  it('keeps every box large enough to read', () => {
+    const count = mapTileCount(values, 328, 320);
+    const drawn = values.slice(0, count);
+    const smallest = (drawn[drawn.length - 1] as number) / drawn.reduce((sum, v) => sum + v, 0);
+    expect(smallest * 328 * 320).toBeGreaterThanOrEqual(MAP_RULES.minTileArea);
+  });
+
+  it('draws everything when it fits, and does not leave a single one out', () => {
+    expect(mapTileCount([50, 30, 20], 328, 320)).toBe(3);
+    expect(mapTileCount([100, 100, 100, 100, 100, 100, 1], 328, 320)).toBe(7);
+    expect(mapTileCount([], 328, 320)).toBe(0);
+    expect(mapTileCount([5, 0, -2], 328, 320)).toBe(1);
+  });
+
+  it('honours a fixed cap and has a default before it is measured', () => {
+    expect(mapTileCount(values, 560, 320, 3)).toBe(3);
+    expect(mapTileCount(values, 0, 320)).toBe(MAP_RULES.unmeasuredTiles);
   });
 });

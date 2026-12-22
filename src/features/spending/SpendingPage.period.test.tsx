@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { setAmountsHidden } from '@/design/amountVisibility';
+import { chartMock } from '@/test/lightweightChartsMock';
 import {
+  CLOUD_ID,
   DUPLICATE_FLAG,
   PRICE_FLAG,
   RENEWAL_FLAG,
@@ -12,6 +14,8 @@ import {
   makeRecurring,
 } from '@/features/spending/periodTestFixtures';
 import { makeSummary } from '@/features/spending/testFixtures';
+
+vi.mock('lightweight-charts', async () => (await import('@/test/lightweightChartsMock')).lightweightChartsModule());
 
 const getSpendingSummary = vi.fn();
 const setMerchantCategory = vi.fn();
@@ -37,6 +41,11 @@ vi.mock('@/services/spendingPeriod', () => ({
   },
 }));
 
+const getInstitutions = vi.fn();
+vi.mock('@/services/institutions', () => ({
+  institutionsService: { getInstitutions: (...a: unknown[]) => getInstitutions(...a) },
+}));
+
 const getPreferences = vi.fn();
 const updatePreference = vi.fn();
 vi.mock('@/services/insightPreferences', async (importOriginal) => {
@@ -51,6 +60,8 @@ vi.mock('@/services/insightPreferences', async (importOriginal) => {
 });
 
 import SpendingPage from '@/features/spending/SpendingPage';
+import { TEST_INSTITUTIONS } from '@/features/connections/testCatalog';
+import { resetCatalogCache } from '@/features/connections/useCatalog';
 import { resetInsightPreferencesStore } from '@/hooks/useInsightPreferences';
 
 const notFound = () => Object.assign(new Error('Not found'), { status: 404 });
@@ -65,7 +76,10 @@ function renderPage() {
 
 describe('SpendingPage with the period and recurring endpoints', () => {
   beforeEach(() => {
+    chartMock.reset();
     resetInsightPreferencesStore();
+    resetCatalogCache();
+    getInstitutions.mockResolvedValue([]);
     getSpendingSummary.mockResolvedValue(makeSummary());
     getSpendingPeriod.mockResolvedValue(makePeriod());
     getRecurring.mockResolvedValue(makeRecurring());
@@ -111,10 +125,80 @@ describe('SpendingPage with the period and recurring endpoints', () => {
     expect(screen.getByRole('list', { name: 'Top merchants' })).toHaveTextContent('Example Cafe');
     expect(screen.getByRole('list', { name: 'Spending by card' })).toHaveTextContent('Example Bank ••1111');
 
+    // One mark per day, with the previous period beside it, in the chart's table for screen readers.
     const chart = screen.getByTestId('daily-chart');
-    expect(chart.querySelectorAll('[data-bar]')).toHaveLength(14);
-    expect(chart.querySelectorAll('[data-series="compare"]')).toHaveLength(14);
-    expect(within(chart).getByRole('button', { name: /Dec 10, 2026: CA\$84\.20, November: CA\$0\.00/ })).toBeInTheDocument();
+    const table = within(chart).getByRole('table', { name: 'Spending by day' });
+    expect(table.querySelectorAll('tbody tr')).toHaveLength(14);
+    expect(table.querySelector('[data-row="2026-12-10"]')).toHaveTextContent('Dec 10, 2026$84.20$0.002 purchases');
+    // Until a bar is pointed at, the read-out carries the whole range.
+    const readout = within(chart).getByTestId('chart-readout');
+    expect(readout).toHaveTextContent('Dec 1 – Dec 14, 2026');
+    expect(readout).toHaveTextContent('December$162.19');
+    expect(readout).toHaveTextContent('November$67.99');
+    expect(readout).toHaveTextContent('$94.20 more');
+    expect(readout).toHaveTextContent('5 purchases');
+  });
+
+  it('updates the chart read-out as the pointer moves over the days', async () => {
+    renderPage();
+    const chart = await screen.findByTestId('daily-chart');
+    const readout = within(chart).getByTestId('chart-readout');
+
+    act(() => chartMock.moveCrosshair('2026-12-10'));
+    expect(readout).toHaveTextContent('Dec 10, 2026');
+    expect(readout).toHaveTextContent('December$84.20');
+    expect(readout).toHaveTextContent('November$0.00');
+    expect(readout).toHaveTextContent('$84.20 more');
+    expect(readout).toHaveTextContent('2 purchases');
+
+    act(() => chartMock.moveCrosshair('2026-12-03'));
+    expect(readout).toHaveTextContent('Dec 3, 2026');
+    expect(readout).toHaveTextContent('$50.00 less');
+    expect(readout).toHaveTextContent('0 purchases');
+
+    // The running total under the headline has the same read-out.
+    const running = within(screen.getByTestId('running-total')).getByTestId('chart-readout');
+    expect(running).toHaveTextContent('By Dec 3');
+    expect(running).toHaveTextContent('November$50.00');
+
+    act(() => chartMock.moveCrosshair(undefined));
+    expect(readout).toHaveTextContent('Dec 1 – Dec 14, 2026');
+    expect(running).toHaveTextContent('Running total');
+  });
+
+  it('hides a series marked "Not a subscription" from the list, its totals and the insights, and brings it back', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Review Example Cloud Storage' }));
+    expect(screen.getByTestId('recurring-yearly')).toHaveTextContent('$315');
+    expect(screen.getByTestId('worth-a-look')).toHaveTextContent('Example Cloud Storage');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Not a subscription: hide Example Cloud Storage' }));
+    await waitFor(() => expect(updatePreference).toHaveBeenCalledWith('dismiss', `not_subscription:${CLOUD_ID}`));
+    expect(screen.queryByTestId(`series-${CLOUD_ID}`)).not.toBeInTheDocument();
+    expect(screen.getByText('1 charge that repeats, found from your purchase history')).toBeInTheDocument();
+    expect(screen.getByTestId('recurring-yearly')).toHaveTextContent('$216');
+    // Its renewal no longer counts as flagged, is not expected and is not an insight.
+    expect(screen.getByTestId('savings-yearly')).toHaveTextContent('$36 / yr');
+    expect(screen.getByTestId('upcoming')).toHaveTextContent('Nothing expected.');
+    expect(screen.getByTestId('worth-a-look')).not.toHaveTextContent('Example Cloud Storage');
+    const hidden = screen.getByTestId('hidden-series');
+    expect(hidden).toHaveTextContent('1 hidden as not a subscription');
+
+    fireEvent.click(within(hidden).getByRole('button', { name: 'Show Example Cloud Storage again' }));
+    await waitFor(() => expect(updatePreference).toHaveBeenLastCalledWith('restore', `not_subscription:${CLOUD_ID}`));
+    expect(await screen.findByTestId(`series-${CLOUD_ID}`)).toBeInTheDocument();
+    expect(screen.queryByTestId('hidden-series')).not.toBeInTheDocument();
+  });
+
+  it('keeps a series hidden on the next visit (the choice comes back with the preferences)', async () => {
+    getPreferences.mockResolvedValue({
+      preferences: { dismissed: [`not_subscription:${STREAM_ID}`], muted: [] },
+      source: 'server',
+    });
+    renderPage();
+    expect(await screen.findByTestId(`series-${CLOUD_ID}`)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId(`series-${STREAM_ID}`)).not.toBeInTheDocument());
+    expect(screen.getByTestId('hidden-series')).toHaveTextContent('Example Stream');
   });
 
   it('loads another range when the date range changes', async () => {
@@ -325,5 +409,83 @@ describe('SpendingPage with the period and recurring endpoints', () => {
   it('uses the dismissed flag id that the duplicate flag carries', () => {
     // Ids go to POST /insights/preferences as they are: letters, digits and _ - . :
     for (const flag of [DUPLICATE_FLAG, PRICE_FLAG, RENEWAL_FLAG]) expect(flag.id).toMatch(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/);
+  });
+
+  it('shows the bank logo by card, on the data sources and on purchase rows, and the initial without one', async () => {
+    const bank = TEST_INSTITUTIONS[0];
+    if (!bank?.logoUrl) throw new Error('the test catalog needs a bank with a logo');
+    const base = makePeriod();
+    getInstitutions.mockResolvedValue(TEST_INSTITUTIONS);
+    getSpendingSummary.mockResolvedValue(
+      makeSummary({ sources: [{ source: 'plaid', institution: bank.name, lastSyncAt: '2026-12-14T14:00:00.000Z', status: 'ok' }] }),
+    );
+    // As the backend labels a card: the institution and the last four digits.
+    getSpendingPeriod.mockResolvedValue(
+      makePeriod({
+        transactions: base.transactions.map((tx) =>
+          tx.cardId === 'ba_1' ? { ...tx, cardLabel: `${bank.name} ••1111` } : { ...tx, cardLabel: 'Unlisted Lender ••2222' },
+        ),
+      }),
+    );
+    renderPage();
+    const cards = await screen.findByRole('list', { name: 'Spending by card' });
+    await waitFor(() => expect(cards.querySelector('[data-logo="image"] img')).toHaveAttribute('src', bank.logoUrl));
+    expect(cards.querySelectorAll('[data-logo="image"]')).toHaveLength(1);
+    expect(cards.querySelector('[data-logo="initial"]')).toHaveTextContent('U');
+    expect(screen.getByRole('list', { name: 'Data sources' }).querySelector('[data-logo="image"] img')).toHaveAttribute('src', bank.logoUrl);
+    const rows = screen.getAllByTestId('purchase-card');
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.some((row) => row.querySelector('[data-logo="image"]'))).toBe(true);
+    expect(rows.some((row) => row.querySelector('[data-logo="initial"]'))).toBe(true);
+  });
+
+  it('keeps the initials when the catalog cannot be loaded', async () => {
+    getInstitutions.mockRejectedValue(new Error('offline'));
+    renderPage();
+    const cards = await screen.findByRole('list', { name: 'Spending by card' });
+    expect(cards.querySelectorAll('[data-logo="initial"]').length).toBeGreaterThan(0);
+    expect(cards.querySelector('[data-logo="image"]')).toBeNull();
+  });
+
+  it('writes the count under a long purchase list without a full stop', async () => {
+    const base = makePeriod();
+    const first = base.transactions[0];
+    if (!first) throw new Error('the fixture needs a purchase');
+    const transactions = Array.from({ length: 45 }, (_, i) => ({ ...first, id: `bt_many_${i}` }));
+    getSpendingPeriod.mockResolvedValue(makePeriod({ transactions }));
+    renderPage();
+    const count = await screen.findByTestId('purchases-shown');
+    expect(count.textContent).toMatch(/^Showing \d+ of 45$/);
+  });
+
+  it('asks the server again after "Not a subscription" and lists what the server hid', async () => {
+    const full = makeRecurring();
+    const cloud = full.recurring.find((s) => s.id === CLOUD_ID);
+    if (!cloud) throw new Error('the fixture needs the cloud series');
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Review Example Cloud Storage' }));
+    const callsBefore = getRecurring.mock.calls.length;
+    // The server now leaves the series out and returns it in `hidden`.
+    getRecurring.mockResolvedValue(
+      makeRecurring({
+        recurring: full.recurring.filter((s) => s.id !== CLOUD_ID),
+        upcoming: full.upcoming.filter((u) => u.seriesId !== CLOUD_ID),
+        flags: full.flags.filter((f) => f.seriesId !== CLOUD_ID),
+        hidden: [cloud],
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Not a subscription: hide Example Cloud Storage' }));
+    await waitFor(() => expect(getRecurring.mock.calls.length).toBeGreaterThan(callsBefore));
+    await waitFor(() => expect(screen.queryByTestId(`series-${CLOUD_ID}`)).not.toBeInTheDocument());
+    const hidden = await screen.findByTestId('hidden-series');
+    expect(hidden).toHaveTextContent('1 hidden as not a subscription');
+    expect(hidden).toHaveTextContent('Example Cloud Storage');
+
+    const callsAfterHide = getRecurring.mock.calls.length;
+    getRecurring.mockResolvedValue(full);
+    fireEvent.click(within(hidden).getByRole('button', { name: 'Show Example Cloud Storage again' }));
+    await waitFor(() => expect(getRecurring.mock.calls.length).toBeGreaterThan(callsAfterHide));
+    expect(await screen.findByTestId(`series-${CLOUD_ID}`)).toBeInTheDocument();
+    expect(screen.queryByTestId('hidden-series')).not.toBeInTheDocument();
   });
 });

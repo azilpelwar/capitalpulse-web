@@ -24,25 +24,34 @@ import {
   plaidFixture,
   questradeStatusFixture,
 } from '@/dev/fixtures/connections';
+import { publicInstitutionsFixture } from '@/dev/fixtures/publicInstitutions';
 import { holdingsPortfolioFixture, holdingsWriteFixture } from '@/dev/fixtures/holdings';
 import { accountDeleteFixture, accountExportFixture } from '@/dev/fixtures/account';
 import { insightPreferencesGetFixture, insightPreferencesPostFixture } from '@/dev/fixtures/insights';
+import { MANY_SCENARIO, manyAnalyticsFixture, manyPortfolioFixture } from '@/dev/fixtures/manyHoldings';
 import { overviewAnalyticsFixture, overviewPortfolioFixture } from '@/dev/fixtures/overview';
 import { analyticsFixture, exchangeRatesFixture } from '@/dev/fixtures/portfolio';
+import { sparklinesFixture } from '@/dev/fixtures/sparklines';
 import { spendingSummaryFixture, widgetTokensFixture } from '@/dev/fixtures/spending';
 import { cancelPlanFixture, spendingPeriodFixture, spendingRecurringFixture } from '@/dev/fixtures/spendingPeriod';
 
 export const FIXTURES: readonly FixtureRoute[] = [
   // Overview redesign: today's move per holding and history `current` (first match wins)
   // The Holdings preview gets its richer rows; every other page gets the Overview rows.
+  // `?scenario=many`: about 190 holdings with a long tail, raw keys, unknown cost (any page).
   get('/portfolio', (request) =>
-    window.location.pathname.startsWith('/dev/app/portfolio')
+    request.scenario === MANY_SCENARIO
+      ? manyPortfolioFixture()
+      : window.location.pathname.startsWith('/dev/app/portfolio')
       ? holdingsPortfolioFixture(request)
       : overviewPortfolioFixture(request),
   ),
-  get('/analytics', overviewAnalyticsFixture),
+  get('/analytics', (request) =>
+    request.scenario === MANY_SCENARIO ? manyAnalyticsFixture(request) : overviewAnalyticsFixture(request),
+  ),
 
   // Overview, Holdings
+  get('/portfolio/sparklines', sparklinesFixture),
   post('/portfolio', holdingsWriteFixture),
   put('/portfolio/:symbol', holdingsWriteFixture),
   del('/portfolio/:symbol', holdingsWriteFixture),
@@ -57,6 +66,9 @@ export const FIXTURES: readonly FixtureRoute[] = [
   get('/spending/period', spendingPeriodFixture),
   get('/spending/recurring', spendingRecurringFixture),
   post('/spending/recurring/cancel-plan', cancelPlanFixture),
+
+  // Public pages: "Connects to" logos (no sign-in)
+  get('/public/institutions', publicInstitutionsFixture),
 
   // Connections
   get('/connections/catalog', catalogFixture),

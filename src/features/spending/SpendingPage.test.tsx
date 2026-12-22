@@ -3,6 +3,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { makeEmptySummary, makeSummary } from '@/features/spending/testFixtures';
 
+vi.mock('lightweight-charts', async () => (await import('@/test/lightweightChartsMock')).lightweightChartsModule());
+
 const getSpendingSummary = vi.fn();
 const setMerchantCategory = vi.fn();
 const syncSpendingTransactions = vi.fn();
@@ -76,8 +78,8 @@ describe('SpendingPage', () => {
     expect(screen.getByTestId('month-delta')).toHaveTextContent('$235 more than this point last month');
     expect(screen.getByTestId('category-row-groceries')).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Spending by card' })).toHaveTextContent('Example Visa');
-    // The daily chart is the shared BarChart now (one mark per day of the summary's 30 days).
-    expect(screen.getByTestId('daily-chart').querySelectorAll('[data-bar]')).toHaveLength(30);
+    // The daily chart has one mark per day of the summary's 30 days (read here from its table for screen readers).
+    expect(screen.getByTestId('daily-chart').querySelectorAll('tbody tr')).toHaveLength(30);
     // Nothing that needs the missing endpoints is offered.
     expect(screen.queryByTestId('date-range')).not.toBeInTheDocument();
     expect(screen.queryByTestId('savings-finder')).not.toBeInTheDocument();
