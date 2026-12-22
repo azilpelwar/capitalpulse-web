@@ -24,6 +24,7 @@ import {
   plaidFixture,
   questradeStatusFixture,
 } from '@/dev/fixtures/connections';
+import { publicInstitutionsFixture } from '@/dev/fixtures/publicInstitutions';
 import { holdingsPortfolioFixture, holdingsWriteFixture } from '@/dev/fixtures/holdings';
 import { accountDeleteFixture, accountExportFixture } from '@/dev/fixtures/account';
 import { insightPreferencesGetFixture, insightPreferencesPostFixture } from '@/dev/fixtures/insights';
@@ -57,6 +58,9 @@ export const FIXTURES: readonly FixtureRoute[] = [
   get('/spending/period', spendingPeriodFixture),
   get('/spending/recurring', spendingRecurringFixture),
   post('/spending/recurring/cancel-plan', cancelPlanFixture),
+
+  // Public pages: "Connects to" logos (no sign-in)
+  get('/public/institutions', publicInstitutionsFixture),
 
   // Connections
   get('/connections/catalog', catalogFixture),
