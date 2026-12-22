@@ -70,7 +70,7 @@ export function DataPrivacySection() {
       id="data"
       icon="shield"
       title="Data and privacy"
-      description="Your data is yours. Take a copy or remove it yourself, without writing to us."
+      description="Your data is yours. Take a copy or remove it yourself."
     >
       <SettingsRow
         title="Download my data"
