@@ -12,6 +12,7 @@ import {
   mergeSmartInsights,
   renderSmartText,
   valuesFromFact,
+  writtenLabel,
 } from '@/features/insights/smartInsights';
 import { resetSmartInsightsCache, useSmartInsights } from '@/features/insights/useSmartInsights';
 import { buildHoldingsInsights } from '@/features/portfolio/holdingsInsights';
@@ -126,6 +127,20 @@ describe('mergeSmartInsights', () => {
     expect(merged).toHaveLength(3);
   });
 
+  it('says when insights were written if they are for earlier numbers', () => {
+    const merged = mergeSmartInsights(rules, { insights: [smart()], writtenAt: '2026-12-20T09:14:00' }, 'CAD');
+    expect(merged[0]!.aiNote).toBe(writtenLabel('2026-12-20T09:14:00'));
+    expect(writtenLabel('2026-12-20T09:14:00', new Date('2026-12-20T18:00:00'))).toMatch(/9:14/);
+    expect(writtenLabel('2026-12-20T09:14:00', new Date('2026-12-22T18:00:00'))).toMatch(/20/);
+    expect(mergeSmartInsights(rules, { insights: [smart()], writtenAt: null }, 'CAD')[0]!.aiNote).toBeUndefined();
+    render(
+      <MemoryRouter>
+        <InsightListView insights={merged} dismissed={[]} muted={[]} onDismiss={() => undefined} onMute={() => undefined} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('insight-ai-mark').textContent).toContain(merged[0]!.aiNote);
+  });
+
   it('shows the AI mark, and dismiss and mute act on the rule id and kind', () => {
     const onDismiss = vi.fn();
     const onMute = vi.fn();
@@ -176,7 +191,7 @@ describe('valuesFromFact', () => {
       { label: 'old amount', type: 'money', value: 10, currency: 'CAD' },
       { label: 'new amount', type: 'money', value: 13, currency: 'CAD' },
       { label: 'percent above', type: 'percent', value: 29.6 },
-      { label: 'days until', type: 'count', value: 3 },
+      { label: 'days until', type: 'count', value: 3, volatile: true },
       { label: 'since', type: 'date', value: '2026-11-05' },
       { label: 'dates', type: 'date', value: '2026-12-01' },
       { label: 'dates', type: 'date', value: '2026-12-02' },
@@ -214,7 +229,7 @@ describe('fact packs', () => {
   });
 
   it('portfolio: rules as flagged items, then totals, largest holdings, sectors and currencies', () => {
-    const entries = [entry('AAA', 600, { share: 60 }), entry('BBB', 300, { share: 30, sector: 'Energy', currency: 'CAD' }), entry('CCC', 100, { share: 10, sector: null, gain: null, gainPercent: null })];
+    const entries = [entry('AAA', 600, { share: 60, units: 12.5 }), entry('BBB', 300, { share: 30, sector: 'Energy', currency: 'CAD' }), entry('CCC', 100, { share: 10, sector: null, gain: null, gainPercent: null })];
     const pack = buildPortfolioFactPack({
       page: 'overview',
       currency: 'CAD',
@@ -222,7 +237,12 @@ describe('fact packs', () => {
       entries,
     })!;
     expect(pack).toMatchObject({ page: 'overview', topic: 'investments', currency: 'CAD' });
-    expect(pack.items[0]).toMatchObject({ id: 'holding_concentration:AAA:60', flagged: true });
+    expect(pack.items[0]).toMatchObject({ id: 'holding_concentration:AAA:60', flagged: true, volatile: true });
+    // What prices move is marked; which securities, how many units and where they are held is not.
+    const holding = pack.items.find((item) => item.id === 'holding:AAA')!;
+    expect(holding.volatile).toBeUndefined();
+    expect(holding.values.filter((value) => !value.volatile).map((value) => value.label)).toEqual(['name', 'full name', 'units held', 'sector', 'held in currency', 'accounts it is held in']);
+    expect(pack.items.find((item) => item.id === 'sector:Technology')!.values.filter((value) => !value.volatile).map((value) => value.label)).toEqual(['sector', 'holdings']);
     expect(pack.items[0]!.values).toContainEqual({ label: 'share', type: 'percent', value: 60 });
     expect(pack.items[0]!.values).toContainEqual({ label: 'top count', type: 'count', value: 5 });
     expect(pack.items.map((item) => item.id)).toEqual([
@@ -309,20 +329,49 @@ describe('service and hook', () => {
     expect(apiRequest).toHaveBeenCalledWith('/insights/smart', expect.objectContaining({ method: 'POST', body: pack }));
     apiRequest.mockRejectedValueOnce(new Error('offline'));
     expect(await getSmartInsights(pack)).toMatchObject({ status: 'none', insights: [] });
+    apiRequest.mockResolvedValueOnce({ ...answer, status: 'stale', refreshDue: true });
+    expect(await getSmartInsights(pack, { savedOnly: true })).toMatchObject({ status: 'stale', refreshDue: true });
   });
 
-  it('asks once per set of facts, keeps the last answer of the page, and does not ask for a single fact', async () => {
+  it('asks for the saved insights once per set of facts, keeps the last answer of the page, and does not ask for a single fact', async () => {
     apiRequest.mockResolvedValue(answer);
     const { result, rerender } = renderHook(({ p }: { p: FactPack | null }) => useSmartInsights('overview', p), { initialProps: { p: pack as FactPack | null } });
-    expect(result.current).toEqual([]);
-    await waitFor(() => expect(result.current).toHaveLength(1));
+    expect(result.current.insights).toEqual([]);
+    await waitFor(() => expect(result.current.insights).toHaveLength(1));
+    expect(result.current.writtenAt).toBeNull();
     rerender({ p: { ...pack, items: [...pack.items] } });
     rerender({ p: null });
-    expect(result.current).toHaveLength(1);
+    expect(result.current.insights).toHaveLength(1);
     expect(apiRequest).toHaveBeenCalledTimes(1);
+    expect(apiRequest).toHaveBeenCalledWith('/insights/smart', expect.objectContaining({ body: { ...pack, savedOnly: true } }));
 
     const single = renderHook(() => useSmartInsights('holdings', { ...pack, page: 'holdings', items: [pack.items[0]!] }));
-    expect(single.result.current).toEqual([]);
+    expect(single.result.current.insights).toEqual([]);
     expect(apiRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the saved insights at once, then swaps in new ones when the server says they are due', async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    apiRequest
+      .mockResolvedValueOnce({ status: 'stale', generatedAt: '2026-12-22T08:00:00.000Z', refreshDue: true, insights: [smart({ itemId: 'a:1', itemIds: ['a:1'], title: 'Saved' })] })
+      .mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    const { result } = renderHook(() => useSmartInsights('overview', pack));
+    await waitFor(() => expect(result.current.insights[0]?.title).toBe('Saved'));
+    // Written for earlier numbers: the page is told when.
+    expect(result.current.writtenAt).toBe('2026-12-22T08:00:00.000Z');
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(2));
+    expect(apiRequest).toHaveBeenLastCalledWith('/insights/smart', expect.objectContaining({ body: pack }));
+    await act(async () => finish({ status: 'ready', generatedAt: '2026-12-22T11:00:00.000Z', insights: [smart({ itemId: 'a:1', itemIds: ['a:1'], title: 'New' })] }));
+    await waitFor(() => expect(result.current.insights[0]?.title).toBe('New'));
+    expect(result.current.writtenAt).toBeNull();
+  });
+
+  it('keeps the saved insights when the refresh brings nothing', async () => {
+    apiRequest
+      .mockResolvedValueOnce({ status: 'stale', generatedAt: '2026-12-22T08:00:00.000Z', refreshDue: true, insights: [smart({ itemId: 'a:1', itemIds: ['a:1'], title: 'Saved' })] })
+      .mockRejectedValueOnce(new Error('offline'));
+    const { result } = renderHook(() => useSmartInsights('overview', pack));
+    await waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current.insights[0]?.title).toBe('Saved'));
   });
 });

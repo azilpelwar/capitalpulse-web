@@ -1,5 +1,5 @@
 import { buildPortfolioFactPack, type PortfolioEntry } from '@/features/insights/portfolioFacts';
-import { fact, factIdPart, factItem } from '@/features/insights/smartInsights';
+import { fact, factIdPart, factItem, volatile } from '@/features/insights/smartInsights';
 import type { FactPack } from '@/services/smartInsights';
 import { normKey, type HoldingRow } from '@/features/portfolio/holdingsModel';
 
@@ -34,6 +34,7 @@ export function buildHoldingsFactPack(
         dayPercent: null,
         sector: row.sector,
         accounts: [],
+        units: null,
         cost: 0,
         costKnown: false,
         day: 0,
@@ -51,6 +52,8 @@ export function buildHoldingsFactPack(
       entry.dayKnown = true;
     }
     if (!entry.accounts.includes(row.account.label)) entry.accounts.push(row.account.label);
+    const shares = row.holding.shares;
+    if (typeof shares === 'number' && Number.isFinite(shares)) entry.units = (entry.units ?? 0) + shares;
     bySymbol.set(key, entry);
   }
   const entries: PortfolioEntry[] = [...bySymbol.values()].map(({ cost, costKnown, day, dayKnown, ...entry }) => {
@@ -83,8 +86,8 @@ export function buildHoldingsFactPack(
       pack.items.push(
         factItem(`${kind}:${factIdPart(key)}`, kind, note, [
           fact.text(label, key),
-          fact.money('value', group.value, currency),
-          fact.percent('share of all investments', total > 0 ? (group.value / total) * 100 : null),
+          volatile(fact.money('value', group.value, currency)),
+          volatile(fact.percent('share of all investments', total > 0 ? (group.value / total) * 100 : null)),
           fact.count('holdings', group.count),
         ]),
       );

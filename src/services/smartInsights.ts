@@ -2,7 +2,7 @@
  * AI-written insights.
  *
  * Backend contract (its `src/agent/insights/smart.ts`):
- *   POST /insights/smart { page, topic, currency, items } -> SmartInsightsResponse
+ *   POST /insights/smart { page, topic, currency, items, savedOnly? } -> SmartInsightsResponse
  *
  * The page sends the facts it already worked out (a "fact pack"); a model
  * picks the few that matter, connects them and suggests a next step. The
@@ -24,6 +24,12 @@ export interface FactValue {
   value: number | string;
   /** ISO currency of a money value. */
   currency?: string;
+  /**
+   * True when the value moves with market prices or exchange rates alone. Such
+   * values do not count as a change that is worth new insights before the
+   * saved ones are a day old.
+   */
+  volatile?: boolean;
 }
 
 export interface FactItem {
@@ -35,6 +41,8 @@ export interface FactItem {
   note: string;
   /** True for a rule that fired; false for background the model may draw on. */
   flagged: boolean;
+  /** True when the whole item exists or changes only because prices moved. */
+  volatile?: boolean;
   values: FactValue[];
 }
 
@@ -71,6 +79,8 @@ export interface SmartInsightsResponse {
   reason?: string;
   generatedAt: string | null;
   insights: SmartInsight[];
+  /** Only on a `savedOnly` call: a normal call would write new insights now. */
+  refreshDue?: boolean;
 }
 
 export const SMART_INSIGHTS_PATH = '/insights/smart';
@@ -118,17 +128,28 @@ export function normalizeSmartInsights(raw: unknown): SmartInsightsResponse {
     ...(typeof record.reason === 'string' ? { reason: record.reason } : {}),
     generatedAt: typeof record.generatedAt === 'string' ? record.generatedAt : null,
     insights: status === 'none' ? [] : insights,
+    ...(record.refreshDue === true ? { refreshDue: true } : {}),
   };
 }
 
 export const NO_SMART_INSIGHTS: SmartInsightsResponse = { status: 'none', generatedAt: null, insights: [] };
 
-/** Never throws (except when aborted): a failure is "no AI insights". */
-export async function getSmartInsights(pack: FactPack, signal?: AbortSignal): Promise<SmartInsightsResponse> {
+/**
+ * Never throws (except when aborted): a failure is "no AI insights".
+ *
+ * `savedOnly`: answer at once with what the server has stored, never waiting
+ * for a model; `refreshDue` in the answer says a normal call would write new
+ * insights.
+ */
+export async function getSmartInsights(
+  pack: FactPack,
+  options: { savedOnly?: boolean; signal?: AbortSignal } = {},
+): Promise<SmartInsightsResponse> {
+  const { savedOnly = false, signal } = options;
   try {
     const res = await apiRequest<unknown>(SMART_INSIGHTS_PATH, {
       method: 'POST',
-      body: pack,
+      body: savedOnly ? { ...pack, savedOnly: true } : pack,
       signal,
       fallbackMessage: 'Failed to load insights',
     });

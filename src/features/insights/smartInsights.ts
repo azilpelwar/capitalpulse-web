@@ -9,6 +9,15 @@ import type { Insight } from '@/design/insights';
 import { formatCurrency } from '@/utils/formatters';
 import type { FactItem, FactValue, SmartInsight, SmartValue } from '@/services/smartInsights';
 
+/** What a page has to show: the AI insights and, when they were written for earlier facts, when. */
+export interface SmartAnswer {
+  insights: readonly SmartInsight[];
+  /** ISO time the insights were written, when they are not for exactly the facts on screen. Otherwise null. */
+  writtenAt: string | null;
+}
+
+export const NO_SMART_ANSWER: SmartAnswer = { insights: [], writtenAt: null };
+
 const round = (value: number, digits = 2) => {
   const factor = 10 ** digits;
   return Math.round(value * factor) / factor;
@@ -55,7 +64,8 @@ export function valuesFromFact(facts: Record<string, unknown>, currency: string,
     const label = humanize(key);
     if (typeof raw === 'number') {
       if (PERCENT_KEY.test(key)) out.push(fact.percent(label, raw));
-      else if (COUNT_KEY.test(key)) out.push(fact.count(label, raw));
+      // A countdown changes with the calendar, not with anything the user did.
+      else if (COUNT_KEY.test(key)) out.push(/^days/i.test(key) ? volatile(fact.count(label, raw)) : fact.count(label, raw));
       else out.push(fact.money(label, raw, currency));
     } else if (typeof raw === 'string') {
       if (/currency/i.test(key)) out.push(fact.text(label, raw));
@@ -80,6 +90,22 @@ export function kindNote(kind: string): string {
   return humanize(kind) || 'something to look at';
 }
 
+/**
+ * Mark a value as moving with market prices or exchange rates alone: it does
+ * not count as a change worth new insights before the saved ones are a day old.
+ */
+export function volatile(value: FactValue | null): FactValue | null {
+  return value ? { ...value, volatile: true } : null;
+}
+
+/** "Written 9:14 AM" today, "Written Dec 21" before. */
+export function writtenLabel(iso: string, now: Date = new Date()): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const sameDay = date.toDateString() === now.toDateString();
+  return new Intl.DateTimeFormat(undefined, sameDay ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric' }).format(date);
+}
+
 /** Make any text safe for an item id (letters, digits and `_ - .`). */
 export function factIdPart(value: string | number): string {
   return String(value).trim().replace(/[^A-Za-z0-9_.-]+/g, '_').slice(0, 60) || '_';
@@ -91,8 +117,17 @@ export function factItem(
   note: string,
   values: (FactValue | null)[],
   flagged = false,
+  /** The whole item exists or changes only because prices moved. */
+  priceDriven = false,
 ): FactItem {
-  return { id: id.slice(0, 160), kind, note, flagged, values: values.filter((value): value is FactValue => value !== null) };
+  return {
+    id: id.slice(0, 160),
+    kind,
+    note,
+    flagged,
+    ...(priceDriven ? { volatile: true } : {}),
+    values: values.filter((value): value is FactValue => value !== null),
+  };
 }
 
 const WHOLE_FROM = 100;
@@ -157,13 +192,18 @@ export function renderSmartText(text: string, values: Record<string, SmartValue>
  * thing whichever wording is on screen, and its button still goes to the
  * right place. One that is only about background facts gets an "Ask AI" link.
  *
+ * Insights written for earlier facts carry the time they were written
+ * (`aiNote`), because their numbers are from then.
+ *
  * Call while rendering: amounts follow "hide amounts".
  */
 export function mergeSmartInsights(
   rules: readonly Insight[],
-  smart: readonly SmartInsight[],
+  answer: SmartAnswer | readonly SmartInsight[],
   currency: string,
 ): Insight[] {
+  const smart = 'insights' in answer ? answer.insights : answer;
+  const written = 'insights' in answer && answer.writtenAt ? writtenLabel(answer.writtenAt) : '';
   if (smart.length === 0) return [...rules];
   const ruleById = new Map(rules.map((insight) => [insight.id, insight]));
   const covered = new Set<string>();
@@ -189,6 +229,7 @@ export function mergeSmartInsights(
       action: rule?.action,
       askAi: rule?.askAi ?? `Tell me more about this: ${title}`,
       ai: true,
+      ...(written ? { aiNote: written } : {}),
     });
   }
   return [...out, ...rules.filter((insight) => !covered.has(insight.id) && !taken.has(insight.id))];
