@@ -3,6 +3,7 @@ import { AppIcon } from '@/design/Icons';
 import { Logo } from '@/design/Logo';
 import { SectorIcon } from '@/design/EntityIcon';
 import { Segmented, type SegmentedOption } from '@/design/Segmented';
+import { Select } from '@/design/Select';
 import type { DataColorScale } from '@/design/dataColors';
 import {
   activeFilterCount,
@@ -18,6 +19,7 @@ import {
   type SortColumn,
 } from '@/features/portfolio/holdingsModel';
 import type { HoldingsView } from '@/features/portfolio/holdingsUrl';
+import { collapsedChips, MAX_CHIPS } from '@/features/portfolio/filterChips';
 
 interface HoldingsToolbarProps {
   filters: HoldingsFilters;
@@ -79,25 +81,56 @@ export function FilterChip({
       type="button"
       aria-pressed={selected}
       onClick={onClick}
-      className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[13px] font-medium transition-colors duration-150 md:min-h-8 ${
+      className={`inline-flex min-h-10 min-w-0 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[13px] font-medium transition-colors duration-150 md:min-h-8 ${
         selected
           ? 'border-cp-accent bg-cp-accent-soft text-cp-accent'
           : 'border-cp-border bg-transparent text-cp-muted hover:border-cp-border-strong hover:text-cp-text'
       }`}
     >
       {children}
-      {count !== undefined && <span className="font-normal tabular-nums opacity-80">{count}</span>}
+      {count !== undefined && <span className="shrink-0 font-normal tabular-nums opacity-80">{count}</span>}
     </button>
   );
 }
 
-function ChipRow({ label, children }: { label: string; children: ReactNode }) {
+/**
+ * One labelled row of filter chips. At most `MAX_CHIPS` show at first; "+N
+ * more" opens the rest and "Show less" folds them again. The chips wrap, so
+ * nothing scrolls sideways.
+ */
+interface ChipItem {
+  key: string;
+  selected: boolean;
+  node: ReactNode;
+}
+
+function ChipRow({ label, items }: { label: string; items: readonly ChipItem[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const shown = expanded ? items : collapsedChips(items);
+  const hidden = items.length - shown.length;
+  const toggleClass =
+    'inline-flex min-h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-dashed border-cp-border-strong bg-transparent px-3 text-[13px] font-medium text-cp-accent hover:bg-cp-canvas md:min-h-8';
   return (
     <div className="flex min-w-0 items-start gap-2" role="group" aria-label={`Filter by ${label.toLowerCase()}`}>
       <span className={rowLabel}>{label}</span>
-      {/* Phone: one line that scrolls sideways inside the card. Wider: wraps. */}
-      <div className="-mr-4 flex min-w-0 flex-1 gap-1.5 overflow-x-auto pr-4 [scrollbar-width:none] md:mr-0 md:flex-wrap md:overflow-visible md:pr-0">
-        {children}
+      <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+        {shown.map((item) => (
+          <span key={item.key} className="inline-flex min-w-0 max-w-full">
+            {item.node}
+          </span>
+        ))}
+        {(hidden > 0 || expanded) && items.length > MAX_CHIPS && (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-label={expanded ? `Show fewer ${label.toLowerCase()} filters` : `Show ${hidden} more ${label.toLowerCase()} filters`}
+            onClick={() => setExpanded((open) => !open)}
+            className={toggleClass}
+            data-chip-toggle
+          >
+            {expanded ? 'Show less' : `+${hidden} more`}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -135,6 +168,7 @@ export function HoldingsToolbar({
 
   const groupOptions: SegmentedOption<GroupBy>[] = [
     { value: 'account', label: 'Account' },
+    ...(facets.hasAccountTypes ? [{ value: 'accountType' as const, label: 'Account type' }] : []),
     ...(facets.hasSectors ? [{ value: 'sector' as const, label: 'Sector' }] : []),
     { value: 'currency', label: 'Currency' },
     ...(facets.hasTypes ? [{ value: 'type' as const, label: 'Type' }] : []),
@@ -151,34 +185,37 @@ export function HoldingsToolbar({
     dimension: 'account' | 'sector' | 'type' | 'currency',
     list: readonly Facet[],
     icon: (facet: Facet) => ReactNode,
-  ) => {
+  ): ChipItem[] => {
     const value = filters[dimension];
     const matched = list.some((facet) => facetSelected(dimension, facet.key, value));
-    return (
-      <>
-        {/* A deep link can name something broader than one chip (a whole institution). */}
-        {value !== null && !matched && (
+    const items: ChipItem[] = [];
+    // A deep link can name something broader than one chip (a whole institution).
+    if (value !== null && !matched) {
+      items.push({
+        key: '__value__',
+        selected: true,
+        node: (
           <FilterChip selected onClick={() => set({ [dimension]: null })}>
-            {value}
+            <span className="truncate">{value}</span>
             <AppIcon name="close" size={12} color="currentColor" />
           </FilterChip>
-        )}
-        {list.map((facet) => {
-          const selected = facetSelected(dimension, facet.key, value);
-          return (
-            <FilterChip
-              key={facet.key}
-              selected={selected}
-              count={facet.count}
-              onClick={() => set({ [dimension]: selected ? null : facet.label })}
-            >
-              {icon(facet)}
-              {facet.label}
-            </FilterChip>
-          );
-        })}
-      </>
-    );
+        ),
+      });
+    }
+    for (const facet of list) {
+      const selected = facetSelected(dimension, facet.key, value);
+      items.push({
+        key: facet.key,
+        selected,
+        node: (
+          <FilterChip selected={selected} count={facet.count} onClick={() => set({ [dimension]: selected ? null : facet.label })}>
+            {icon(facet)}
+            <span className="truncate">{facet.label}</span>
+          </FilterChip>
+        ),
+      });
+    }
+    return items;
   };
 
   const showRow = (list: readonly Facet[], value: string | null) => list.length > 1 || value !== null;
@@ -217,22 +254,21 @@ export function HoldingsToolbar({
         )}
 
         {view !== 'map' && (
-          <label className="flex min-w-0 items-center gap-2">
+          <label className="flex min-w-0 max-w-full items-center gap-2">
             <span className="shrink-0 text-xs font-medium text-cp-muted">Sort</span>
-            <select
+            <Select
               value={knownSort ? sortValue : 'value-desc'}
               onChange={(event) => {
                 const [column, direction] = event.target.value.split('-');
                 onSortChange({ column: column as SortColumn, direction: direction as 'asc' | 'desc' });
               }}
-              className="h-10 min-w-0 rounded-cp border border-cp-border bg-cp-canvas px-2.5 text-[13px] text-cp-text focus:border-cp-accent focus:outline-none md:h-9"
             >
               {sortOptions.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         )}
       </div>
@@ -270,46 +306,53 @@ export function HoldingsToolbar({
         className={`${filtersOpen ? 'flex' : 'hidden'} min-w-0 flex-col gap-2 border-t border-cp-border pt-3 md:flex`}
       >
         {showRow(facets.accounts, filters.account) && (
-          <ChipRow label="Account">
-            {chips('account', facets.accounts, (facet) => (
+          <ChipRow
+            label="Account"
+            items={chips('account', facets.accounts, (facet) => (
               <Logo src={logoFor(institutionOf(facet.key))} name={facet.label} size="xs" />
             ))}
-          </ChipRow>
+          />
         )}
         {facets.hasSectors && showRow(facets.sectors, filters.sector) && (
-          <ChipRow label="Sector">
-            {chips('sector', facets.sectors, (facet) => (
+          <ChipRow
+            label="Sector"
+            items={chips('sector', facets.sectors, (facet) => (
               <SectorIcon
                 name={facet.label}
                 size="sm"
                 slot={facet.key === UNCLASSIFIED_KEY ? 'other' : sectorScale.slot(facet.label)}
               />
             ))}
-          </ChipRow>
+          />
         )}
         {facets.hasTypes && showRow(facets.types, filters.type) && (
-          <ChipRow label="Type">
-            {chips('type', facets.types, (facet) => (
+          <ChipRow
+            label="Type"
+            items={chips('type', facets.types, (facet) => (
               <SectorIcon name={facet.label} size="sm" />
             ))}
-          </ChipRow>
+          />
         )}
         {showRow(facets.currencies, filters.currency) && (
-          <ChipRow label="Currency">{chips('currency', facets.currencies, () => null)}</ChipRow>
+          <ChipRow label="Currency" items={chips('currency', facets.currencies, () => null)} />
         )}
         {quickLooks.length > 0 && (
-          <ChipRow label="Quick looks">
-            {quickLooks.map((look) => (
-              <FilterChip
-                key={look.id}
-                selected={filters.look === look.id}
-                count={look.count}
-                onClick={() => set({ look: filters.look === look.id ? null : look.id })}
-              >
-                {look.label}
-              </FilterChip>
-            ))}
-          </ChipRow>
+          <ChipRow
+            label="Quick looks"
+            items={quickLooks.map((look) => ({
+              key: look.id,
+              selected: filters.look === look.id,
+              node: (
+                <FilterChip
+                  selected={filters.look === look.id}
+                  count={look.count}
+                  onClick={() => set({ look: filters.look === look.id ? null : look.id })}
+                >
+                  {look.label}
+                </FilterChip>
+              ),
+            }))}
+          />
         )}
       </div>
     </section>

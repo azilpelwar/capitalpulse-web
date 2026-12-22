@@ -14,14 +14,26 @@
  * "Don't show this kind again" remembers `kind`.
  */
 import type { AnalyticsSummary } from '@/types/analytics';
-import { topShare, totalValue, UNCLASSIFIED_SECTOR, type Position } from '@/features/overview/overviewModel';
+import {
+  lotsFromPositions,
+  totalValue,
+  UNCLASSIFIED_SECTOR,
+  type Position,
+} from '@/features/overview/overviewModel';
+import {
+  concentrationOf,
+  DOWN_THRESHOLD_PERCENT,
+  holdingsDown,
+  TOP_COUNT,
+  type Lot,
+} from '@/lib/portfolio/portfolioStats';
 
 /** Rule thresholds, in one place. Percentages are 0 to 100. */
 export const INSIGHT_RULES = {
   /** One holding at or above this share of investments. */
   holdingShare: 15,
   /** Otherwise, the largest N holdings together at or above this share. */
-  topCount: 5,
+  topCount: TOP_COUNT,
   topShare: 50,
   /** One sector at or above this share. */
   sectorShare: 35,
@@ -30,7 +42,7 @@ export const INSIGHT_RULES = {
   /** Money held in one currency other than the display currency. */
   currencyShare: 40,
   /** A holding this far below what was paid for it. */
-  underwaterPercent: 10,
+  underwaterPercent: DOWN_THRESHOLD_PERCENT,
   /** A holding that moved this much today. */
   moverPercent: 3,
   /** Width of the band in ids of rules that can get worse. */
@@ -97,6 +109,13 @@ export type PortfolioInsightFact =
 export interface PortfolioInsightInput {
   /** Positions in the display currency, largest first (`buildPositions`). */
   positions: readonly Position[];
+  /**
+   * The holdings behind the positions, one per account (`buildLots`). Counts
+   * of holdings and the concentration numbers come from these through the
+   * shared portfolio numbers, so they match the Holdings page. Left out, each
+   * position counts as one holding.
+   */
+  lots?: readonly Lot[];
   displayCurrency: string;
   /** Freshness fields of the analytics summary. */
   summary?: Pick<AnalyticsSummary, 'pricesAsOf' | 'stalePriceCount' | 'lastSync'> | null;
@@ -127,17 +146,18 @@ function pricesStale(input: PortfolioInsightInput): PortfolioInsightFact | null 
 
 function concentration(input: PortfolioInsightInput): PortfolioInsightFact | null {
   const { positions } = input;
-  const largest = positions[0];
-  if (!largest || positions.length < 2) return null;
-  const count = Math.min(INSIGHT_RULES.topCount, positions.length);
-  const together = topShare(positions, count);
+  const numbers = concentrationOf(input.lots ?? lotsFromPositions(positions));
+  const largest = numbers.largest;
+  if (!largest || numbers.securities < 2) return null;
+  const count = numbers.topCount;
+  const together = numbers.topShare;
 
   if (largest.share >= INSIGHT_RULES.holdingShare) {
     return {
-      id: `holding_concentration:${idPart(largest.id)}:${band(largest.share)}`,
+      id: `holding_concentration:${idPart(largest.key)}:${band(largest.share)}`,
       kind: 'holding_concentration',
       symbol: largest.symbol,
-      name: largest.name,
+      name: positions.find((position) => position.id === largest.key)?.name ?? null,
       share: largest.share,
       value: largest.value,
       topCount: count,
@@ -145,8 +165,8 @@ function concentration(input: PortfolioInsightInput): PortfolioInsightFact | nul
     };
   }
   // With few holdings the top N are most of the money by arithmetic alone, so the
-  // rule needs at least twice as many holdings as it counts.
-  if (positions.length >= count * 2 && together >= INSIGHT_RULES.topShare) {
+  // rule needs at least twice as many securities as it counts.
+  if (numbers.securities >= count * 2 && together >= INSIGHT_RULES.topShare) {
     return {
       id: `top_concentration:${count}:${band(together)}`,
       kind: 'top_concentration',
@@ -236,17 +256,16 @@ function currencyExposure(input: PortfolioInsightInput): PortfolioInsightFact | 
 }
 
 function underwater(input: PortfolioInsightInput): PortfolioInsightFact | null {
-  const down = input.positions.filter(
-    (position) => position.pnlPercent != null && position.pnlPercent <= -INSIGHT_RULES.underwaterPercent,
-  );
-  if (down.length === 0) return null;
+  // Holdings (one per account), the same count as the Holdings page's "Down more than 10%".
+  const down = holdingsDown(input.lots ?? lotsFromPositions(input.positions), INSIGHT_RULES.underwaterPercent);
+  if (down.count === 0) return null;
   return {
-    id: `holdings_underwater:${down.length}`,
+    id: `holdings_underwater:${down.count}`,
     kind: 'holdings_underwater',
-    count: down.length,
-    shortfall: down.reduce((sum, position) => sum - Math.min(0, position.pnl), 0),
-    thresholdPercent: INSIGHT_RULES.underwaterPercent,
-    onlySymbol: down.length === 1 ? (down[0]?.symbol ?? null) : null,
+    count: down.count,
+    shortfall: down.shortfall,
+    thresholdPercent: down.thresholdPercent,
+    onlySymbol: down.count === 1 ? (down.symbols[0] ?? null) : null,
   };
 }
 

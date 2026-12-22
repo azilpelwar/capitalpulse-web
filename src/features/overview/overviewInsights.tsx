@@ -5,7 +5,7 @@ import { formatDisplayDate } from '@/utils/date';
 
 /**
  * Links into Holdings. The Holdings page reads these query parameters to
- * filter its rows: `q` (search), `sector`, `currency`, `sort`.
+ * filter its rows: `q` (search), `sector`, `currency`, `sort`, `look` (a quick look).
  */
 export function holdingsHref(params: Record<string, string> = {}): string {
   const query = new URLSearchParams(params).toString();
@@ -19,7 +19,13 @@ const whole = (percent: number) => `${Math.round(percent)}%`;
  * Words for one fact. Call it while rendering: the amounts go through the
  * masking formatters, so the text follows "hide amounts".
  */
-export function describePortfolioInsight(fact: PortfolioInsightFact, currency: string): Insight {
+export function describePortfolioInsight(
+  fact: PortfolioInsightFact,
+  currency: string,
+  /** The headline to print for a symbol (a fund's name rather than its internal code). Default: the symbol. */
+  label?: (symbol: string) => string,
+): Insight {
+  const named = (symbol: string) => label?.(symbol) || symbol;
   const base = { id: fact.id, kind: fact.kind };
 
   switch (fact.kind) {
@@ -41,17 +47,17 @@ export function describePortfolioInsight(fact: PortfolioInsightFact, currency: s
     case 'holding_concentration':
       return {
         ...base,
-        title: `${fact.symbol} is ${whole(fact.share)} of your investments`,
+        title: `${named(fact.symbol)} is ${whole(fact.share)} of your investments`,
         sentence: `It is worth ${formatMoney(fact.value, currency)}. Your ${fact.topCount} largest holdings together are ${whole(fact.topShare)}.`,
         icon: 'chart',
-        action: { label: `See ${fact.symbol}`, to: holdingsHref({ q: fact.symbol }) },
-        askAi: `${fact.symbol} is ${whole(fact.share)} of my investments. Is that too concentrated, and what are my options?`,
+        action: { label: `See ${named(fact.symbol)}`, to: holdingsHref({ q: fact.symbol }) },
+        askAi: `${named(fact.symbol)} is ${whole(fact.share)} of my investments. Is that too concentrated, and what are my options?`,
       };
     case 'top_concentration':
       return {
         ...base,
         title: `Top ${fact.topCount} holdings are ${whole(fact.topShare)} of your investments`,
-        sentence: `${fact.largestSymbol} is the largest at ${formatShare(fact.largestShare)}.`,
+        sentence: `${named(fact.largestSymbol)} is the largest at ${formatShare(fact.largestShare)}.`,
         icon: 'chart',
         action: { label: 'See largest holdings', to: holdingsHref({ sort: 'value-desc' }) },
         askAi: `My top ${fact.topCount} holdings are ${whole(fact.topShare)} of my investments. Is that too concentrated?`,
@@ -81,18 +87,18 @@ export function describePortfolioInsight(fact: PortfolioInsightFact, currency: s
         sentence: `${fact.count === 1 ? 'It is' : 'Together they are'} ${formatMoney(fact.shortfall, currency)} below what you paid.`,
         icon: 'arrowDown',
         action: fact.onlySymbol
-          ? { label: `See ${fact.onlySymbol}`, to: holdingsHref({ q: fact.onlySymbol }) }
-          : { label: 'Review them', to: holdingsHref({ sort: 'gain-asc' }) },
+          ? { label: `See ${named(fact.onlySymbol)}`, to: holdingsHref({ q: fact.onlySymbol }) }
+          : { label: 'Review them', to: holdingsHref({ look: 'down10' }) },
         askAi: `Which of my holdings are down more than ${fact.thresholdPercent}% from what I paid, and why?`,
       };
     case 'big_mover': {
       const up = fact.percent > 0;
       return {
         ...base,
-        title: `${fact.symbol} is ${up ? 'up' : 'down'} ${Math.abs(fact.percent).toFixed(1)}% today`,
+        title: `${named(fact.symbol)} is ${up ? 'up' : 'down'} ${Math.abs(fact.percent).toFixed(1)}% today`,
         sentence: `That is ${formatSignedMoney(fact.amount, currency)} (${formatSignedPercent(fact.percent)}) on a holding worth ${formatMoney(fact.value, currency)}.`,
         icon: up ? 'arrowUp' : 'arrowDown',
-        action: { label: `See ${fact.symbol}`, to: holdingsHref({ q: fact.symbol }) },
+        action: { label: `See ${named(fact.symbol)}`, to: holdingsHref({ q: fact.symbol }) },
         askAi: `Why did ${fact.name ?? fact.symbol} (${fact.symbol}) move ${formatSignedPercent(fact.percent)} today?`,
       };
     }

@@ -47,6 +47,29 @@ describe('Treemap', () => {
     expect(within(big).getByText('Alpha Corp')).toBeInTheDocument();
   });
 
+  it('never cuts the label of a small tile: whole, smaller, on two lines, or left to the tooltip', () => {
+    // Four equal tiles of about 60 x 60 (no canvas here: widths are estimated from the length).
+    const small: TreemapItem[] = [
+      { id: 'fits', value: 1, label: 'AB', sublabel: '25.0% · +1.2%', sublabelShort: '25.0%' },
+      { id: 'smaller', value: 1, label: 'ABCDEF', sublabel: '25.0%' },
+      { id: 'wrapped', value: 1, label: 'ABCDEFGHIJ', sublabel: '25.0%' },
+      { id: 'none', value: 1, label: 'A very long security name indeed', sublabel: '25.0%' },
+    ];
+    const { container } = render(<Treemap ariaLabel="Small" items={small} width={120} height={120} />);
+    const tile = (id: string) => container.querySelector(`[data-tile="${id}"]`) as HTMLElement;
+    expect(within(tile('fits')).getByText('AB')).toHaveClass('truncate');
+    // The long second line gives way to its short form instead of being cut.
+    expect(within(tile('fits')).getByText('25.0%')).toBeInTheDocument();
+    expect(within(tile('fits')).queryByText('25.0% · +1.2%')).toBeNull();
+    expect(within(tile('smaller')).getByText('ABCDEF')).toHaveClass('whitespace-nowrap', 'text-[10px]');
+    // Two balanced lines.
+    expect(tile('wrapped').querySelector('span')?.innerHTML).toBe('ABCDE<br>FGHIJ');
+    expect(within(tile('none')).queryByText(/A very long/)).toBeNull();
+    // The tooltip still names it.
+    fireEvent.focus(tile('none'));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('A very long security name indeed');
+  });
+
   it('colours tiles by tone: gain / loss intensity, data colour, or neutral', () => {
     renderMap();
     const bg = (name: RegExp) => screen.getByRole('button', { name }).getAttribute('style') ?? '';

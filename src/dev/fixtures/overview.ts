@@ -7,12 +7,16 @@
  *   sectors          every holding carries a sector (the API does not send one yet)
  *   holdings-error   GET /portfolio fails; the page falls back to analytics data
  *   stale            a few prices are out of date
+ *   many             about 190 holdings with a long tail, the same security in several
+ *                    accounts, raw keys, missing account types and unknown cost
+ *                    (`manyHoldings.ts`; also works on the Holdings preview)
  */
 import type { NetWorthHistory } from '@/types/analytics';
 import type { Holding, PortfolioResponse } from '@/types/portfolio';
 import { json, type FixtureRequest } from '@/dev/fixtureFetch';
 import { noise } from '@/dev/fixtures/dates';
 import { analyticsFixture, HOLDINGS, portfolioFixture, SUMMARY } from '@/dev/fixtures/portfolio';
+import { samplePriceKey } from '@/dev/fixtures/sparklines';
 
 type PreviewHolding = Holding & { dayChange: number; dayChangePercent: number; sector?: string | null };
 
@@ -43,6 +47,7 @@ function withToday(holding: Holding, index: number, sectors: boolean): PreviewHo
     ...holding,
     dayChange: round(value - value / (1 + percent / 100)),
     dayChangePercent: percent,
+    priceKey: samplePriceKey(holding),
     ...(sectors ? { sector: SAMPLE_SECTORS[index] ?? null } : {}),
   };
 }

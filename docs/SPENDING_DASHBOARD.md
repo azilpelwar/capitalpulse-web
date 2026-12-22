@@ -57,6 +57,22 @@ types in `src/features/spending/periodContract.ts`, client in `src/services/spen
   sentence. Dismiss stores the flag id, "Don't show this kind again" stores the kind
   (`useInsightPreferences`).
 - "Plan to cancel" calls `POST /spending/recurring/cancel-plan`. Nothing is cancelled anywhere.
+- Each recurring row says how many charges it is based on (`chargeCount`). "Not a subscription" (in a
+  row's review) hides that series: the key `not_subscription:<series id>` is saved as a dismissed
+  insight (`POST /insights/preferences`), so it syncs across devices and comes back with the row's
+  "Show again" or Settings > "Restore dismissed insights". The backend reads the key: `GET
+  /spending/recurring` leaves the series, its upcoming charge and its flags out, keeps it out of
+  `savings`, and lists it in `hidden` (which feeds "Show again"); the page asks for the response again
+  after hiding or restoring. `withoutHiddenSeries` still does the same filtering in the web app, for the
+  moment before that response and for a backend without `hidden`.
+- Banks and card issuers show their logo (`Logo`, initial as the fallback) in "By card and account", on
+  the data-sources line and on each purchase row. The logo comes from the connections catalog through
+  `useInstitutionLogos` (`features/connections`), which matches a card label such as `Name ••1234` or a
+  longer legal name to the catalog's name or aliases. Merchant logos only come from a `logoUrl` in the
+  response; no outside logo service is called.
+- "Day by day" and the running total under the headline are `TimeBarChart` (Lightweight Charts): the
+  read-out above each plot follows the mouse, a tap or drag, or the arrow keys. Purchases per bar are
+  counted from the purchase list, so they are left out when the list was cut (`transactionsTruncated`).
 - The purchase rows are still `RecentTransactions` (category editing lives there). `PurchasesFrame`
   adds search, the category filter and paging around it; day headings and the category marker come
   from `PurchaseRowParts.tsx` through context, so the row list is unchanged outside the page.

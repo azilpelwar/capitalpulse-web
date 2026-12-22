@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makePeriod } from '@/features/spending/periodTestFixtures';
 import {
   bucketDaily,
+  bucketPurchaseCounts,
   cardTotals,
   categoryDaily,
   daysBetween,
@@ -141,5 +142,34 @@ describe('helpers', () => {
     expect(formatDayHeading('2026-12-11', '2026-12-14')).toBe('Fri, Dec 11');
     expect(daysBetween('2026-12-01', '2026-12-21')).toBe(21);
     expect(daysBetween('2026-12-21', '2026-12-01')).toBe(0);
+  });
+});
+
+describe('bucketPurchaseCounts', () => {
+  const period = makePeriod();
+
+  it('counts the rows of the purchase list per day', () => {
+    const counts = bucketPurchaseCounts(period.daily, period.transactions, 'day');
+    expect(counts).toHaveLength(14);
+    expect(counts[4]).toBe(2);
+    expect(counts[9]).toBe(2);
+    expect(counts[11]).toBe(1);
+    expect(counts.reduce((a, b) => a + b, 0)).toBe(period.totals.count);
+  });
+
+  it('lines up with the bars of every unit and can count one category', () => {
+    for (const unit of ['day', 'week', 'month'] as const) {
+      expect(bucketPurchaseCounts(period.daily, period.transactions, unit)).toHaveLength(
+        bucketDaily(period.daily, null, unit).length,
+      );
+    }
+    expect(bucketPurchaseCounts(period.daily, period.transactions, 'week')).toEqual([2, 3]);
+    expect(bucketPurchaseCounts(period.daily, period.transactions, 'week', 'dining')).toEqual([0, 2]);
+  });
+
+  it('follows calendar months across a year end', () => {
+    const daily = ['2026-12-30', '2026-12-31', '2027-01-01'].map((date) => ({ date, total: 1 }));
+    const tx = (date: string) => ({ ...period.transactions[0]!, date, amount: 5 });
+    expect(bucketPurchaseCounts(daily, [tx('2026-12-31'), tx('2027-01-01'), tx('2027-01-01')], 'month')).toEqual([1, 2]);
   });
 });

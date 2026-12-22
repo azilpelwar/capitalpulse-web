@@ -386,6 +386,35 @@ export function bucketDaily(
   });
 }
 
+/**
+ * Purchases per bar of `bucketDaily(daily, ..., unit)`, counted from the
+ * purchase list the same way the page counts them everywhere (a refund is a
+ * row too). Only right when `transactions` holds every purchase of the range.
+ */
+export function bucketPurchaseCounts(
+  daily: readonly DayTotal[],
+  transactions: readonly PeriodTransaction[],
+  unit: ChartUnit,
+  category: string | null = null,
+): number[] {
+  const perDay = new Map<string, number>();
+  for (const tx of transactions) {
+    if (category !== null && tx.category !== category) continue;
+    perDay.set(tx.date, (perDay.get(tx.date) ?? 0) + 1);
+  }
+  const counts: number[] = [];
+  daily.forEach((day, i) => {
+    const previous = daily[i - 1];
+    const startsBucket =
+      i === 0 ||
+      unit === 'day' ||
+      (unit === 'week' ? i % 7 === 0 : previous !== undefined && previous.date.slice(0, 7) !== day.date.slice(0, 7));
+    if (startsBucket) counts.push(0);
+    counts[counts.length - 1] = (counts[counts.length - 1] ?? 0) + (perDay.get(day.date) ?? 0);
+  });
+  return counts;
+}
+
 /** One category's spend per day of `daily`, from the purchases. */
 export function categoryDaily(
   daily: readonly DayTotal[],

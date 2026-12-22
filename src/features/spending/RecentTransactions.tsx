@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import type { CategoryKey, CustomCategory, SpendingTransaction } from '@/features/spending/contract';
+import type { CategoryKey, CustomCategory, LeftOutPayee, SpendingTransaction } from '@/features/spending/contract';
 import {
   CATEGORY_META,
   NEW_CATEGORY_VALUE,
@@ -7,7 +7,9 @@ import {
   isKnownCategory,
 } from '@/features/spending/categories';
 import { formatMoney, formatShortDate } from '@/features/spending/format';
-import { PurchasesEmptyText, TxCategoryIcon, TxDayHeading } from '@/features/spending/PurchaseRowParts';
+import { PurchasesEmptyText, TxCardLabel, TxCategoryIcon, TxDayHeading } from '@/features/spending/PurchaseRowParts';
+
+const NOT_SPENDING_VALUE = '__not_spending__';
 
 const SOURCE_LABEL = { plaid: 'Plaid', gmail: 'Email', statement: 'Statement', shortcut: 'Phone' } as const;
 const SOURCE_TITLE = {
@@ -22,6 +24,8 @@ interface RecentTransactionsProps {
   currency: string;
   /** Re-categorise every transaction from this merchant. Rejects on failure. */
   onCategoryChange: (merchant: string, category: CategoryKey) => Promise<void>;
+  /** Leave this payee out of spending. Hides "Not spending" when absent. */
+  onNotSpending?: (merchant: string, direction: LeftOutPayee['direction']) => Promise<void>;
   /** The user's own categories, listed after the built-in ones. */
   customCategories?: readonly CustomCategory[];
   /** Add a category; resolves to it, rejects with a user-facing message. Hides "New category" when absent. */
@@ -32,6 +36,7 @@ export function RecentTransactions({
   transactions,
   currency,
   onCategoryChange,
+  onNotSpending,
   customCategories = [],
   onCreateCategory,
 }: RecentTransactionsProps) {
@@ -49,18 +54,20 @@ export function RecentTransactions({
     );
   }
 
-  const handleChange = async (txId: string, merchant: string, value: string) => {
+  const handleChange = async ({ id: txId, merchant, amount }: SpendingTransaction, value: string) => {
     if (value === NEW_CATEGORY_VALUE) {
       setError(null);
       setNewLabel('');
       setCreatingFor({ txId, merchant });
       return;
     }
-    if (!isKnownCategory(value, customCategories)) return;
+    const leaveOut = value === NOT_SPENDING_VALUE ? onNotSpending : undefined;
+    if (!leaveOut && !isKnownCategory(value, customCategories)) return;
     setSavingMerchant(merchant);
     setError(null);
     try {
-      await onCategoryChange(merchant, value);
+      if (leaveOut) await leaveOut(merchant, amount < 0 ? 'credit' : 'debit');
+      else await onCategoryChange(merchant, value as CategoryKey);
     } catch {
       setError(`Couldn't update the category for ${merchant}. Try again.`);
     } finally {
@@ -123,7 +130,7 @@ export function RecentTransactions({
                   ) : null}
                 </div>
                 <div className="text-xs text-cp-muted">
-                  {formatShortDate(tx.date)} · {tx.cardLabel}
+                  {formatShortDate(tx.date)} · <TxCardLabel label={tx.cardLabel} />
                   {tx.source !== 'plaid' ? (
                     <span
                       className="ml-2 rounded border border-cp-border px-1 py-px text-[10px] uppercase tracking-[0.06em]"
@@ -141,7 +148,7 @@ export function RecentTransactions({
                 id={`cat-${tx.id}`}
                 value={tx.category}
                 disabled={savingMerchant !== null}
-                onChange={(e) => void handleChange(tx.id, tx.merchant, e.target.value)}
+                onChange={(e) => void handleChange(tx, e.target.value)}
                 className="text-sm rounded-cp border border-cp-border py-1.5 pl-2 pr-8"
               >
                 {SPENDING_CATEGORIES.map((c) => (
@@ -157,6 +164,11 @@ export function RecentTransactions({
                       </option>
                     ))}
                   </optgroup>
+                ) : null}
+                {onNotSpending ? (
+                  <option value={NOT_SPENDING_VALUE}>
+                    {refund ? 'Not a refund (payment or transfer)' : 'Not spending (own transfer)'}
+                  </option>
                 ) : null}
                 {onCreateCategory ? <option value={NEW_CATEGORY_VALUE}>+ New category…</option> : null}
               </select>

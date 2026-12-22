@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { columnShapes, detectProfile, formatKey, headerIsShareable, profileById } from './bankProfiles';
+import { columnShapes, detectProfile, formatKey, headerIsShareable, profileById, last4FromFileName } from './bankProfiles';
 import { parseCsv } from './statementCsv';
 
 function read(csv: string) {
@@ -60,5 +60,14 @@ describe('bank profiles', () => {
     expect(formatKey(['Date', 'Amount'])).toMatch(/^[a-f0-9]{16}$/);
     expect(headerIsShareable(['Date', 'Amount'])).toBe(true);
     expect(headerIsShareable(['4500123412341234', 'x'])).toBe(false);
+  });
+});
+
+describe('last4FromFileName', () => {
+  it('finds one card number ending and ignores years', () => {
+    expect(last4FromFileName('January2026_4321.csv')).toBe('4321');
+    expect(last4FromFileName('statement-2026-01.csv')).toBeNull();
+    expect(last4FromFileName('1234_4321.csv')).toBeNull();
+    expect(last4FromFileName('download12345.csv')).toBeNull();
   });
 });

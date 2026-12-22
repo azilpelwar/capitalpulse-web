@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageShell } from '@/design/PageShell';
 import { Alert } from '@/components/ui/Alert';
@@ -9,7 +9,13 @@ import { AppIcon } from '@/design/Icons';
 import type {
   CategoryKey,
   CustomCategory,
+  LeftOut,
+  LeftOutPayee,
+  MatchDecision,
+  SpendingMatch,
+  SpendingMatches,
   SpendingSource,
+  TreatAs,
 } from '@/features/spending/contract';
 import { ApiError } from '@/lib/api/errors';
 import { RecentTransactions } from '@/features/spending/RecentTransactions';
@@ -21,12 +27,22 @@ import { CategoryBreakdown } from '@/features/spending/CategoryBreakdown';
 import type { CategoryVisuals } from '@/features/spending/categoryVisualsContext';
 import { DailySpendChart } from '@/features/spending/DailySpendChart';
 import { DateRangeControl } from '@/features/spending/DateRangeControl';
+import { LeftOutPanel } from '@/features/spending/LeftOutPanel';
+import { MatchesPanel } from '@/features/spending/MatchesPanel';
+import { Logo } from '@/design/Logo';
+import { useInstitutionLogos } from '@/features/connections/useInstitutionLogos';
 import { MoneyInPanel } from '@/features/spending/MoneyInPanel';
 import type { PeriodSelection, RecurringSeries } from '@/features/spending/periodContract';
 import { PurchasesFrame } from '@/features/spending/PurchasesFrame';
 import { SavingsFinder } from '@/features/spending/SavingsFinder';
 import { SpendingHeadline } from '@/features/spending/SpendingHeadline';
-import { flagsToInsights, type FlagActions } from '@/features/spending/spendingInsights';
+import {
+  flagsToInsights,
+  notSubscriptionKey,
+  withoutHiddenSeries,
+  type FlagActions,
+} from '@/features/spending/spendingInsights';
+import { useInsightPreferences } from '@/hooks/useInsightPreferences';
 import {
   DEFAULT_SELECTION,
   displayCategoryLabel,
@@ -124,6 +140,9 @@ export default function SpendingPage() {
   const [category, setCategory] = useState<string | null>(null);
   const [focus, setFocus] = useState<PurchaseFocus | null>(null);
   const [openSeriesId, setOpenSeriesId] = useState<string | null>(null);
+  const preferences = useInsightPreferences();
+  // Bank and card issuer logos, from the connections catalog; the initial shows until (or unless) it loads.
+  const institutionLogo = useInstitutionLogos();
   /** Categories in the order first seen, so a category keeps its colour when the range changes. */
   const [categoryOrder, setCategoryOrder] = useState<string[]>([]);
   // Insight sentences are built here as text: build them again when "hide amounts" flips.
@@ -132,9 +151,34 @@ export default function SpendingPage() {
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
 
+  /** null: not loaded, or the backend doesn't offer payee choices yet. */
+  const [leftOut, setLeftOut] = useState<LeftOut | null>(null);
+  /** null: not loaded, or the backend doesn't offer matches yet. */
+  const [matches, setMatches] = useState<SpendingMatches | null>(null);
+  const loadLeftOut = (signal?: AbortSignal) =>
+    spendingService
+      .listLeftOut(signal)
+      .then((list) => {
+        if (!signal?.aborted) setLeftOut(list);
+      })
+      .catch(() => undefined);
+  const loadMatches = (signal?: AbortSignal) =>
+    spendingService
+      .listMatches(signal)
+      .then((list) => {
+        if (!signal?.aborted) setMatches(list);
+      })
+      .catch(() => undefined);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    void loadLeftOut(ctrl.signal);
+    void loadMatches(ctrl.signal);
+    return () => ctrl.abort();
+  }, []);
+
   /** Reload everything on the page. */
   const refetch = async () => {
-    await Promise.all([refetchSummary(), period.refetch(), recurring.refetch()]);
+    await Promise.all([refetchSummary(), period.refetch(), recurring.refetch(), loadLeftOut(), loadMatches()]);
   };
 
   const handleSync = async () => {
@@ -156,6 +200,16 @@ export default function SpendingPage() {
 
   const handleCategoryChange = async (merchant: string, category: CategoryKey) => {
     await spendingService.setMerchantCategory(merchant, category);
+    await refetch();
+  };
+
+  const handleMarkPayee = async (payee: string, direction: LeftOutPayee['direction'], treatAs: TreatAs) => {
+    await spendingService.setPayeeTreatment(payee, direction, treatAs);
+    await refetch();
+  };
+
+  const handleDecideMatch = async (match: SpendingMatch, decision: MatchDecision) => {
+    await spendingService.decideMatch(match, decision);
     await refetch();
   };
 
@@ -278,9 +332,14 @@ export default function SpendingPage() {
     },
   };
 
-  const seriesById = new Map((recurring.data?.recurring ?? []).map((s) => [s.id, s]));
-  const insights = recurring.data
-    ? flagsToInsights(recurring.data.flags, { actions: flagActions, seriesById, categoryLabel: visuals.label })
+  // Series marked "Not a subscription" (saved with the dismissed insights) leave the list, its totals and the insights.
+  const shownRecurring = useMemo(
+    () => (recurring.data ? withoutHiddenSeries(recurring.data, preferences.dismissed) : null),
+    [recurring.data, preferences.dismissed],
+  );
+  const seriesById = new Map((shownRecurring?.data.recurring ?? []).map((s) => [s.id, s]));
+  const insights = shownRecurring
+    ? flagsToInsights(shownRecurring.data.flags, { actions: flagActions, seriesById, categoryLabel: visuals.label })
     : [];
 
   const handleCancelPlan = async (series: RecurringSeries, planned: boolean) => {
@@ -317,7 +376,7 @@ export default function SpendingPage() {
   return (
     <PageShell
       title="Spending"
-      description="Where your money is going, across your cards and bank accounts. Transfers and card payments aren't counted. Data can be a few hours behind your bank."
+      description="Where your money is going, across your cards and bank accounts. Transfers between your accounts and card payments aren't counted. Data can be a few hours behind your bank."
       actions={actions}
     >
       <div className="space-y-6">
@@ -381,6 +440,7 @@ export default function SpendingPage() {
                         s.status === 'ok' ? 'bg-cp-gain' : 'bg-cp-loss'
                       }`}
                     />
+                    <Logo src={institutionLogo(s.institution)} name={s.institution} size="xs" />
                     {sourceLine(s, now)}
                   </li>
                 ))}
@@ -423,7 +483,7 @@ export default function SpendingPage() {
 
             {insights.length > 0 ? <WorthALook insights={insights} /> : null}
 
-            <div className="grid gap-6 lg:grid-cols-2">
+            <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
               <SectionCard
                 title="By category"
                 note={view.byCategory.length > 0 ? 'Pick one to filter the chart and the purchases' : undefined}
@@ -447,9 +507,19 @@ export default function SpendingPage() {
               </SectionCard>
             </div>
 
-            {recurring.data ? (
+            {shownRecurring ? (
               <SavingsFinder
-                data={recurring.data}
+                data={shownRecurring.data}
+                hiddenSeries={shownRecurring.hidden}
+                onHideSeries={(series) => {
+                  setOpenSeriesId(null);
+                  // The server leaves a marked series out of its lists and totals: pick up its view.
+                  void preferences.dismiss(notSubscriptionKey(series.id)).then(() => recurring.refetch());
+                }}
+                onRestoreSeries={(series) =>
+                  void preferences.restore(notSubscriptionKey(series.id)).then(() => recurring.refetch())
+                }
+                hideError={preferences.error}
                 openSeriesId={openSeriesId}
                 onToggleSeries={setOpenSeriesId}
                 onCancelPlan={handleCancelPlan}
@@ -469,7 +539,7 @@ export default function SpendingPage() {
             ) : null}
 
             {view.byMerchant.length > 0 || view.byCard.length > 0 ? (
-              <div className="grid gap-6 lg:grid-cols-2">
+              <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
                 {view.byMerchant.length > 0 ? (
                   <SectionCard title="Where it goes most" note="Pick a merchant to see its purchases">
                     <TopMerchants
@@ -483,7 +553,7 @@ export default function SpendingPage() {
                 ) : null}
                 {view.byCard.length > 0 ? (
                   <SectionCard title="By card and account">
-                    <CardSplit cards={view.byCard} currency={view.currency} />
+                    <CardSplit cards={view.byCard} currency={view.currency} institutionLogo={institutionLogo} />
                   </SectionCard>
                 ) : null}
               </div>
@@ -501,6 +571,7 @@ export default function SpendingPage() {
               onClearFocus={() => setFocus(null)}
               rangeLabel={view.period ? formatRange(view.period.from, view.period.to) : null}
               partialNote={partialNote}
+              institutionLogo={institutionLogo}
             >
               <div className="-mt-2 mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-cp-muted">
                 <p>Changing a category applies to every purchase from that merchant, now and later.</p>
@@ -523,6 +594,7 @@ export default function SpendingPage() {
                 transactions={list.rows}
                 currency={summary.currency}
                 onCategoryChange={handleCategoryChange}
+                onNotSpending={leftOut ? (merchant, direction) => handleMarkPayee(merchant, direction, 'leave_out') : undefined}
                 customCategories={summary.customCategories}
                 onCreateCategory={handleCreateCategory}
               />
@@ -534,7 +606,24 @@ export default function SpendingPage() {
 
             {view.moneyIn ? (
               <SectionCard title={view.mode === 'legacy' ? 'Money in this month' : 'Money in'}>
-                <MoneyInPanel moneyIn={view.moneyIn} currency={view.currency} />
+                <MoneyInPanel
+                  moneyIn={view.moneyIn}
+                  currency={view.currency}
+                  onNotIncome={leftOut ? (payee) => handleMarkPayee(payee, 'credit', 'leave_out') : undefined}
+                  onRefund={leftOut ? (payee) => handleMarkPayee(payee, 'credit', 'refund') : undefined}
+                />
+              </SectionCard>
+            ) : null}
+
+            {matches && matches.suggested.length + matches.matched.length > 0 ? (
+              <SectionCard title="Matched transactions">
+                <MatchesPanel matches={matches} onDecide={handleDecideMatch} />
+              </SectionCard>
+            ) : null}
+
+            {leftOut ? (
+              <SectionCard title="Not counted">
+                <LeftOutPanel leftOut={leftOut} onMark={handleMarkPayee} />
               </SectionCard>
             ) : null}
 

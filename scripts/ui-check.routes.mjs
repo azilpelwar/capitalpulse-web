@@ -27,6 +27,7 @@
  */
 
 import { OVERVIEW_ROUTES } from './ui-check.overview.mjs';
+import { HOLDINGS_REVIEW_ROUTES } from './ui-check.holdings.mjs';
 import {
   CHAT_EXTRA_ROUTES,
   CHAT_STEPS,
@@ -42,11 +43,158 @@ export const IGNORED_CONSOLE = [
   /Failed to load resource: net::ERR_/,
 ];
 
+/** The window is at the top of the page (after a route change). */
+async function expectScrolledToTop({ page }) {
+  await page.waitForTimeout(150);
+  const y = await page.evaluate(() => window.scrollY);
+  if (y > 2) throw new Error(`new page opened ${Math.round(y)}px down instead of at the top (${page.url()})`);
+}
+
 const HIDE = 'role=button[name="Hide amounts"] >> visible=true';
 const SHOW = 'role=button[name="Show amounts"] >> visible=true';
 
 // ---- Spending (redesign/spending): begin ----
 const isoDay = (daysAgo) => new Date(Date.now() - daysAgo * 86400000).toISOString().slice(0, 10);
+
+
+/** Text of a chart's read-out row, on one line. */
+async function readoutText(page, chart) {
+  return (await page.locator(`${chart} >> [data-testid="chart-readout"]`).innerText()).replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Desktop: move a real mouse across the plot and expect the read-out to name a
+ * different day at each stop, then to go back to the summary when the mouse
+ * leaves. Phone: a tap selects a day, a sideways drag moves it, and it stays.
+ */
+function chartReadoutFollowsPointer(chart) {
+  return async function chartReadoutFollowsPointer({ page, viewport }) {
+    const canvas = page.locator(`${chart} >> [data-chart-canvas]`);
+    await canvas.scrollIntoViewIfNeeded();
+    const box = await canvas.boundingBox();
+    if (!box) throw new Error('the chart canvas is not on screen');
+    const idle = await readoutText(page, chart);
+    const y = box.y + box.height / 2;
+    const at = (share) => box.x + box.width * share;
+    const settle = () => page.waitForTimeout(120);
+
+    if (!viewport.mobile) {
+      await page.mouse.move(at(0.15), y, { steps: 5 });
+      await settle();
+      const first = await readoutText(page, chart);
+      await page.mouse.move(at(0.6), y, { steps: 8 });
+      await settle();
+      const second = await readoutText(page, chart);
+      if (first === idle) throw new Error(`hovering the chart did not change the read-out: "${idle}"`);
+      if (second === first) throw new Error(`moving the mouse along the chart did not change the read-out: "${first}"`);
+      if (!/\d/.test(second)) throw new Error(`the read-out has no figures: "${second}"`);
+      // Leave the plot: the summary of the whole range comes back.
+      await page.mouse.move(box.x + box.width / 2, box.y - 150, { steps: 4 });
+      await settle();
+      const after = await readoutText(page, chart);
+      if (after !== idle) throw new Error(`the read-out did not return to the summary after the mouse left: "${after}"`);
+      // Hover again for the screenshot that follows.
+      await page.mouse.move(at(0.6), y, { steps: 4 });
+      await settle();
+      return;
+    }
+
+    await page.touchscreen.tap(at(0.2), y);
+    await settle();
+    const tapped = await readoutText(page, chart);
+    if (tapped === idle) throw new Error(`tapping the chart did not change the read-out: "${idle}"`);
+    // Drag sideways with a finger held down.
+    const client = await page.context().newCDPSession(page);
+    const touch = (type, x) =>
+      client.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(x), y: Math.round(y) }],
+      });
+    await touch('touchStart', at(0.2));
+    for (const share of [0.3, 0.4, 0.5, 0.6]) await touch('touchMove', at(share));
+    await settle();
+    const dragged = await readoutText(page, chart);
+    await touch('touchEnd', at(0.6));
+    await settle();
+    const lifted = await readoutText(page, chart);
+    await client.detach();
+    if (dragged === tapped) throw new Error(`dragging along the chart did not change the read-out: "${tapped}"`);
+    if (lifted !== dragged) throw new Error(`the read-out changed when the finger lifted: "${dragged}" -> "${lifted}"`);
+  };
+}
+
+/** Arrow keys on the focused chart walk the days; Escape returns to the summary. */
+function chartReadoutFollowsKeyboard(chart) {
+  return async function chartReadoutFollowsKeyboard({ page }) {
+    const group = page.locator(`${chart} >> [aria-roledescription="chart"]`);
+    await group.focus();
+    await page.keyboard.press('Escape');
+    const idle = await readoutText(page, chart);
+    await page.keyboard.press('Home');
+    const first = await readoutText(page, chart);
+    await page.keyboard.press('ArrowRight');
+    const second = await readoutText(page, chart);
+    if (first === idle || second === first) {
+      throw new Error(`arrow keys did not move the read-out: "${idle}" / "${first}" / "${second}"`);
+    }
+    const announced = (await page.locator(`${chart} >> [data-testid="chart-announcement"]`).textContent()) ?? '';
+    if (!announced.trim()) throw new Error('the keyboard selection was not announced');
+    await page.keyboard.press('Escape');
+    if ((await readoutText(page, chart)) !== idle) throw new Error('Escape did not clear the chart selection');
+    await group.blur();
+  };
+}
+
+/**
+ * Recurring table: every header label sits over its column in every row
+ * (right edges for the right-aligned amounts and actions, left edges for the
+ * rest), at 1280 and on wider screens.
+ */
+async function recurringColumnsLineUp({ page, viewport, shot }) {
+  if (viewport.mobile) return;
+  const original = page.viewportSize();
+  const RIGHT = ['month', 'year', 'action'];
+  try {
+    for (const width of [1280, 1440, 1920]) {
+      await page.setViewportSize({ width, height: original?.height ?? 800 });
+      await page.locator('[data-testid="savings-finder"]').scrollIntoViewIfNeeded();
+      await page.waitForTimeout(150);
+      const problems = await page.evaluate((rightAligned) => {
+        const table = document.querySelector('[data-testid="recurring-table"]');
+        const header = table?.querySelector('[data-testid="recurring-header"]');
+        if (!table || !header) return ['the recurring table is missing'];
+        const found = [];
+        const rows = [...table.querySelectorAll('li[data-testid^="series-"]')];
+        for (const label of header.querySelectorAll('[data-col]')) {
+          const col = label.getAttribute('data-col');
+          const side = rightAligned.includes(col) ? 'right' : 'left';
+          const want = label.getBoundingClientRect()[side];
+          for (const row of rows) {
+            const cell = row.querySelector(`[data-col="${col}"]`);
+            if (!cell) continue;
+            const got = cell.getBoundingClientRect()[side];
+            if (Math.abs(got - want) > 1) {
+              found.push(`${col}: header ${side} ${want.toFixed(1)} but ${got.toFixed(1)} in "${row.textContent.slice(0, 24)}"`);
+              break;
+            }
+          }
+        }
+        // A cell must not run into the next one.
+        for (const row of rows) {
+          const cells = [...row.querySelectorAll('[data-col]')].map((c) => c.getBoundingClientRect());
+          for (let i = 1; i < cells.length; i += 1) {
+            if (cells[i].left < cells[i - 1].right - 0.5) found.push(`cells overlap in "${row.textContent.slice(0, 24)}"`);
+          }
+        }
+        return found;
+      }, RIGHT);
+      if (problems.length > 0) throw new Error(`recurring columns out of line at ${width}px: ${problems.slice(0, 4).join('; ')}`);
+      if (width !== 1280) await shot(`recurring-${width}`);
+    }
+  } finally {
+    if (original) await page.setViewportSize(original);
+  }
+}
 
 const SPENDING_STEPS = [
   // Hide amounts masks the headline, the insight sentences and the chart axis; then restore.
@@ -79,6 +227,11 @@ const SPENDING_STEPS = [
   { tap: '[data-preset="this_month"]' },
   { expectText: 'Spent so far in ' },
 
+  // The running total under the headline has the same crosshair and read-out.
+  { scroll: '[data-testid="running-total"]' },
+  chartReadoutFollowsPointer('[data-testid="running-total"]'),
+  { screenshot: 'running-total-readout' },
+
   // Insights: menu opens and closes, dismiss, undo.
   { scroll: '[data-testid="worth-a-look"]' },
   { tap: '[data-testid="worth-a-look"] >> role=button[name="More options"] >> nth=0' },
@@ -99,17 +252,32 @@ const SPENDING_STEPS = [
   { expectVisible: '[aria-label="Active filters"]' },
   { screenshot: 'category-picked' },
 
-  // Chart: values on tap / hover, and the bar size switch.
+  // Chart: the read-out follows a real mouse on desktop, a tap and a sideways drag on phones, and the arrow keys.
   { scroll: '[data-testid="daily-chart"]' },
-  { tap: '[data-testid="daily-chart"] >> [data-bar] >> nth=2' },
-  { expectVisible: 'role=tooltip >> visible=true' },
-  { screenshot: 'chart-tooltip' },
+  chartReadoutFollowsPointer('[data-testid="daily-chart"]'),
+  { screenshot: 'chart-readout' },
+  chartReadoutFollowsKeyboard('[data-testid="daily-chart"]'),
   { tap: 'role=radio[name="Weeks"]' },
   { expectVisible: 'role=radio[name="Weeks"][checked]' },
   { tap: 'role=radio[name="Days"]' },
   { scroll: '[aria-label="Active filters"]' },
   { tap: '[aria-label="Active filters"] >> role=button >> nth=0' },
   { expectHidden: '[aria-label="Active filters"]' },
+
+  // Recurring: header labels over their columns (desktop, also 1440 and 1920 wide), long names stay inside.
+  { scroll: '[data-testid="savings-finder"]' },
+  recurringColumnsLineUp,
+  { expectText: 'Based on 2 charges' },
+  // A restaurant visited twice was taken for a yearly subscription: say so, it leaves the list and can come back.
+  { tap: 'role=button[name="Review Saffron Garden Kitchen"]' },
+  { expectVisible: '[data-testid="series-review"]' },
+  { tap: 'role=button[name="Not a subscription: hide Saffron Garden Kitchen"]' },
+  { expectHidden: 'role=button[name="Review Saffron Garden Kitchen"]' },
+  { expectText: '1 hidden as not a subscription' },
+  { screenshot: 'not-a-subscription' },
+  { tap: 'role=button[name="Show Saffron Garden Kitchen again"]' },
+  { expectVisible: 'role=button[name="Review Saffron Garden Kitchen"]' },
+  { expectHidden: '[data-testid="hidden-series"]' },
 
   // Recurring: review expands, plan to cancel and undo.
   { scroll: '[data-testid="savings-finder"]' },
@@ -143,6 +311,32 @@ const SPENDING_STEPS = [
   { expectText: 'Metro Transit' },
   { expectNoText: 'Greenfield Market PENDING' },
   { fill: ['role=searchbox[name="Search purchases"]', ''] },
+
+  // Banks and card issuers carry their logo wherever a card or account is named; one without a logo shows its initial.
+  { scroll: 'role=list[name="Spending by card"]' },
+  { expectVisible: 'role=list[name="Spending by card"] >> [data-logo="image"]' },
+  { expectVisible: 'role=list[name="Spending by card"] >> [data-logo="initial"]' },
+  { screenshot: 'by-card-logos' },
+  { expectVisible: 'role=list[name="Data sources"] >> [data-logo="image"]' },
+  { scroll: '[data-testid="purchases"]' },
+  async function purchaseRowsShowTheCardLogoInsideTheRow({ page }) {
+    const cards = page.locator('[data-testid="purchase-card"]');
+    if ((await cards.count()) === 0) throw new Error('no purchase row names its card');
+    if ((await page.locator('[data-testid="purchase-card"] [data-logo="image"]').count()) === 0) {
+      throw new Error('no purchase row shows a bank logo');
+    }
+    const viewport = page.viewportSize();
+    const box = await cards.first().boundingBox();
+    if (box && viewport && box.x + box.width > viewport.width + 1) throw new Error('the card label runs off the screen');
+  },
+
+  // The count under the list is a count, not a sentence: no full stop after it.
+  { scroll: '[data-testid="purchases-shown"]' },
+  async function purchasesCountHasNoFullStop({ page }) {
+    const text = (await page.locator('[data-testid="purchases-shown"]').innerText()).trim();
+    if (!/^Showing \d+ of \d+$/.test(text)) throw new Error(`purchases count reads "${text}"`);
+  },
+  { screenshot: 'purchases-count' },
   { scroll: 'bottom' },
   async function lastControlIsReachable({ page }) {
     const more = page.getByRole('button', { name: 'Show more' });
@@ -306,12 +500,28 @@ export const ROUTES = [
     waitFor: 'text=No holdings yet',
     steps: [{ tap: 'role=button[name="Add your first holding"]' }, { expectVisible: 'role=dialog' }, { press: 'Escape' }],
   },
+  // Holdings review fixes (many holdings, wide numbers, pages, 30-day lines): scripts/ui-check.holdings.mjs
+  ...HOLDINGS_REVIEW_ROUTES,
   // ---- end Holdings page ----------------------------------------------------------------
   {
     name: 'spending',
     path: '/dev/app/spending',
     waitFor: '[data-testid="purchases"]',
     steps: SPENDING_STEPS,
+  },
+  {
+    name: 'spending-matches',
+    path: '/dev/app/spending',
+    waitFor: '[data-testid="matches"]',
+    steps: [
+      { scroll: '[data-testid="matches"]' },
+      { tap: 'text=/Matched automatically or by you/' },
+      { expectVisible: 'role=button[name="Undo match for SAMPLE TRANSIT FARE"]' },
+      { tap: 'role=button[name="Yes, match TRASPASO A AHORRO"]' },
+      { expectHidden: '[data-testid="matches"] >> role=alert' },
+      { scroll: '[data-testid="left-out"]' },
+      { expectVisible: 'role=checkbox[name="Count payments to people as spending"]' },
+    ],
   },
   // A backend without /spending/period and /spending/recurring: the page falls back to the summary.
   {
@@ -323,10 +533,31 @@ export const ROUTES = [
       { expectHidden: '[data-testid="savings-finder"]' },
       { expectHidden: '[data-testid="worth-a-look"]' },
       { expectVisible: '[data-testid="today-total"]' },
-      { scroll: '[data-bar]' },
-      { tap: '[data-bar] >> nth=5' },
-      { expectVisible: 'role=tooltip >> visible=true' },
+      { scroll: '[data-testid="daily-chart"]' },
+      chartReadoutFollowsPointer('[data-testid="daily-chart"]'),
       { scroll: 'bottom' },
+    ],
+  },
+  {
+    // "Not a subscription" is saved with the dismissed insights: Settings > Restore dismissed insights brings it back.
+    name: 'spending-not-subscription',
+    path: '/dev/app/spending',
+    waitFor: '[data-testid="purchases"]',
+    steps: [
+      { scroll: '[data-testid="savings-finder"]' },
+      { tap: 'role=button[name="Review Saffron Garden Kitchen"]' },
+      { tap: 'role=button[name="Not a subscription: hide Saffron Garden Kitchen"]' },
+      { expectText: '1 hidden as not a subscription' },
+      { tap: 'role=button[name="Settings"] >> visible=true' },
+      { expectUrl: '/dev/app/settings' },
+      { scroll: 'role=button[name="Restore dismissed insights"]' },
+      { tap: 'role=button[name="Restore dismissed insights"]' },
+      { expectText: 'Restored 1 insight.' },
+      { tap: 'role=button[name="Spending"] >> visible=true' },
+      { expectUrl: '/dev/app/spending' },
+      { scroll: '[data-testid="savings-finder"]' },
+      { expectVisible: 'role=button[name="Review Saffron Garden Kitchen"]' },
+      { expectHidden: '[data-testid="hidden-series"]' },
     ],
   },
   { name: 'spending-empty', path: '/dev/app/spending?scenario=empty', waitFor: '[data-testid="spending-empty"]' },
@@ -392,6 +623,48 @@ export const ROUTES = [
     steps: [
       { expectNoText: 'Plaid' },
       { expectVisible: 'role=region[name="Connects to"]' },
+      { expectNoText: /sample (data|figures)/i },
+      // "Connects to": real logos from the public list, capped, with the name beside each.
+      async function connectsToShowsLogos({ page, viewport }) {
+        const row = page.getByRole('region', { name: 'Connects to' });
+        await row.locator('img').first().waitFor({ state: 'visible', timeout: 5000 });
+        const state = await row.evaluate((node) => ({
+          items: node.querySelectorAll('li').length,
+          images: Array.from(node.querySelectorAll('img')).map((img) => ({
+            ok: img.complete && img.naturalWidth > 0,
+            alt: img.getAttribute('alt'),
+          })),
+          initials: node.querySelectorAll('[data-logo="initial"]').length,
+          rows: new Set(
+            Array.from(node.querySelectorAll('li'))
+              .map((li) => li.getBoundingClientRect())
+              .filter((box) => box.bottom <= node.querySelector('ul').getBoundingClientRect().bottom + 1)
+              .map((box) => Math.round(box.top)),
+          ).size,
+          shown: Array.from(node.querySelectorAll('li')).filter(
+            (li) => li.getBoundingClientRect().bottom <= node.querySelector('ul').getBoundingClientRect().bottom + 1,
+          ).length,
+          cut: Array.from(node.querySelectorAll('li')).filter((li) => {
+            const box = li.getBoundingClientRect();
+            const list = node.querySelector('ul').getBoundingClientRect();
+            const inside = box.bottom <= list.bottom + 1;
+            const outside = box.top >= list.bottom - 1;
+            return (!inside && !outside) || box.left < list.left - 1 || box.right > list.right + 1;
+          }).length,
+        }));
+        if (state.items !== 6) throw new Error(`"Connects to" lists ${state.items} institutions, expected the cap of 6`);
+        if (state.images.length === 0 || state.images.some((img) => !img.ok || img.alt !== '')) {
+          throw new Error(`"Connects to" logos did not load as decorative images: ${JSON.stringify(state.images)}`);
+        }
+        // The fixture has rows without a usable logo: they keep the initial.
+        if (state.images.length + state.initials !== state.items) throw new Error('an institution has no tile');
+        if (state.cut > 0) throw new Error(`${state.cut} institutions are cut off by the row`);
+        if (viewport.mobile ? state.shown !== state.items : state.rows !== 1 || state.shown < 4) {
+          throw new Error(`"Connects to" layout is off: ${state.shown} shown on ${state.rows} row(s)`);
+        }
+      },
+      { expectText: 'and thousands more' },
+      { screenshot: 'connects-to' },
       // Product cards are the real charts: a treemap tile and a bar open their tooltip on tap.
       { scroll: 'text=See what moves your money' },
       { tap: '[data-tile] >> nth=0' },
@@ -413,10 +686,50 @@ export const ROUTES = [
       { expectText: 'trademarks of their owners' },
       { expectVisible: 'role=link[name="Logos provided by Logo.dev"]' },
       { screenshot: 'footer' },
+      // A link tapped at the bottom of a page opens the next page at its top; back returns to the footer.
       { tap: 'role=contentinfo >> role=link[name="Privacy"]' },
       { expectUrl: '/dev/app/privacy' },
+      { expectVisible: 'role=heading[level=1][name="Privacy Policy"]' },
+      expectScrolledToTop,
+      { screenshot: 'privacy-from-footer' },
+      async function backReturnsToTheFooter({ page }) {
+        await page.goBack();
+        await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy' }).waitFor({ state: 'visible' });
+        await page.waitForFunction(() => window.scrollY > 500, null, { timeout: 3000 }).catch(() => {
+          throw new Error('back did not return to where the homepage was left (still at the top)');
+        });
+      },
+      { scroll: 'bottom' },
+      { tap: 'role=contentinfo >> role=link[name="Sign in"]' },
+      { expectUrl: '/dev/app/login' },
+      expectScrolledToTop,
+      // Sign-in footer to Privacy, then a section link there still goes to its section.
+      { scroll: 'bottom' },
+      { tap: 'role=link[name="Privacy Policy"]' },
+      { expectUrl: '/dev/app/privacy' },
+      expectScrolledToTop,
     ],
   },
+  // "Connects to" without the public list (empty, or a backend that does not have it yet): built-in names, same row.
+  ...['empty', 'no-public'].map((scenario) => ({
+    name: `home-connects-${scenario}`,
+    path: `/dev/app/home?scenario=${scenario}`,
+    steps: [
+      { wait: 400 },
+      async function connectsToFallsBack({ page }) {
+        const row = page.getByRole('region', { name: 'Connects to' });
+        const state = await row.evaluate((node) => ({
+          images: node.querySelectorAll('img').length,
+          initials: node.querySelectorAll('[data-logo="initial"]').length,
+        }));
+        if (state.images !== 0 || state.initials === 0) {
+          throw new Error(`fallback row expected initials only, got ${JSON.stringify(state)}`);
+        }
+      },
+      { expectText: 'and thousands more' },
+      { screenshot: 'connects-to' },
+    ],
+  })),
   {
     name: 'privacy',
     path: '/dev/app/privacy',
@@ -453,6 +766,25 @@ export const ROUTES = [
       { expectUrl: '/dev/app' },
     ],
   },
+  // Links low on a signed-in page (Settings > Data and privacy) open the next page at its top.
+  {
+    name: 'settings-links',
+    path: '/dev/app/settings',
+    steps: [
+      { scroll: 'role=link[name="Privacy Policy"]' },
+      { tap: 'role=link[name="Privacy Policy"]' },
+      { expectUrl: '/dev/app/privacy' },
+      expectScrolledToTop,
+      async function back({ page }) {
+        await page.goBack();
+        await page.getByRole('link', { name: 'Privacy Policy' }).waitFor({ state: 'visible' });
+      },
+      { scroll: 'p:has-text("To remove one source") >> role=link[name="Connections"]' },
+      { tap: 'p:has-text("To remove one source") >> role=link[name="Connections"]' },
+      { expectUrl: '/dev/app/connections' },
+      expectScrolledToTop,
+    ],
+  },
   ...['login', 'signup'].map((name) => ({
     name,
     path: `/dev/app/${name}`,
@@ -464,6 +796,13 @@ export const ROUTES = [
         if (box.y + box.height > viewport.height) {
           throw new Error(`form ends at ${Math.round(box.y + box.height)}px, below the ${viewport.height}px screen`);
         }
+      },
+      { expectNoText: /sample (data|figures)/i },
+      async function connectsToShowsLogos({ page }) {
+        const tiles = page.locator('aside [data-logo="image"] img');
+        await tiles.first().waitFor({ state: 'attached', timeout: 5000 });
+        const broken = await tiles.evaluateAll((imgs) => imgs.filter((img) => !(img.complete && img.naturalWidth > 0)).length);
+        if (broken > 0) throw new Error(`${broken} "Connects to" logos did not load`);
       },
       // Carousel: next, previous, dots, arrow keys; each shows its own caption.
       { scroll: 'role=button[name="Next preview"]' },

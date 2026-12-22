@@ -9,12 +9,18 @@ import {
   type CreateCategoryResponse,
   type CreatedWidgetToken,
   type DeleteCategoryResponse,
+  type LeftOut,
+  type LeftOutPayee,
+  type MatchDecision,
+  type SpendingMatch,
+  type SpendingMatches,
   type RecategorizeResponse,
   type MerchantCategoryResponse,
   type RevokeWidgetTokenResponse,
   type SpendingLinkTokenResponse,
   type SpendingSummary,
   type SpendingSyncResponse,
+  type TreatAs,
   type WidgetTokenListResponse,
 } from '@/features/spending/contract';
 import type { SuccessResponse } from '@/types/broker';
@@ -46,6 +52,44 @@ export async function setMerchantCategory(
     fallbackMessage: 'Failed to update category',
   });
   return required(res, 'Failed to update category');
+}
+
+/** Count or leave out money to (debit) or from (credit) a payee, past and later. */
+export async function setPayeeTreatment(
+  merchant: string,
+  direction: LeftOutPayee['direction'],
+  treatAs: TreatAs,
+): Promise<MerchantCategoryResponse> {
+  const res = await apiRequest<MerchantCategoryResponse>('/spending/merchant-category', {
+    method: 'PUT',
+    body: { merchant, direction, treatAs },
+    fallbackMessage: 'Failed to update payee',
+  });
+  return required(res, 'Failed to update payee');
+}
+
+/** Payees whose money counts nowhere; null when the backend doesn't have this yet. */
+export async function listLeftOut(signal?: AbortSignal): Promise<LeftOut | null> {
+  const res = await apiRequest<{ leftOut?: LeftOutPayee[]; countPeople?: boolean }>('/spending/categories', {
+    signal,
+    fallbackMessage: 'Failed to load transfers',
+  });
+  return res?.leftOut ? { payees: res.leftOut, countPeople: res.countPeople ?? true } : null;
+}
+
+/** What was matched automatically, and what needs the user's decision. */
+export async function listMatches(signal?: AbortSignal): Promise<SpendingMatches> {
+  const res = await apiRequest<SpendingMatches>('/spending/matches', { signal, fallbackMessage: 'Failed to load matches' });
+  return required(res, 'Failed to load matches');
+}
+
+/** Say whether two transactions are one. The answer also guides later matches. */
+export async function decideMatch(match: SpendingMatch, decision: MatchDecision): Promise<void> {
+  await apiRequest('/spending/matches', {
+    method: 'PUT',
+    body: { a: match.a.id, b: match.b?.id ?? null, decision },
+    fallbackMessage: 'Failed to save your answer',
+  });
 }
 
 /** Add a custom category. Rejects with the server's message on 400 / 409. */
@@ -146,6 +190,10 @@ export async function getWidgetSummary(
 
 export const spendingService = {
   getSpendingSummary,
+  setPayeeTreatment,
+  listLeftOut,
+  listMatches,
+  decideMatch,
   setMerchantCategory,
   createCategory,
   deleteCategory,

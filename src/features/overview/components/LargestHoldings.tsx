@@ -5,7 +5,10 @@ import { createDataColorScale } from '@/design/dataColors';
 import { OverviewCard } from '@/features/overview/components/OverviewCard';
 import { formatMoney, formatShare } from '@/features/overview/overviewFormat';
 import { holdingsHref } from '@/features/overview/overviewInsights';
+import { humanizeLabel } from '@/utils/labels';
 import { UNCLASSIFIED_SECTOR, type Position } from '@/features/overview/overviewModel';
+import { PriceLine } from '@/features/portfolio/PriceLine';
+import type { HoldingSparkline } from '@/hooks/usePortfolioSparklines';
 
 interface LargestHoldingsProps {
   positions: readonly Position[];
@@ -13,6 +16,8 @@ interface LargestHoldingsProps {
   /** How many holdings the user has in all, for the "All N holdings" link. */
   holdingsCount?: number;
   limit?: number;
+  /** The 30-day price line of a security by its `priceKey`. Left out: no lines are drawn. */
+  lineOf?: (priceKey: string | null | undefined) => HoldingSparkline;
 }
 
 /**
@@ -20,7 +25,7 @@ interface LargestHoldingsProps {
  * as the holding is large (the first one fills the track) and takes the data
  * colour of its sector, or of its currency while sectors are not known.
  */
-export function LargestHoldings({ positions, currency, holdingsCount, limit = 5 }: LargestHoldingsProps) {
+export function LargestHoldings({ positions, currency, holdingsCount, limit = 5, lineOf }: LargestHoldingsProps) {
   const bySector = positions.some((position) => position.sector != null);
   const groupOf = (position: Position) =>
     bySector ? (position.sector ?? UNCLASSIFIED_SECTOR) : position.currency;
@@ -64,7 +69,7 @@ export function LargestHoldings({ positions, currency, holdingsCount, limit = 5 
                 <Logo src={position.logoUrl} name={position.name ?? position.symbol} />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline justify-between gap-3">
-                    <span className="min-w-0 truncate text-sm font-medium">{position.symbol}</span>
+                    <span className="min-w-0 truncate text-sm font-medium">{position.title ?? position.symbol}</span>
                     <span className="shrink-0 text-sm tabular-nums">{formatMoney(position.value, currency)}</span>
                   </span>
                   <span className="mt-1 flex items-center gap-2">
@@ -79,16 +84,23 @@ export function LargestHoldings({ positions, currency, holdingsCount, limit = 5 
                       />
                     </span>
                     <span className="max-w-[55%] shrink-0 truncate text-right text-xs text-cp-muted">
-                      {formatShare(position.share)} · {group}
+                      {formatShare(position.share)} · {humanizeLabel(group)}
                     </span>
                   </span>
                 </span>
+                {lineOf && (
+                  // Beside the amount from tablet width up; on a phone the row has no room for it.
+                  <span className="hidden w-20 shrink-0 justify-end sm:flex" data-largest-line>
+                    <PriceLine line={lineOf(position.priceKey)} width={64} />
+                  </span>
+                )}
               </Link>
             </li>
           );
         })}
       </ul>
       <p className="m-0 text-xs leading-5 text-cp-muted">
+        {lineOf && <span className="hidden sm:inline">The line is the price over the last 30 days. </span>}
         Bar colour is the {bySector ? 'sector' : 'currency'}, so a wall of one colour means one{' '}
         {bySector ? 'sector' : 'currency'}.
       </p>

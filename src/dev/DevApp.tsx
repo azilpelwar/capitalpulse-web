@@ -14,6 +14,7 @@
 import type { ReactNode } from 'react';
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import { AmountsAware } from '@/app/AmountsAware';
+import { ScrollManager } from '@/app/ScrollManager';
 import { AppLayout } from '@/app/AppLayout';
 import { APP_PAGE_ROUTES } from '@/app/appPages';
 import { AuthContext, type AuthContextValue } from '@/contexts/useAuth';
@@ -89,6 +90,7 @@ function DevIndex() {
 export function DevApp() {
   return (
     <BrowserRouter basename="/dev/app">
+      <ScrollManager />
       <CurrencyProvider>
         <Routes>
           <Route index element={<DevIndex />} />

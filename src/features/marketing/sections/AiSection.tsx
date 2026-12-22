@@ -9,7 +9,6 @@ export function AiSection() {
     >
       <div className="order-2 min-w-0 rounded-cp-md border border-cp-border bg-cp-card p-5 sm:p-6 lg:order-1">
         <ChatPreview quiet followUps />
-        <p className="m-0 mt-4 text-[11px] text-cp-muted">Sample data</p>
       </div>
       <div className="order-1 min-w-0 lg:order-2">
         <Eyebrow className="mb-4">AI that knows your positions</Eyebrow>

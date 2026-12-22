@@ -9,7 +9,7 @@
 import type { Insight } from '@/design/insights';
 import type { AppIconName } from '@/design/Icons';
 import { formatMoney, formatShortDate } from '@/features/spending/format';
-import type { InsightFlag, RecurringSeries } from '@/features/spending/periodContract';
+import type { InsightFlag, RecurringResponse, RecurringSeries } from '@/features/spending/periodContract';
 
 /** What an insight's action asks the page to do. */
 export interface FlagActions {
@@ -400,4 +400,78 @@ export function savingsLines(
     }
   }
   return lines;
+}
+
+/** Prefix of the dismissed-insight key that hides one recurring series ("Not a subscription"). */
+export const NOT_SUBSCRIPTION_PREFIX = 'not_subscription:';
+
+/**
+ * Key stored in the shared insight preferences (`dismissed`) when the user
+ * says a detected series is not a subscription. It follows the insight id
+ * rules of `POST /insights/preferences`, syncs like any dismissal and comes
+ * back with "Restore dismissed insights" in Settings.
+ */
+export function notSubscriptionKey(seriesId: string): string {
+  return `${NOT_SUBSCRIPTION_PREFIX}${seriesId}`;
+}
+
+/**
+ * The recurring response without the series the user marked "Not a
+ * subscription": their rows, upcoming charges and flags are left out and the
+ * flagged totals are lowered by what those flags contributed.
+ *
+ * A current backend does this itself and lists those series in `hidden`; the
+ * filtering here then finds nothing to remove, and still covers an older
+ * backend and the moment between the user's tap and the next response.
+ * `hidden` is both sets, without a series the user has just brought back.
+ */
+export function withoutHiddenSeries(
+  data: RecurringResponse,
+  dismissed: readonly string[],
+): { data: RecurringResponse; hidden: RecurringSeries[] } {
+  const marked = (s: RecurringSeries) => dismissed.includes(notSubscriptionKey(s.id));
+  const local = data.recurring.filter(marked);
+  const localIds = new Set(local.map((s) => s.id));
+  const hidden = [...local, ...(data.hidden ?? []).filter((s) => marked(s) && !localIds.has(s.id))];
+  if (local.length === 0) return { data, hidden };
+  const ids = localIds;
+  const isHidden = (seriesId: string | null) => seriesId !== null && ids.has(seriesId);
+
+  const { savings } = data;
+  const seriesById = new Map(data.recurring.map((s) => [s.id, s]));
+  const flagById = new Map(data.flags.map((flag) => [flag.id, flag]));
+  let yearly = 0;
+  let oneOff = 0;
+  const flaggedHidden = new Set<string>();
+  for (const line of savingsLines(data.flags, seriesById, savings.currency)) {
+    const seriesId = flagById.get(line.key)?.seriesId ?? null;
+    if (!isHidden(seriesId)) continue;
+    if (line.per === 'year') {
+      yearly += line.amount;
+      flaggedHidden.add(seriesId as string);
+    } else {
+      oneOff += line.amount;
+    }
+  }
+  const planned = local
+    .filter((s) => s.plannedCancel !== null && s.status === 'active' && s.currency === savings.currency)
+    .reduce((sum, s) => sum + s.yearlyCost, 0);
+  const lower = (total: number, by: number) => Math.max(0, Math.round((total - by) * 100) / 100);
+
+  return {
+    hidden,
+    data: {
+      ...data,
+      recurring: data.recurring.filter((s) => !ids.has(s.id)),
+      upcoming: data.upcoming.filter((u) => !ids.has(u.seriesId)),
+      flags: data.flags.filter((flag) => !isHidden(flag.seriesId)),
+      savings: {
+        ...savings,
+        yearly: lower(savings.yearly, yearly),
+        oneOff: lower(savings.oneOff, oneOff),
+        plannedCancelYearly: lower(savings.plannedCancelYearly, planned),
+        flaggedSeries: Math.max(0, savings.flaggedSeries - flaggedHidden.size),
+      },
+    },
+  };
 }
