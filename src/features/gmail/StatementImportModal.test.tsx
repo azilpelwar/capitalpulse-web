@@ -267,4 +267,17 @@ describe('StatementImportModal', () => {
     expect(review).toHaveTextContent('1 transfer(s) out, C$700.00, are not counted.');
     expect(review).toHaveTextContent('No transactions in Mar 2026.');
   });
+
+  it('finds the matching card when the file is picked before the accounts have loaded', async () => {
+    let send: (list: unknown[]) => void = () => undefined;
+    listSpendingAccounts.mockReturnValue(new Promise((resolve) => { send = resolve; }));
+    importStatement.mockResolvedValue({ imported: 1, skipped: 0, duplicatesFlagged: 0, accountId: 'ba_9' });
+    render(<StatementImportModal open onClose={vi.fn()} onImported={vi.fn()} initialBank="other" />);
+    const csv = 'Date,Description,Amount\n2026-06-01,SAMPLE CAFE,5.25\n';
+    fireEvent.change(screen.getByTestId('csv-input'), { target: { files: [file('card-4410.csv', csv, 'text/csv')] } });
+    send([{ id: 'ba_9', institution: 'Example Bank', name: null, accountType: 'credit_card', last4: '4410', currency: 'CAD', source: 'statement' }]);
+    fireEvent.click(await screen.findByRole('button', { name: /Import 1 transaction/ }));
+    await waitFor(() => expect(importStatement).toHaveBeenCalled());
+    expect(importStatement.mock.calls[0]?.[0]).toEqual({ accountId: 'ba_9' });
+  });
 });
