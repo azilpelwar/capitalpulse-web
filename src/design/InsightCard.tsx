@@ -28,9 +28,9 @@ export interface InsightCardProps {
 }
 
 const linkClass =
-  'inline-flex min-h-8 items-center rounded-md text-[13px] font-medium text-cp-accent hover:underline';
+  'inline-flex min-h-10 items-center rounded-md text-[13px] md:min-h-8 font-medium text-cp-accent hover:underline';
 const iconButtonClass =
-  'inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-transparent text-cp-muted transition-colors duration-150 hover:bg-cp-canvas hover:text-cp-text';
+  'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-transparent text-cp-muted md:h-8 md:w-8 transition-colors duration-150 hover:bg-cp-canvas hover:text-cp-text';
 
 /**
  * One insight: what we noticed, in a sentence, with at most one action and an
@@ -140,7 +140,7 @@ export function InsightCard({
                       setMenuOpen(false);
                       onMute();
                     }}
-                    className="flex min-h-9 w-full items-center gap-2 whitespace-nowrap rounded-lg bg-transparent px-2.5 text-left text-[13px] text-cp-text hover:bg-cp-canvas"
+                    className="flex min-h-10 w-full items-center gap-2 whitespace-nowrap md:min-h-9 rounded-lg bg-transparent px-2.5 text-left text-[13px] text-cp-text hover:bg-cp-canvas"
                   >
                     <AppIcon name="mute" size={15} color="currentColor" className="text-cp-muted" />
                     Don&apos;t show this kind again
