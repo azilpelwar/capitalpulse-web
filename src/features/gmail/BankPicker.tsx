@@ -68,7 +68,11 @@ export function BankPicker({ catalog, value, onChange, disabled }: BankPickerPro
                       className="accent-cp-accent"
                     />
                     <span>{b.name}</span>
-                    {!b.parser ? (
+                    {b.knownSenders === false ? (
+                      <span className="text-[11px] text-cp-muted" title="After connecting, you pick this bank's alert emails in your Gmail once.">
+                        (find sender)
+                      </span>
+                    ) : !b.parser ? (
                       <span className="text-[11px] text-cp-muted" title="Emails are collected for review until CapitalPulse can read this bank's format.">
                         (review)
                       </span>

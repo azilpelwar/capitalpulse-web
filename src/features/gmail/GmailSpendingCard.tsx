@@ -6,6 +6,7 @@ import { friendlyError } from './friendlyError';
 import { gmailService } from '@/services/gmail';
 import { BankPicker } from './BankPicker';
 import { MapEmailPanel } from './MapEmailPanel';
+import { FindSenderPanel } from './FindSenderPanel';
 import type { GmailReview, GmailReviewGroup, GmailSelection, GmailStatus } from './contract';
 import { gmailMessageUrl, selectionIsEmpty } from './contract';
 
@@ -52,6 +53,7 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
   const [review, setReview] = useState<GmailReview | null>(null);
   const [busyGroup, setBusyGroup] = useState<string | null>(null);
   const [mappingGroup, setMappingGroup] = useState<string | null>(null);
+  const [findingBank, setFindingBank] = useState<string | null>(null);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const [deleteData, setDeleteData] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
@@ -209,6 +211,41 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
           <Button type="button" size="sm" className="mt-2" onClick={onReconnect}>
             Reconnect Gmail
           </Button>
+        </div>
+      ) : null}
+
+      {status.connected && (status.needsSender ?? []).length > 0 ? (
+        <div className="mb-4 rounded-cp border border-cp-border bg-cp-canvas p-3" role="note" aria-label="Banks without a sender">
+          {(status.needsSender ?? []).map((id) => {
+            const bank = status.catalog.find((b) => b.id === id);
+            if (!bank) return null;
+            return (
+              <div key={id} className="mb-2 last:mb-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm text-cp-text">
+                    Pick which emails are {bank.name} alerts. Until then none of its emails are read.
+                  </p>
+                  {findingBank !== id ? (
+                    <Button type="button" size="sm" onClick={() => setFindingBank(id)} aria-label={`Find ${bank.name} alerts in Gmail`}>
+                      Find in my Gmail
+                    </Button>
+                  ) : null}
+                </div>
+                {findingBank === id ? (
+                  <FindSenderPanel
+                    bank={bank}
+                    status={status}
+                    onClose={() => setFindingBank(null)}
+                    onSaved={(next) => {
+                      setFindingBank(null);
+                      setStatus(next);
+                      setNotice(`Saved. ${bank.name} alert emails are read from the next check.`);
+                    }}
+                  />
+                ) : null}
+              </div>
+            );
+          })}
         </div>
       ) : null}
 

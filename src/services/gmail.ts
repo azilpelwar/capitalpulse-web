@@ -6,6 +6,7 @@ import type {
   GmailEmailPreview,
   GmailFieldMapping,
   GmailReview,
+  GmailSenderSuggestion,
   GmailReviewGroup,
   GmailSelection,
   GmailStatus,
@@ -58,6 +59,16 @@ export async function updateGmailBanks(selection: GmailSelection): Promise<Gmail
     fallbackMessage: "Couldn't save your banks",
   });
   return required(res, "Couldn't save your banks");
+}
+
+/** Senders in the user's Gmail that look like this bank (headers only, nothing stored). */
+export async function findGmailSenders(bankId: string, words?: string): Promise<GmailSenderSuggestion[]> {
+  const params = new URLSearchParams({ bank: bankId });
+  if (words) params.set('q', words);
+  const res = await apiRequest<{ senders: GmailSenderSuggestion[] }>(`/gmail/senders?${params.toString()}`, {
+    fallbackMessage: "Couldn't search your Gmail",
+  });
+  return required(res, "Couldn't search your Gmail").senders;
 }
 
 export async function syncGmail(): Promise<GmailSyncResult> {
@@ -196,6 +207,7 @@ export const gmailService = {
   getGmailAuthUrl,
   connectGmail,
   updateGmailBanks,
+  findGmailSenders,
   syncGmail,
   getGmailReview,
   ignoreGmailReviewGroup,

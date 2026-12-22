@@ -4,6 +4,7 @@ export const CATALOG: GmailStatus['catalog'] = [
   { id: 'rbc', name: 'RBC Royal Bank', country: 'CA', parser: true },
   { id: 'sbi', name: 'State Bank of India', country: 'IN', parser: true },
   { id: 'hdfc', name: 'HDFC Bank', country: 'IN', parser: false },
+  { id: 'td', name: 'TD', country: 'CA', parser: false, knownSenders: false },
 ];
 
 export function gmailStatus(over: Partial<GmailStatus> = {}): GmailStatus {

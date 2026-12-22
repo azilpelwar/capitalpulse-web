@@ -27,6 +27,8 @@ describe('GmailConnectPanel', () => {
 
     const go = await screen.findByRole('button', { name: /Continue to Google/ });
     expect(go).toBeDisabled();
+    // A bank with no known sender is offered too; its sender is found after connecting.
+    expect(screen.getByText('TD').parentElement).toHaveTextContent('(find sender)');
     expect(screen.getByText('HDFC Bank')).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText(/RBC Royal Bank/));
