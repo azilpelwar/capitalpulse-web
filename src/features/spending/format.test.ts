@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  displayMerchant,
   formatAgo,
   formatMoney,
   formatMonthDelta,
   formatShortDate,
   minutesSince,
+  monthSoFarLabel,
 } from '@/features/spending/format';
 import { isSummaryStale, newestSyncAt, STALE_AFTER_MS } from '@/features/spending/freshness';
 import { kioskUrlFor, tokenFromHash } from '@/features/spending/kioskToken';
@@ -78,5 +80,27 @@ describe('kiosk token helpers', () => {
     expect(tokenFromHash('#/t=abc&x=1')).toBe('abc');
     expect(tokenFromHash('')).toBeNull();
     expect(tokenFromHash('#other=1')).toBeNull();
+  });
+});
+
+describe('monthSoFarLabel', () => {
+  it('ends in "so far" exactly once', () => {
+    expect(monthSoFarLabel('December 2026')).toBe('December 2026 so far');
+    expect(monthSoFarLabel('December 2026 so far')).toBe('December 2026 so far');
+  });
+});
+
+describe('displayMerchant', () => {
+  it.each([
+    ['EXAMPLE?S FOOD HALL', "EXAMPLE'S FOOD HALL"],
+    ['Example\uFFFDs', "Example's"],
+    ['O?SAMPLE PUB', "O'SAMPLE PUB"],
+    ['L?EXEMPLE', "L'EXEMPLE"],
+    // A lost accent is not an apostrophe, and a real question mark stays.
+    ['MONTR?AL SAMPLE', 'MONTR?AL SAMPLE'],
+    ['D?JEUNER', 'D?JEUNER'],
+    ['WHAT? SAMPLE', 'WHAT? SAMPLE'],
+  ])('%s', (raw, shown) => {
+    expect(displayMerchant(raw)).toBe(shown);
   });
 });

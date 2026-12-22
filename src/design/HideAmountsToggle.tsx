@@ -5,6 +5,8 @@ interface HideAmountsToggleProps {
   /** `header` (default): bordered button, 36px (40px touch target below `md`). `inline`: bare icon beside a headline amount. */
   variant?: 'header' | 'inline';
   size?: number;
+  /** `end`: line the tooltip up with the button's right edge, for a button at the edge of the screen. */
+  tooltipAlign?: 'center' | 'end';
   className?: string;
 }
 
@@ -12,7 +14,7 @@ interface HideAmountsToggleProps {
  * Eye button that hides every money amount in the app (privacy mode for
  * showing the screen to someone). Shows "Toggle privacy  I" on hover/focus.
  */
-export function HideAmountsToggle({ variant = 'header', size = 18, className = '' }: HideAmountsToggleProps) {
+export function HideAmountsToggle({ variant = 'header', size = 18, tooltipAlign = 'center', className = '' }: HideAmountsToggleProps) {
   const { hidden, toggle } = useAmountsHidden();
   const label = hidden ? 'Show amounts' : 'Hide amounts';
   const base =
@@ -35,7 +37,9 @@ export function HideAmountsToggle({ variant = 'header', size = 18, className = '
       </button>
       <span
         role="tooltip"
-        className="pointer-events-none absolute left-1/2 top-full z-50 mt-2 -translate-x-1/2 whitespace-nowrap rounded-full border border-cp-border bg-cp-card px-3 py-1.5 text-xs font-medium text-cp-text opacity-0 shadow-sm transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 flex items-center gap-2"
+        className={`pointer-events-none absolute top-full z-50 mt-2 ${
+          tooltipAlign === 'end' ? 'right-0' : 'left-1/2 -translate-x-1/2'
+        } whitespace-nowrap rounded-full border border-cp-border bg-cp-card px-3 py-1.5 text-xs font-medium text-cp-text opacity-0 shadow-sm transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 flex items-center gap-2`}
       >
         Toggle privacy
         <kbd className="rounded bg-cp-canvas border border-cp-border px-1.5 text-[11px] font-medium text-cp-muted">I</kbd>

@@ -104,3 +104,20 @@ export function browserTimeZone(): string {
     return 'UTC';
   }
 }
+
+/** "December 2026 so far"; the API's label may or may not end in "so far" already. */
+export function monthSoFarLabel(label: string): string {
+  return `${label.replace(/\s+so far$/i, '')} so far`;
+}
+
+/**
+ * Merchant name for display. Some banks send "?" (or the replacement character)
+ * where the name had a curly apostrophe: "QUEEN?S", "O?NEIL". Only places where
+ * English or French spelling puts an apostrophe are changed. Never send the
+ * result back to the API: rows are matched on the name as the bank wrote it.
+ */
+export function displayMerchant(merchant: string): string {
+  return merchant
+    .replace(/(\p{L})[?\uFFFD](?=(?:s|t|ll|re|ve)(?!\p{L}))/giu, "$1'")
+    .replace(/(?<!\p{L})(o(?=.\p{L})|[dl](?=.[aeiouh]))[?\uFFFD]/giu, "$1'");
+}

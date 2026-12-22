@@ -6,7 +6,7 @@ import {
   SPENDING_CATEGORIES,
   isKnownCategory,
 } from '@/features/spending/categories';
-import { formatMoney, formatShortDate } from '@/features/spending/format';
+import { displayMerchant, formatMoney, formatShortDate } from '@/features/spending/format';
 import { PurchasesEmptyText, TxCardLabel, TxCategoryIcon, TxDayHeading } from '@/features/spending/PurchaseRowParts';
 
 const NOT_SPENDING_VALUE = '__not_spending__';
@@ -122,7 +122,7 @@ export function RecentTransactions({
               <TxCategoryIcon category={tx.category} />
               <div className="min-w-0 flex-1 basis-[40%] sm:basis-0">
                 <div className="text-sm text-cp-text truncate">
-                  {tx.merchant}
+                  {displayMerchant(tx.merchant)}
                   {tx.pending ? (
                     <span className="ml-2 text-[11px] font-medium uppercase tracking-[0.06em] text-cp-muted">
                       Pending

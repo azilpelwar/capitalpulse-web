@@ -9,7 +9,7 @@
  */
 import type { SpendingSummary } from '@/features/spending/contract';
 import { CATEGORY_META, isSpendingCategory } from '@/features/spending/categories';
-import { formatShortDate } from '@/features/spending/format';
+import { formatShortDate, monthSoFarLabel } from '@/features/spending/format';
 import type {
   CustomCategoryLabel,
   DateRange,
@@ -269,7 +269,7 @@ export function viewFromSummary(summary: SpendingSummary): SpendingView {
     preset: 'this_month',
     period: null,
     previous: null,
-    headlineLabel: `${summary.month.label} so far`,
+    headlineLabel: monthSoFarLabel(summary.month.label),
     spend: summary.month.total,
     count: summary.month.count,
     refunds: null,

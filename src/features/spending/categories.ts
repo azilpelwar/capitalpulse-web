@@ -51,20 +51,3 @@ export function categoryShortLabel(category: SpendingCategory | string, custom: 
   if (!own) return CATEGORY_META.other.short;
   return own.label.length > 8 ? `${own.label.slice(0, 7).trimEnd()}…` : own.label;
 }
-
-/**
- * Bar shades. Monochrome steps of the text colour so charts stay quiet and
- * flip with the theme (design_system.md: one accent, no multi-colour grids).
- */
-export const CATEGORY_SHADES = [
-  'color-mix(in srgb, var(--cp-text) 82%, transparent)',
-  'color-mix(in srgb, var(--cp-text) 62%, transparent)',
-  'color-mix(in srgb, var(--cp-text) 46%, transparent)',
-  'color-mix(in srgb, var(--cp-text) 32%, transparent)',
-] as const;
-
-/** Shade by rank (0 = biggest category); the long tail shares the lightest step. */
-export function categoryShade(rank: number): string {
-  const index = Math.min(Math.max(0, Math.floor(rank)), CATEGORY_SHADES.length - 1);
-  return CATEGORY_SHADES[index] ?? CATEGORY_SHADES[0];
-}

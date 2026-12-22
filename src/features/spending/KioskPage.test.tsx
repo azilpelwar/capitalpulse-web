@@ -85,19 +85,40 @@ describe('KioskPage', () => {
     expect(getAuthHeaders).not.toHaveBeenCalled();
   });
 
-  it('shows the top 5 categories and the last 5 purchases, following a dark OS theme', async () => {
+  it('shows categories that add up to the month, dated purchases and 30 days, following a dark OS theme', async () => {
     stubSystemDark(true);
     setUrl('/kiosk#t=tok_example');
     fetchMock.mockImplementation(async () => ok(freshSummary()));
     render(<KioskPage />);
 
     const categories = await screen.findByRole('region', { name: 'Top categories' });
-    expect(categories.querySelectorAll('li')).toHaveLength(5);
-    const purchases = screen.getByRole('region', { name: 'Last purchases' });
-    expect(purchases.querySelectorAll('li')).toHaveLength(5);
-    expect(purchases).not.toHaveTextContent('Fake Pharmacy');
+    expect(categories.querySelectorAll('li')).toHaveLength(6);
+    expect(screen.getByTestId('category-row-groceries')).toHaveTextContent('Groceries$50041%');
+    expect(screen.getAllByTestId('daily-bar')).toHaveLength(30);
+    const purchases = screen.getByRole('list', { name: 'Last purchases' });
+    expect(purchases.querySelectorAll('li')).toHaveLength(6);
+    expect(purchases).toHaveTextContent('Example GrocerToday · Groceries · Pending');
+    expect(purchases).toHaveTextContent('Demo TransitYesterday · Transport');
     expect(screen.getByTestId('kiosk-root')).toHaveAttribute('data-theme', 'dark');
     expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+  });
+
+  it('never shows card names or digits, even if the feed has them', async () => {
+    setUrl('/kiosk#t=tok_example');
+    fetchMock.mockImplementation(async () => ok(freshSummary()));
+    render(<KioskPage />);
+    await screen.findByTestId('kiosk-today');
+    expect(screen.getByTestId('kiosk-root')).not.toHaveTextContent(/0000|1111|Example Visa/);
+  });
+
+  it('says "so far" once and compares with the periods before', async () => {
+    setUrl('/kiosk#t=tok_example');
+    const base = freshSummary();
+    fetchMock.mockImplementation(async () => ok({ ...base, month: { ...base.month, label: 'December 2026 so far' } }));
+    render(<KioskPage />);
+    expect(await screen.findByText('December 2026 so far')).toBeInTheDocument();
+    expect(screen.getByText(/than this time last month/)).toHaveTextContent('$235 more');
+    expect(screen.getByText(/Plus \$45 USD, not/)).toBeInTheDocument();
   });
 
   it('pins the theme with ?theme= even when the OS is dark', async () => {
@@ -212,14 +233,14 @@ describe('KioskPage', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('renders the compact card with today, month and top 3 categories', async () => {
+  it('renders the compact card with today, month, top categories and last purchases', async () => {
     setUrl('/kiosk?compact=1#t=tok_example');
     fetchMock.mockImplementation(async () => ok(freshSummary()));
     render(<KioskPage />);
     const card = await screen.findByTestId('kiosk-compact');
     expect(card).toHaveTextContent('Today');
     expect(card).toHaveTextContent('December 2026');
-    expect(card.querySelectorAll('li')).toHaveLength(3);
+    expect(card.querySelectorAll('li')).toHaveLength(5 + 3);
     expect(window.location.search).toBe('?compact=1');
   });
 

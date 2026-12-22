@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   CATEGORY_META,
-  CATEGORY_SHADES,
   SPENDING_CATEGORIES,
   categoryLabel,
-  categoryShade,
   categoryShortLabel,
   isKnownCategory,
   isSpendingCategory,
@@ -38,16 +36,6 @@ describe('spending categories', () => {
     expect(isSpendingCategory('dining')).toBe(true);
     expect(isSpendingCategory('toString')).toBe(false);
     expect(isSpendingCategory(3)).toBe(false);
-  });
-
-  it('shades come from CSS variables (no hex) and clamp by rank', () => {
-    for (const shade of CATEGORY_SHADES) {
-      expect(shade).toContain('var(--cp-text)');
-      expect(shade).not.toMatch(/#[0-9a-f]{3,6}/i);
-    }
-    expect(categoryShade(0)).toBe(CATEGORY_SHADES[0]);
-    expect(categoryShade(99)).toBe(CATEGORY_SHADES[CATEGORY_SHADES.length - 1]);
-    expect(categoryShade(-1)).toBe(CATEGORY_SHADES[0]);
   });
 
   it('labels custom categories and falls back to Other for unknown keys', () => {
