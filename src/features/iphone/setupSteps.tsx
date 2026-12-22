@@ -61,17 +61,26 @@ export function TapPath({ taps }: { taps: string[] }) {
   );
 }
 
-/** Apple doesn't let anyone share automations, so these taps stay with the user. */
-export function WalletAutomationStep({ n }: { n: number }) {
+/**
+ * iOS 27 shares a shortcut's automation with it (switched off until the user
+ * turns it on). iOS 26 and older can't share automations, so those users
+ * still make the Wallet automation themselves.
+ */
+export function TurnOnStep({ n }: { n: number }) {
   return (
-    <Step n={n} title="Turn it on for Apple Pay">
+    <Step n={n} title="Turn it on">
       <p>
-        On your iPhone: <TapPath taps={['Shortcuts', 'Automation', '+', 'Wallet']} />
+        On your iPhone: <TapPath taps={['Shortcuts', 'CapitalPulse']} />, then turn on the <strong>automation</strong>{' '}
+        switch at the top. If it asks which cards, pick the ones you pay with.
       </p>
-      <p>
-        Pick your cards, choose <strong>Run Immediately</strong>, tap <strong>Next</strong>, then pick{' '}
-        <strong>CapitalPulse</strong> from your shortcuts.
-      </p>
+      <details data-testid="older-ios-steps">
+        <summary className="cursor-pointer text-cp-text">No switch? (iPhone on iOS 26 or older)</summary>
+        <p className="mt-2">
+          <TapPath taps={['Shortcuts', 'Automation', '+', 'Wallet']} />. Pick your cards, choose{' '}
+          <strong>Run Immediately</strong>, tap <strong>Next</strong>, then pick <strong>CapitalPulse</strong> from
+          your shortcuts.
+        </p>
+      </details>
     </Step>
   );
 }
