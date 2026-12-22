@@ -14,7 +14,7 @@ import {
 } from './contract';
 import { QrCode } from './QrCode';
 import { SettingsSectionHeader } from '@/features/settings/SettingsSection';
-import { BankTextsStep, CheckStep, CopyButton, Step, WalletAutomationStep } from './setupSteps';
+import { BankTextsStep, CheckStep, CopyButton, Step, TurnOnStep } from './setupSteps';
 
 interface IphoneCapturePanelProps {
   /** For "last used N min ago"; injectable for tests. */
@@ -49,7 +49,8 @@ const POLL_FOR_MS = 10 * 60_000;
 /**
  * iPhone capture: a shared "CapitalPulse" Shortcut sends each Apple Pay tap
  * and bank text alert to CapitalPulse. Setup is: get a code, add the shared
- * Shortcut (it asks for the code), make the Wallet automation, run it once.
+ * Shortcut (it asks for the code), turn on its Wallet automation (iOS 27
+ * shares it with the shortcut; older iOS makes it by hand), run it once.
  * The QR code opens /iphone-setup on the phone so the code can be pasted
  * there. Build-it-by-hand steps stay for when no shared link is set.
  */
@@ -240,7 +241,7 @@ export function IphoneCapturePanel({ now, pollMs = POLL_MS }: IphoneCapturePanel
             </p>
           )}
         </Step>
-        <WalletAutomationStep n={3} />
+        <TurnOnStep n={3} />
         <CheckStep n={4} status={checkStatus} />
         <BankTextsStep n="+" />
       </ol>

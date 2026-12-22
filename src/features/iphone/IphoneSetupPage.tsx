@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { BrandMark } from '@/design/BrandMark';
 import { parsePhoneSetupHash } from './contract';
-import { BankTextsStep, CheckStep, CopyButton, Step, WalletAutomationStep } from './setupSteps';
+import { BankTextsStep, CheckStep, CopyButton, Step, TurnOnStep } from './setupSteps';
 
 /**
  * Public page opened on the iPhone from the QR code in Settings. The setup
@@ -42,7 +42,7 @@ export default function IphoneSetupPage() {
                 <p>The ready-made shortcut isn't available yet. Follow Build it by hand in CapitalPulse Settings.</p>
               )}
             </Step>
-            <WalletAutomationStep n={3} />
+            <TurnOnStep n={3} />
             <CheckStep n={4} />
             <BankTextsStep n="+" />
           </ol>

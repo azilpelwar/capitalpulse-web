@@ -38,7 +38,9 @@ describe('IphoneCapturePanel', () => {
 
     expect(await screen.findByText('No phones set up yet.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Add shortcut' })).toHaveAttribute('href', SHORTCUT);
-    expect(screen.getByLabelText('Setup steps')).toHaveTextContent('Run Immediately');
+    expect(screen.getByLabelText('Setup steps')).toHaveTextContent('automation switch');
+    // iOS 26 and older still make the Wallet automation by hand.
+    expect(screen.getByTestId('older-ios-steps')).toHaveTextContent('Run Immediately');
 
     fireEvent.click(screen.getByRole('button', { name: 'Get setup code' }));
     expect(await screen.findByTestId('new-capture-token')).toBeInTheDocument();
