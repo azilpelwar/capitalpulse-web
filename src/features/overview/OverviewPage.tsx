@@ -23,6 +23,7 @@ import { usePortfolioSparklines } from '@/hooks/usePortfolioSparklines';
 import { InsightList } from '@/design/InsightList';
 import { buildPortfolioFactPack } from '@/features/insights/portfolioFacts';
 import { mergeSmartInsights } from '@/features/insights/smartInsights';
+import { securityKey } from '@/lib/portfolio/portfolioStats';
 import { useSmartInsights } from '@/features/insights/useSmartInsights';
 import { convertMixedCurrencyTotals } from '@/utils/currencyTotals';
 import { toDateString } from '@/utils/date';
@@ -296,6 +297,16 @@ function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps)
     describePortfolioInsight(fact, currency, (symbol) => titles.get(symbol) ?? symbol),
   );
   // The same facts, plus the largest holdings and the splits, for the AI wording. Null until holdings are complete.
+  const units = useMemo(() => {
+    // Units per security over all accounts: what tells a buy or a sale from a price move.
+    const map = new Map<string, number>();
+    for (const holding of holdings.holdings) {
+      if (typeof holding.shares !== 'number' || !Number.isFinite(holding.shares)) continue;
+      const key = securityKey(holding.symbol, holding.currency || 'USD');
+      map.set(key, (map.get(key) ?? 0) + holding.shares);
+    }
+    return map;
+  }, [holdings.holdings]);
   const factPack = useMemo(
     () =>
       model.complete
@@ -316,10 +327,11 @@ function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps)
               dayPercent: position.dayChangePercent,
               sector: position.sector ?? null,
               accounts: position.accounts,
+              units: units.get(position.id) ?? null,
             })),
           })
         : null,
-    [model.complete, model.facts, model.positions, currency],
+    [model.complete, model.facts, model.positions, currency, units],
   );
   // AI-written insights first, then the rules they do not cover. Without an answer: the rules, as before.
   const insights = mergeSmartInsights(ruleInsights, useSmartInsights('overview', factPack), currency);

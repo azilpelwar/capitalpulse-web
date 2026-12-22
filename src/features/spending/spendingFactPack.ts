@@ -5,7 +5,7 @@
  * merchants, recurring charges). Pure; categories, merchants, cadences and
  * flag kinds are whatever the data holds.
  */
-import { fact, factIdPart, factItem, kindNote, valuesFromFact } from '@/features/insights/smartInsights';
+import { fact, factIdPart, factItem, kindNote, valuesFromFact, volatile } from '@/features/insights/smartInsights';
 import type { FactItem, FactPack } from '@/services/smartInsights';
 import type { InsightFlag, RecurringResponse, SpendingMonthly, SpendingPeriod } from '@/features/spending/periodContract';
 
@@ -93,7 +93,8 @@ export function buildSpendingFactPack(input: {
         thisMonth.previousTotals && thisMonth.previous?.coverage !== 'none'
           ? fact.money('spent in the same days of the month before', thisMonth.previousTotals.spend, thisMonth.currency)
           : null,
-        fact.count('days of the month so far', thisMonth.period.days),
+        // The calendar moving on is not a change the user made.
+        volatile(fact.count('days of the month so far', thisMonth.period.days)),
       ]),
     );
     const merchants = [...thisMonth.byMerchant]
