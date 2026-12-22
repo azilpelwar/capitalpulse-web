@@ -167,6 +167,8 @@ export interface WidgetTokenInfo {
 }
 
 export interface WidgetTokenListResponse {
+  /** False while display links are switched off on the server. Absent on older backends. */
+  enabled?: boolean;
   tokens: WidgetTokenInfo[];
 }
 

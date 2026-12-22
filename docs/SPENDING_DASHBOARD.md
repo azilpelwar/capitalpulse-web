@@ -26,15 +26,27 @@ The backend reads transactions on credit cards and chequing/savings accounts fro
    - **iPad:** open the link in Safari, *Share › Add to Home Screen*, open it from the home screen, then turn on *Settings › Accessibility › Guided Access* and triple-click to lock. Set *Settings › Display & Brightness › Auto-Lock* to *Never* while docked.
 4. Keep it powered. The page asks for a Screen Wake Lock (re-acquired when the tab comes back) and hides the cursor after a few seconds; kiosk apps are the reliable way to keep the screen on.
 
-The kiosk refreshes every 5 minutes and whenever the tab becomes visible. It is dark by default (`?theme=light` for light), adapts to portrait and landscape, and shows:
+The kiosk refreshes every 5 minutes and whenever the tab becomes visible. It follows the device's light or dark setting (`?theme=light` or `?theme=dark` pins one), adapts to portrait and landscape, and shows:
 
-- today's total, month-to-date total, top 5 categories, last 5 purchases, "Updated N min ago";
+- today, the last 7 days and the month so far, with the change from the period before;
+- the month by category (ring and list, data colours). Rows always add up to the month: the last one sums the categories that don't fit;
+- spend on each of the last 30 days with the average day, and as many dated purchases as fit;
+- on a tablet everything fits one screen in both orientations; on a phone the page scrolls (`src/features/spending/KioskViews.tsx`, sizes in `.cp-kiosk` in `index.css`);
 - a warning banner when the newest card sync is older than 6 hours (or a card needs reconnecting);
 - an error banner that keeps the last good numbers on screen when a refresh fails.
 
+When it can't load, the text names the cause:
+
+| Answer | Title | Meaning |
+| --- | --- | --- |
+| 401 / 403 | This display link no longer works | link revoked or incomplete |
+| 404 | Display links are switched off | `SPENDING_WIDGET_ENABLED` is not `true` in the deployed backend |
+| any other error status | CapitalPulse has a problem | backend error; see its logs |
+| none | Can't reach CapitalPulse | device offline, or the API is unreachable |
+
 ## Phone home-screen widget
 
-Use the **compact** link from the same panel (`/kiosk?compact=1#t=…`): today, month to date and top 3 categories on one small card. Open it on the phone and *Add to Home Screen*.
+Use the **compact** link from the same panel (`/kiosk?compact=1#t=…`): today, month to date, the top categories and the last 3 purchases on one small card. Open it on the phone and *Add to Home Screen*.
 
 ## Security
 

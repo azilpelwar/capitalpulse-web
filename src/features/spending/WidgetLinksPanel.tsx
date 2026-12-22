@@ -16,6 +16,7 @@ interface WidgetLinksPanelProps {
  */
 export function WidgetLinksPanel({ now }: WidgetLinksPanelProps) {
   const [tokens, setTokens] = useState<WidgetTokenInfo[] | null>(null);
+  const [switchedOff, setSwitchedOff] = useState(false);
   const [label, setLabel] = useState('Fridge tablet');
   const [created, setCreated] = useState<CreatedWidgetToken | null>(null);
   const [creating, setCreating] = useState(false);
@@ -28,6 +29,7 @@ export function WidgetLinksPanel({ now }: WidgetLinksPanelProps) {
     try {
       const res = await spendingService.listWidgetTokens();
       setTokens(res.tokens);
+      setSwitchedOff(res.enabled === false);
     } catch {
       setTokens([]);
       setError("Couldn't load your widget links.");
@@ -106,6 +108,16 @@ export function WidgetLinksPanel({ now }: WidgetLinksPanelProps) {
         }
       />
 
+      {switchedOff ? (
+        <p
+          role="status"
+          className="mb-4 rounded-cp border border-cp-border bg-cp-canvas px-3 py-2 text-sm text-cp-text"
+        >
+          Display links are switched off in CapitalPulse right now, so a link won't open yet. Links you
+          already made are kept and start working once this is switched on.
+        </p>
+      ) : null}
+
       <form onSubmit={(e) => void handleCreate(e)} className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-sm text-cp-muted">
           Link name
@@ -117,7 +129,7 @@ export function WidgetLinksPanel({ now }: WidgetLinksPanelProps) {
             className="min-h-10 rounded-cp border border-cp-border bg-cp-canvas px-3 py-2 text-sm text-cp-text"
           />
         </label>
-        <Button type="submit" variant="secondary" size="sm" loading={creating} disabled={!label.trim()}>
+        <Button type="submit" variant="secondary" size="sm" loading={creating} disabled={switchedOff || !label.trim()}>
           Create link
         </Button>
       </form>

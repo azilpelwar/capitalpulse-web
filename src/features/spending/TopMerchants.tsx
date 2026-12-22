@@ -3,7 +3,7 @@ import { Logo } from '@/design/Logo';
 import { dataColorVar } from '@/design/dataColors';
 import type { InstitutionLogoLookup } from '@/features/connections/useInstitutionLogos';
 import type { CategoryVisuals } from '@/features/spending/categoryVisualsContext';
-import { formatMoney } from '@/features/spending/format';
+import { displayMerchant, formatMoney } from '@/features/spending/format';
 import type { PeriodMerchantTotal } from '@/features/spending/periodContract';
 import type { CardTotal } from '@/features/spending/spendingView';
 
@@ -53,7 +53,7 @@ export function TopMerchants({ merchants, currency, visuals, compareLabel, onSel
                 <span className="flex min-w-0 items-center gap-2.5">
                   <Logo src={row.logoUrl} name={row.merchant} size="sm" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-cp-text">{row.merchant}</span>
+                    <span className="block truncate text-sm font-medium text-cp-text">{displayMerchant(row.merchant)}</span>
                     <span className="block text-xs text-cp-muted">
                       {category} · {row.count} {row.count === 1 ? 'purchase' : 'purchases'}
                       {change ? ` · ${change}` : ''}

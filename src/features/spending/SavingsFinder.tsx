@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Flag } from '@/design/Flag';
 import { Logo } from '@/design/Logo';
-import { formatMoney, formatShortDate } from '@/features/spending/format';
+import { displayMerchant, formatMoney, formatShortDate } from '@/features/spending/format';
 import type { InsightFlag, RecurringResponse, RecurringSeries } from '@/features/spending/periodContract';
 import { cadenceLabel, daysAway, flagShortLabel, savingsLines } from '@/features/spending/spendingInsights';
 import { addDays, localToday } from '@/features/spending/spendingView';
@@ -98,7 +98,7 @@ function SeriesRow({
           <Logo src={series.logoUrl} name={series.merchant} size="md" />
           <div className="min-w-0">
             <div className="line-clamp-2 break-words text-sm font-medium text-cp-text" title={series.merchant}>
-              {series.merchant}
+              {displayMerchant(series.merchant)}
             </div>
             <div className="truncate text-xs text-cp-muted">
               {cadenceLabel(series.cadence)}
@@ -266,7 +266,7 @@ function Upcoming({ data }: { data: RecurringResponse }) {
             {data.upcoming.map((u) => (
               <li key={`${u.seriesId}-${u.expectedDate}`} className="flex items-center justify-between gap-3 py-1.5 text-[13px]">
                 <span className="min-w-0">
-                  <span className="block truncate text-cp-text">{u.merchant}</span>
+                  <span className="block truncate text-cp-text">{displayMerchant(u.merchant)}</span>
                   <span className="block text-xs text-cp-muted">
                     {formatShortDate(u.expectedDate)} · {daysAway(u.daysUntil)}
                     {u.plannedCancel ? ' · planning to cancel' : ''}
@@ -322,7 +322,7 @@ export function SavingsFinder({
             <ul className="m-0 flex list-none flex-wrap gap-x-5 p-0" aria-label="Hidden as not a subscription">
               {hiddenSeries.map((series) => (
                 <li key={series.id} className="flex min-w-0 max-w-full items-center gap-2">
-                  <span className="min-w-0 truncate text-cp-text">{series.merchant}</span>
+                  <span className="min-w-0 truncate text-cp-text">{displayMerchant(series.merchant)}</span>
                   {onRestoreSeries ? (
                     <button
                       type="button"

@@ -243,3 +243,106 @@
 ::-webkit-scrollbar-thumb:hover {
   background: var(--cp-text-muted);
 }
+
+/* Kiosk (/kiosk): everything inside is sized in em from this one base size. */
+.cp-kiosk {
+  font-size: clamp(16px, 2.5vmin, 44px);
+}
+
+.cp-kiosk-full {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 0.8em;
+  padding: 1em;
+}
+
+.cp-kiosk-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8em;
+}
+
+.cp-kiosk-month {
+  grid-column: 1 / -1;
+}
+
+.cp-kiosk-daily {
+  min-height: 11em;
+}
+
+@media (min-width: 700px) {
+  .cp-kiosk-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .cp-kiosk-month {
+    grid-column: auto;
+  }
+}
+
+/* Tablet on its side: one screen, no scrolling. */
+@media (orientation: landscape) and (min-width: 900px) and (min-height: 600px) {
+  .cp-kiosk-full {
+    height: 100%;
+    font-size: clamp(14px, min(2.25vh, 1.65vw), 44px);
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'head head'
+      'stats stats'
+      'categories recent'
+      'daily recent';
+  }
+
+  .cp-kiosk-full > header {
+    grid-area: head;
+  }
+
+  .cp-kiosk-stats {
+    grid-area: stats;
+  }
+
+  .cp-kiosk-categories {
+    grid-area: categories;
+  }
+
+  .cp-kiosk-daily {
+    grid-area: daily;
+    min-height: 0;
+  }
+
+  .cp-kiosk-recent {
+    grid-area: recent;
+    min-height: 0;
+  }
+}
+
+/* Tablet upright: one screen as well, stacked. */
+@media (orientation: portrait) and (min-width: 700px) and (min-height: 950px) {
+  .cp-kiosk-full {
+    height: 100%;
+    font-size: clamp(14px, min(1.5vh, 2.5vw), 44px);
+    grid-template-rows: auto auto auto auto minmax(0, 1fr);
+  }
+
+  .cp-kiosk-recent {
+    min-height: 0;
+  }
+}
+
+/* One-screen layouts: rows that don't fit wrap into a hidden second column, so none is cut in half. */
+@media (orientation: landscape) and (min-width: 900px) and (min-height: 600px),
+  (orientation: portrait) and (min-width: 700px) and (min-height: 950px) {
+  .cp-kiosk-recent .cp-kiosk-fit {
+    display: flex;
+    flex: 1 1 0;
+    flex-flow: column wrap;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .cp-kiosk-recent .cp-kiosk-fit > li {
+    width: 100%;
+  }
+}
