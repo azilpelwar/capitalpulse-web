@@ -51,13 +51,39 @@ const dayCount = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY) + 1;
 
 /** Recurring charges: [merchant, category, card, [days ago, amount][]] newest first. */
-const RECURRING: { merchant: string; category: string; card: Card; charges: [number, number][] }[] = [
+const RECURRING: {
+  merchant: string;
+  category: string;
+  card: Card;
+  charges: [number, number][];
+  /** Default monthly. */
+  cadence?: string;
+  /** Charges older than the purchase pool (series only). */
+  older?: [number, number][];
+}[] = [
   { merchant: 'Lumen Streaming', category: 'subscriptions', card: CARD_B, charges: [[16, 17.99], [46, 17.99], [77, 14.99], [107, 14.99], [138, 14.99], [168, 14.99]] },
   { merchant: 'Northern Hydro', category: 'bills', card: CARD_A, charges: [[9, 131.4], [39, 96.2], [70, 101.8], [100, 94.6], [131, 98.1], [161, 92.35]] },
-  { merchant: 'Cloudline Storage', category: 'subscriptions', card: CARD_B, charges: [[358, 99]] },
+  { merchant: 'Cloudline Storage', category: 'subscriptions', card: CARD_B, charges: [[358, 99]], cadence: 'yearly', older: [[723, 99]] },
   { merchant: 'Peak Fitness Club', category: 'health', card: CARD_A, charges: [[5, 49], [35, 49], [66, 49], [96, 49], [127, 49], [157, 49]] },
   { merchant: 'Tempo Music', category: 'subscriptions', card: CARD_B, charges: [[20, 11.99], [50, 11.99], [81, 11.99], [111, 11.99], [142, 11.99], [172, 11.99]] },
   { merchant: 'Paperleaf News', category: 'subscriptions', card: CARD_B, charges: [[2, 8], [32, 8], [63, 8]] },
+  // Conditions from the owner's review: a very long name, a five-figure yearly cost,
+  // and a restaurant visited twice a year apart that the detector took for a yearly subscription.
+  {
+    merchant: 'Meadowbrook Community Recreation & Aquatic Centre Family Membership #00417-B',
+    category: 'health',
+    card: CARD_A,
+    charges: [[12, 118.5], [42, 118.5], [73, 118.5], [103, 118.5]],
+  },
+  {
+    merchant: 'Granite Mutual Home & Auto Insurance',
+    category: 'bills',
+    card: CARD_A,
+    charges: [[7, 1284.5], [37, 1284.5], [68, 1284.5], [98, 1284.5], [129, 1284.5], [159, 1284.5], [190, 1284.5], [220, 1284.5]],
+  },
+  { merchant: 'Saffron Garden Kitchen', category: 'dining', card: CARD_B, charges: [[38, 61.3], [401, 58.75]], cadence: 'yearly' },
+  { merchant: 'Quillpad Notes Pro', category: 'subscriptions', card: CARD_B, charges: [[24, 6.49], [115, 6.49], [206, 6.49]], cadence: 'quarterly' },
+  { merchant: 'Driftwood Car Share', category: 'transport', card: CARD_A, charges: [[3, 12], [10, 12], [17, 12], [24, 12], [31, 12], [38, 12], [45, 12]], cadence: 'weekly' },
 ];
 
 function buildPool(): PeriodTransaction[] {
@@ -282,18 +308,18 @@ export function spendingPeriodFixture({ url, scenario }: FixtureRequest): Spendi
 const cancelPlans = new Map<string, string>();
 
 const CADENCE_DAYS: Record<string, number> = { weekly: 7, monthly: 30, quarterly: 91, yearly: 365 };
+const PER_YEAR: Record<string, number> = { weekly: 52, monthly: 12, quarterly: 4, yearly: 1 };
 const seriesId = (index: number) => `rec_${(index + 1).toString(16).padStart(16, '0')}`;
 
 function buildSeries(): RecurringSeries[] {
   const now = today();
   return RECURRING.map((item, index) => {
-    const cadence = item.merchant === 'Cloudline Storage' ? 'yearly' : 'monthly';
+    const cadence = item.cadence ?? 'monthly';
     const variable = item.merchant === 'Northern Hydro';
-    // The yearly one also has a charge older than the purchase pool.
-    const charges: [number, number][] = cadence === 'yearly' ? [...item.charges, [723, 99]] : item.charges;
+    const charges: [number, number][] = [...item.charges, ...(item.older ?? [])];
     const amounts = charges.map(([, amount]) => amount);
     const typical = variable ? ([...amounts].sort((a, b) => a - b)[Math.floor(amounts.length / 2)] ?? 0) : (amounts[0] ?? 0);
-    const perYear = cadence === 'yearly' ? 1 : 12;
+    const perYear = PER_YEAR[cadence] ?? 12;
     const [lastAge, lastAmount] = charges[0] ?? [0, 0];
     const id = seriesId(index);
     const plannedAt = cancelPlans.get(id);

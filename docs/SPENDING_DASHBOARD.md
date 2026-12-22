@@ -57,6 +57,15 @@ types in `src/features/spending/periodContract.ts`, client in `src/services/spen
   sentence. Dismiss stores the flag id, "Don't show this kind again" stores the kind
   (`useInsightPreferences`).
 - "Plan to cancel" calls `POST /spending/recurring/cancel-plan`. Nothing is cancelled anywhere.
+- Each recurring row says how many charges it is based on (`chargeCount`). "Not a subscription" (in a
+  row's review) hides that series: the key `not_subscription:<series id>` is saved as a dismissed
+  insight (`POST /insights/preferences`), so it syncs across devices and comes back with the row's
+  "Show again" or Settings > "Restore dismissed insights". `withoutHiddenSeries` takes the series, its
+  upcoming charge and its flags out of the response and lowers the flagged totals by its share. The
+  backend does not act on this key today; the server totals are adjusted in the web app.
+- "Day by day" and the running total under the headline are `TimeBarChart` (Lightweight Charts): the
+  read-out above each plot follows the mouse, a tap or drag, or the arrow keys. Purchases per bar are
+  counted from the purchase list, so they are left out when the list was cut (`transactionsTruncated`).
 - The purchase rows are still `RecentTransactions` (category editing lives there). `PurchasesFrame`
   adds search, the category filter and paging around it; day headings and the category marker come
   from `PurchaseRowParts.tsx` through context, so the row list is unchanged outside the page.

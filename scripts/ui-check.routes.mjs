@@ -55,6 +55,146 @@ const SHOW = 'role=button[name="Show amounts"] >> visible=true';
 // ---- Spending (redesign/spending): begin ----
 const isoDay = (daysAgo) => new Date(Date.now() - daysAgo * 86400000).toISOString().slice(0, 10);
 
+
+/** Text of a chart's read-out row, on one line. */
+async function readoutText(page, chart) {
+  return (await page.locator(`${chart} >> [data-testid="chart-readout"]`).innerText()).replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Desktop: move a real mouse across the plot and expect the read-out to name a
+ * different day at each stop, then to go back to the summary when the mouse
+ * leaves. Phone: a tap selects a day, a sideways drag moves it, and it stays.
+ */
+function chartReadoutFollowsPointer(chart) {
+  return async function chartReadoutFollowsPointer({ page, viewport }) {
+    const canvas = page.locator(`${chart} >> [data-chart-canvas]`);
+    await canvas.scrollIntoViewIfNeeded();
+    const box = await canvas.boundingBox();
+    if (!box) throw new Error('the chart canvas is not on screen');
+    const idle = await readoutText(page, chart);
+    const y = box.y + box.height / 2;
+    const at = (share) => box.x + box.width * share;
+    const settle = () => page.waitForTimeout(120);
+
+    if (!viewport.mobile) {
+      await page.mouse.move(at(0.15), y, { steps: 5 });
+      await settle();
+      const first = await readoutText(page, chart);
+      await page.mouse.move(at(0.6), y, { steps: 8 });
+      await settle();
+      const second = await readoutText(page, chart);
+      if (first === idle) throw new Error(`hovering the chart did not change the read-out: "${idle}"`);
+      if (second === first) throw new Error(`moving the mouse along the chart did not change the read-out: "${first}"`);
+      if (!/\d/.test(second)) throw new Error(`the read-out has no figures: "${second}"`);
+      // Leave the plot: the summary of the whole range comes back.
+      await page.mouse.move(box.x + box.width / 2, box.y - 150, { steps: 4 });
+      await settle();
+      const after = await readoutText(page, chart);
+      if (after !== idle) throw new Error(`the read-out did not return to the summary after the mouse left: "${after}"`);
+      // Hover again for the screenshot that follows.
+      await page.mouse.move(at(0.6), y, { steps: 4 });
+      await settle();
+      return;
+    }
+
+    await page.touchscreen.tap(at(0.2), y);
+    await settle();
+    const tapped = await readoutText(page, chart);
+    if (tapped === idle) throw new Error(`tapping the chart did not change the read-out: "${idle}"`);
+    // Drag sideways with a finger held down.
+    const client = await page.context().newCDPSession(page);
+    const touch = (type, x) =>
+      client.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(x), y: Math.round(y) }],
+      });
+    await touch('touchStart', at(0.2));
+    for (const share of [0.3, 0.4, 0.5, 0.6]) await touch('touchMove', at(share));
+    await settle();
+    const dragged = await readoutText(page, chart);
+    await touch('touchEnd', at(0.6));
+    await settle();
+    const lifted = await readoutText(page, chart);
+    await client.detach();
+    if (dragged === tapped) throw new Error(`dragging along the chart did not change the read-out: "${tapped}"`);
+    if (lifted !== dragged) throw new Error(`the read-out changed when the finger lifted: "${dragged}" -> "${lifted}"`);
+  };
+}
+
+/** Arrow keys on the focused chart walk the days; Escape returns to the summary. */
+function chartReadoutFollowsKeyboard(chart) {
+  return async function chartReadoutFollowsKeyboard({ page }) {
+    const group = page.locator(`${chart} >> [aria-roledescription="chart"]`);
+    await group.focus();
+    await page.keyboard.press('Escape');
+    const idle = await readoutText(page, chart);
+    await page.keyboard.press('Home');
+    const first = await readoutText(page, chart);
+    await page.keyboard.press('ArrowRight');
+    const second = await readoutText(page, chart);
+    if (first === idle || second === first) {
+      throw new Error(`arrow keys did not move the read-out: "${idle}" / "${first}" / "${second}"`);
+    }
+    const announced = (await page.locator(`${chart} >> [data-testid="chart-announcement"]`).textContent()) ?? '';
+    if (!announced.trim()) throw new Error('the keyboard selection was not announced');
+    await page.keyboard.press('Escape');
+    if ((await readoutText(page, chart)) !== idle) throw new Error('Escape did not clear the chart selection');
+    await group.blur();
+  };
+}
+
+/**
+ * Recurring table: every header label sits over its column in every row
+ * (right edges for the right-aligned amounts and actions, left edges for the
+ * rest), at 1280 and on wider screens.
+ */
+async function recurringColumnsLineUp({ page, viewport, shot }) {
+  if (viewport.mobile) return;
+  const original = page.viewportSize();
+  const RIGHT = ['month', 'year', 'action'];
+  try {
+    for (const width of [1280, 1440, 1920]) {
+      await page.setViewportSize({ width, height: original?.height ?? 800 });
+      await page.locator('[data-testid="savings-finder"]').scrollIntoViewIfNeeded();
+      await page.waitForTimeout(150);
+      const problems = await page.evaluate((rightAligned) => {
+        const table = document.querySelector('[data-testid="recurring-table"]');
+        const header = table?.querySelector('[data-testid="recurring-header"]');
+        if (!table || !header) return ['the recurring table is missing'];
+        const found = [];
+        const rows = [...table.querySelectorAll('li[data-testid^="series-"]')];
+        for (const label of header.querySelectorAll('[data-col]')) {
+          const col = label.getAttribute('data-col');
+          const side = rightAligned.includes(col) ? 'right' : 'left';
+          const want = label.getBoundingClientRect()[side];
+          for (const row of rows) {
+            const cell = row.querySelector(`[data-col="${col}"]`);
+            if (!cell) continue;
+            const got = cell.getBoundingClientRect()[side];
+            if (Math.abs(got - want) > 1) {
+              found.push(`${col}: header ${side} ${want.toFixed(1)} but ${got.toFixed(1)} in "${row.textContent.slice(0, 24)}"`);
+              break;
+            }
+          }
+        }
+        // A cell must not run into the next one.
+        for (const row of rows) {
+          const cells = [...row.querySelectorAll('[data-col]')].map((c) => c.getBoundingClientRect());
+          for (let i = 1; i < cells.length; i += 1) {
+            if (cells[i].left < cells[i - 1].right - 0.5) found.push(`cells overlap in "${row.textContent.slice(0, 24)}"`);
+          }
+        }
+        return found;
+      }, RIGHT);
+      if (problems.length > 0) throw new Error(`recurring columns out of line at ${width}px: ${problems.slice(0, 4).join('; ')}`);
+      if (width !== 1280) await shot(`recurring-${width}`);
+    }
+  } finally {
+    if (original) await page.setViewportSize(original);
+  }
+}
+
 const SPENDING_STEPS = [
   // Hide amounts masks the headline, the insight sentences and the chart axis; then restore.
   { tap: HIDE },
@@ -86,6 +226,11 @@ const SPENDING_STEPS = [
   { tap: '[data-preset="this_month"]' },
   { expectText: 'Spent so far in ' },
 
+  // The running total under the headline has the same crosshair and read-out.
+  { scroll: '[data-testid="running-total"]' },
+  chartReadoutFollowsPointer('[data-testid="running-total"]'),
+  { screenshot: 'running-total-readout' },
+
   // Insights: menu opens and closes, dismiss, undo.
   { scroll: '[data-testid="worth-a-look"]' },
   { tap: '[data-testid="worth-a-look"] >> role=button[name="More options"] >> nth=0' },
@@ -106,17 +251,32 @@ const SPENDING_STEPS = [
   { expectVisible: '[aria-label="Active filters"]' },
   { screenshot: 'category-picked' },
 
-  // Chart: values on tap / hover, and the bar size switch.
+  // Chart: the read-out follows a real mouse on desktop, a tap and a sideways drag on phones, and the arrow keys.
   { scroll: '[data-testid="daily-chart"]' },
-  { tap: '[data-testid="daily-chart"] >> [data-bar] >> nth=2' },
-  { expectVisible: 'role=tooltip >> visible=true' },
-  { screenshot: 'chart-tooltip' },
+  chartReadoutFollowsPointer('[data-testid="daily-chart"]'),
+  { screenshot: 'chart-readout' },
+  chartReadoutFollowsKeyboard('[data-testid="daily-chart"]'),
   { tap: 'role=radio[name="Weeks"]' },
   { expectVisible: 'role=radio[name="Weeks"][checked]' },
   { tap: 'role=radio[name="Days"]' },
   { scroll: '[aria-label="Active filters"]' },
   { tap: '[aria-label="Active filters"] >> role=button >> nth=0' },
   { expectHidden: '[aria-label="Active filters"]' },
+
+  // Recurring: header labels over their columns (desktop, also 1440 and 1920 wide), long names stay inside.
+  { scroll: '[data-testid="savings-finder"]' },
+  recurringColumnsLineUp,
+  { expectText: 'Based on 2 charges' },
+  // A restaurant visited twice was taken for a yearly subscription: say so, it leaves the list and can come back.
+  { tap: 'role=button[name="Review Saffron Garden Kitchen"]' },
+  { expectVisible: '[data-testid="series-review"]' },
+  { tap: 'role=button[name="Not a subscription: hide Saffron Garden Kitchen"]' },
+  { expectHidden: 'role=button[name="Review Saffron Garden Kitchen"]' },
+  { expectText: '1 hidden as not a subscription' },
+  { screenshot: 'not-a-subscription' },
+  { tap: 'role=button[name="Show Saffron Garden Kitchen again"]' },
+  { expectVisible: 'role=button[name="Review Saffron Garden Kitchen"]' },
+  { expectHidden: '[data-testid="hidden-series"]' },
 
   // Recurring: review expands, plan to cancel and undo.
   { scroll: '[data-testid="savings-finder"]' },
@@ -330,10 +490,31 @@ export const ROUTES = [
       { expectHidden: '[data-testid="savings-finder"]' },
       { expectHidden: '[data-testid="worth-a-look"]' },
       { expectVisible: '[data-testid="today-total"]' },
-      { scroll: '[data-bar]' },
-      { tap: '[data-bar] >> nth=5' },
-      { expectVisible: 'role=tooltip >> visible=true' },
+      { scroll: '[data-testid="daily-chart"]' },
+      chartReadoutFollowsPointer('[data-testid="daily-chart"]'),
       { scroll: 'bottom' },
+    ],
+  },
+  {
+    // "Not a subscription" is saved with the dismissed insights: Settings > Restore dismissed insights brings it back.
+    name: 'spending-not-subscription',
+    path: '/dev/app/spending',
+    waitFor: '[data-testid="purchases"]',
+    steps: [
+      { scroll: '[data-testid="savings-finder"]' },
+      { tap: 'role=button[name="Review Saffron Garden Kitchen"]' },
+      { tap: 'role=button[name="Not a subscription: hide Saffron Garden Kitchen"]' },
+      { expectText: '1 hidden as not a subscription' },
+      { tap: 'role=button[name="Settings"] >> visible=true' },
+      { expectUrl: '/dev/app/settings' },
+      { scroll: 'role=button[name="Restore dismissed insights"]' },
+      { tap: 'role=button[name="Restore dismissed insights"]' },
+      { expectText: 'Restored 1 insight.' },
+      { tap: 'role=button[name="Spending"] >> visible=true' },
+      { expectUrl: '/dev/app/spending' },
+      { scroll: '[data-testid="savings-finder"]' },
+      { expectVisible: 'role=button[name="Review Saffron Garden Kitchen"]' },
+      { expectHidden: '[data-testid="hidden-series"]' },
     ],
   },
   { name: 'spending-empty', path: '/dev/app/spending?scenario=empty', waitFor: '[data-testid="spending-empty"]' },

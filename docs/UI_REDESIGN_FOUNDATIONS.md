@@ -204,6 +204,35 @@ import { BarChart, formatChartMoney } from '@/design/charts';
 
 For daily or monthly amounts (values below zero draw as zero). The net worth trend stays on TradingView Lightweight Charts through `TimeSeriesChart`.
 
+### `TimeBarChart`: amounts over time with a crosshair and a read-out
+
+For a time axis where people want to read single days (Spending "Day by day" and its running total). It is TradingView Lightweight Charts, like `TimeSeriesChart`: histogram bars (`variant="histogram"`, the default) or a filled line (`variant="area"`), the previous period as a muted line, a crosshair that follows the pointer, and a read-out row above the plot with the date, both amounts, the difference and a note. `BarChart` stays for small category-style bar charts (the public pages use it).
+
+```tsx
+import { TimeBarChart } from '@/design/charts';
+
+<TimeBarChart
+  ariaLabel="Spending by day"
+  data={days.map((d) => ({ time: d.date, title: d.longDate, value: d.total, compare: d.previous, note: `${d.count} purchases` }))}
+  formatValue={(v) => formatMoney(v, currency)}                       // read-out and table; masked by "hide amounts"
+  formatAxisValue={(v) => formatMoney(v, currency, { whole: true })}  // optional shorter axis labels
+  slot={1}                       // data colour of the main series (resolved for the canvas, follows the theme)
+  seriesLabel="December"
+  compareLabel="November"
+  summary={{ title: 'Dec 1 – Dec 22, 2026', value: total, compare: previousTotal, note: '64 purchases' }}  // shown while nothing is pointed at
+  describeDifference={(value, compare) => ({ text: '$12.40 more', tone: 'loss' })}  // optional wording of the difference
+/>
+```
+
+- Mouse: move over the plot. Touch: tap, or drag sideways (vertical swipes still scroll the page). Keyboard: the chart is focusable; Left / Right / Home / End walk the marks, Escape clears. Each keyboard step is announced, and the same numbers are in a visually hidden table.
+- `time` is a calendar day (`YYYY-MM-DD`), ascending and unique; for week or month buckets pass the bucket's first day and set `customTicks` to print each datum's `label` on the axis.
+- The library draws without animation, so there is nothing extra to do for `prefers-reduced-motion`. Its attribution logo stays on, as on the net worth trend.
+- Tests: jsdom has no canvas. Mock the library with the shared stand-in and drive it from `chartMock` (`moveCrosshair('2026-12-10')`, `series`, `charts`):
+
+```ts
+vi.mock('lightweight-charts', async () => (await import('@/test/lightweightChartsMock')).lightweightChartsModule());
+```
+
 ## Mobile
 
 - `AppLayout`: below `md` the header keeps brand, hide-amounts, theme and account (40px targets) and the pages are in the fixed bottom bar (52px targets). Add `shortLabel` to a nav item whose label is too long for a 360px screen.

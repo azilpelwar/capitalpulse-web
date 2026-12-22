@@ -131,6 +131,92 @@ describe('SavingsFinder', () => {
     expect(screen.getByTestId('savings-summary')).toHaveTextContent('Nothing flagged right now');
   });
 
+  it('says how many charges each series is based on, and shares one column template between header and rows', () => {
+    render(<Harness />);
+    expect(within(screen.getByTestId(`series-${STREAM_ID}`)).getByTestId('series-basis')).toHaveTextContent('Based on 5 charges');
+    expect(within(screen.getByTestId(`series-${CLOUD_ID}`)).getByTestId('series-basis')).toHaveTextContent('Based on 2 charges');
+
+    // Header, list and rows are subgrids of the one table grid (the geometry itself is checked by ui:check).
+    const table = screen.getByTestId('recurring-table');
+    expect(table.className).toContain('lg:grid-cols-[');
+    for (const element of [
+      screen.getByTestId('recurring-header'),
+      screen.getByRole('list', { name: 'Recurring charges' }),
+      screen.getByTestId(`series-${STREAM_ID}`),
+    ]) {
+      expect(table).toContainElement(element);
+      expect(element.className).toContain('lg:grid-cols-subgrid');
+      expect(element.className).not.toContain('lg:grid-cols-[');
+    }
+
+    // A review that lists fewer charges than the series has says so.
+    fireEvent.click(screen.getByRole('button', { name: 'Review Example Stream' }));
+    expect(screen.getByTestId('series-review')).toHaveTextContent('The latest 3 of 5 are listed.');
+  });
+
+  it('offers "Not a subscription" in the review, and lists hidden series with a way back', () => {
+    const onHideSeries = vi.fn();
+    const onRestoreSeries = vi.fn();
+    const all = makeRecurring();
+    const [stream, cloud] = all.recurring as [RecurringSeries, RecurringSeries];
+    const { rerender } = render(
+      <SavingsFinder
+        data={all}
+        openSeriesId={CLOUD_ID}
+        onToggleSeries={vi.fn()}
+        onCancelPlan={vi.fn()}
+        onShowMerchant={vi.fn()}
+        onHideSeries={onHideSeries}
+        onRestoreSeries={onRestoreSeries}
+      />,
+    );
+    expect(screen.queryByTestId('hidden-series')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Not a subscription: hide Example Cloud Storage' }));
+    expect(onHideSeries).toHaveBeenCalledWith(expect.objectContaining({ id: CLOUD_ID }));
+
+    rerender(
+      <SavingsFinder
+        data={{ ...all, recurring: [stream], upcoming: [] }}
+        hiddenSeries={[cloud]}
+        openSeriesId={null}
+        onToggleSeries={vi.fn()}
+        onCancelPlan={vi.fn()}
+        onShowMerchant={vi.fn()}
+        onHideSeries={onHideSeries}
+        onRestoreSeries={onRestoreSeries}
+        hideError="Could not save that. Please try again."
+      />,
+    );
+    const hidden = screen.getByTestId('hidden-series');
+    expect(hidden).toHaveTextContent('1 hidden as not a subscription, left out of the totals.');
+    expect(within(hidden).getByRole('alert')).toHaveTextContent('Could not save that.');
+    fireEvent.click(within(hidden).getByRole('button', { name: 'Show Example Cloud Storage again' }));
+    expect(onRestoreSeries).toHaveBeenCalledWith(expect.objectContaining({ id: CLOUD_ID }));
+  });
+
+  it('still offers the way back when every series is hidden', () => {
+    const all = makeRecurring();
+    render(
+      <SavingsFinder
+        data={{ ...all, recurring: [], upcoming: [], flags: [] }}
+        hiddenSeries={all.recurring}
+        openSeriesId={null}
+        onToggleSeries={vi.fn()}
+        onCancelPlan={vi.fn()}
+        onShowMerchant={vi.fn()}
+        onRestoreSeries={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Nothing else repeats in your purchase history.')).toBeInTheDocument();
+    expect(within(screen.getByTestId('hidden-series')).getAllByRole('button')).toHaveLength(2);
+  });
+
+  it('has no hide action unless the page provides one', () => {
+    render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Review Example Stream' }));
+    expect(screen.queryByRole('button', { name: /Not a subscription/ })).not.toBeInTheDocument();
+  });
+
   it('has an empty state', () => {
     render(<Harness data={makeRecurring({ recurring: [], flags: [], upcoming: [] })} />);
     expect(screen.getByText(/No repeating charges found yet/)).toBeInTheDocument();

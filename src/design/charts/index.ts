@@ -4,6 +4,12 @@ export { BarChart, type BarDatum } from '@/design/charts/BarChart';
 export { Treemap, type TreemapItem, type TreemapTone } from '@/design/charts/Treemap';
 export { squarify, type TreemapRect } from '@/design/charts/treemapLayout';
 export { TimeSeriesChart } from '@/design/charts/TimeSeriesChart';
+export {
+  TimeBarChart,
+  type TimeBarDatum,
+  type TimeBarDifference,
+  type TimeBarSummary,
+} from '@/design/charts/TimeBarChart';
 export { formatIndianCompact } from '@/design/charts/indianAxis';
 export { formatDistinctAxisTicks } from '@/design/charts/axisTicks';
 export {
