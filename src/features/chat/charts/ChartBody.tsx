@@ -1,10 +1,6 @@
-import {
-  AllocationLegend,
-  ALLOCATION_COLORS,
-  BarList,
-  DonutChart,
-  TimeSeriesChart,
-} from '@/design/charts';
+import { BarList, DonutChart, TimeSeriesChart } from '@/design/charts';
+import { createDataColorScale, dataColorVar, type DataSlot } from '@/design/dataColors';
+import { SectorIcon } from '@/design/EntityIcon';
 import { AppIcon } from '@/design/Icons';
 import { getPalette } from '@/design/tokens';
 import type { ChartPayload } from '@/features/chat/contract';
@@ -106,24 +102,35 @@ export function ChartBody({ chart, currency }: ChartBodyProps) {
   }
 
   if (chart.type === 'pie') {
-    const slices = groupPieSlices(points);
+    // Data colours in the order the chart lists its slices; the folded "Other" slice stays neutral grey.
+    const grouped = groupPieSlices(points);
+    const scale = createDataColorScale(grouped.map((slice) => slice.name).filter((name) => name !== 'Other'));
+    const slices = grouped.map((slice) => {
+      const slot: DataSlot = slice.name === 'Other' ? 'other' : scale.slot(slice.name);
+      return { ...slice, slot, color: dataColorVar(slot) };
+    });
+    const total = slices.reduce((sum, slice) => sum + slice.value, 0);
     return (
       <div className="flex flex-col sm:flex-row sm:items-center gap-4 min-w-0">
         <DonutChart
           data={slices}
           valueKey="value"
           nameKey="name"
-          colors={ALLOCATION_COLORS}
           formatValue={(value) => formatChartValue(value, formatOpts)}
           size={160}
         />
-        <AllocationLegend
-          data={slices}
-          valueKey="value"
-          nameKey="name"
-          colors={ALLOCATION_COLORS}
-          formatValue={(value) => formatChartValue(value, formatOpts)}
-        />
+        <ul className="w-full min-w-0 divide-y divide-cp-border">
+          {slices.map((slice, index) => (
+            <li key={`${slice.name}-${index}`} className="flex items-center gap-2 py-1.5 text-[13px]">
+              <SectorIcon name={slice.name} slot={slice.slot} />
+              <span className="min-w-0 flex-1 truncate text-cp-text">{slice.name}</span>
+              <span className="shrink-0 tabular-nums text-cp-muted">{formatChartValue(slice.value, formatOpts)}</span>
+              <span className="w-12 shrink-0 text-right font-medium tabular-nums text-cp-text">
+                {total > 0 ? ((slice.value / total) * 100).toFixed(1) : '0.0'}%
+              </span>
+            </li>
+          ))}
+        </ul>
       </div>
     );
   }
@@ -136,7 +143,7 @@ export function ChartBody({ chart, currency }: ChartBodyProps) {
       return {
         label: point.x,
         value: point.y,
-        color: palette.accent,
+        color: dataColorVar(1),
         secondary: null as string | null,
       };
     }

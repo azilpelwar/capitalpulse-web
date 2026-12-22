@@ -268,6 +268,32 @@ describe('ChartCard', () => {
     expect(document.querySelector('svg')).toBeNull();
   });
 
+  it('masks pie legend, pie total and bar values when amounts are hidden, but keeps names and shares', async () => {
+    const { setAmountsHidden } = await import('@/design/amountVisibility');
+    try {
+      const shown = renderCard(allocationPieChart);
+      expect(screen.getAllByText('$32,000.00').length).toBeGreaterThan(0);
+      expect(screen.getByText('32.0%')).toBeInTheDocument();
+      shown.unmount();
+
+      setAmountsHidden(true);
+      const pie = renderCard(allocationPieChart);
+      expect(pie.container.textContent).not.toMatch(/\d{1,3},\d{3}/);
+      expect(pie.container.textContent).toContain('••••');
+      expect(screen.getAllByText(/Technology/i).length).toBeGreaterThan(0);
+      // A share of the total is not an amount.
+      expect(screen.getByText('32.0%')).toBeInTheDocument();
+      pie.unmount();
+
+      const bar = renderCard(holdingsBarChart);
+      expect(bar.container.textContent).not.toMatch(/\d{1,3},\d{3}/);
+      expect(screen.queryByText('$42,000.00')).toBeNull();
+      expect(screen.getAllByText(/ACME/i).length).toBeGreaterThan(0);
+    } finally {
+      setAmountsHidden(false);
+    }
+  });
+
   it('falls back for unknown type', () => {
     const unknown: ChartPayload = {
       ...netWorthChart,

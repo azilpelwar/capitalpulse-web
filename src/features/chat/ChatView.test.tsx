@@ -145,6 +145,29 @@ describe('ChatView streaming UI', () => {
     });
   });
 
+  it('does not mask the question or the answer prose when amounts are hidden', async () => {
+    const { setAmountsHidden } = await import('@/design/amountVisibility');
+    setAmountsHidden(true);
+    try {
+      renderChat(createMockFetch('text', { chunking: 'burst' }));
+      await userEvent.type(
+        screen.getByPlaceholderText(/ask me about your portfolio/i),
+        'Is $1,234.56 a lot?',
+      );
+      await userEvent.click(screen.getByRole('button', { name: /send/i }));
+
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: /portfolio snapshot/i })).toBeInTheDocument();
+      });
+      // The user's own words stay as typed, in the accent-tinted bubble.
+      const question = screen.getByText('Is $1,234.56 a lot?');
+      expect(question.closest('[class*="bg-cp-accent-soft"]')).not.toBeNull();
+      expect(document.body.textContent).not.toContain('••••');
+    } finally {
+      setAmountsHidden(false);
+    }
+  });
+
   it('shows Connection lost with Retry for connectionDrop', async () => {
     const fetchImpl = createMockFetch('connectionDrop', { chunking: 'burst' });
     renderChat(fetchImpl);
