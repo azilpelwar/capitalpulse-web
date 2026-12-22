@@ -3,6 +3,8 @@
  */
 import { apiRequest } from '@/lib/api/client';
 import type {
+  GmailEmailPreview,
+  GmailFieldMapping,
   GmailReview,
   GmailReviewGroup,
   GmailSelection,
@@ -72,6 +74,27 @@ export async function getGmailReview(): Promise<GmailReview> {
   });
   const body = required(res, "Couldn't load emails to review");
   return { total: body.total ?? 0, groups: Array.isArray(body.groups) ? body.groups : [] };
+}
+
+/** One review email with its candidate fields (fetched from Gmail on request, never stored). */
+export async function getGmailReviewPreview(id: string): Promise<GmailEmailPreview> {
+  const res = await apiRequest<GmailEmailPreview>(`/gmail/review/${encodeURIComponent(id)}/preview`, {
+    fallbackMessage: "Couldn't load this email",
+  });
+  return required(res, "Couldn't load this email");
+}
+
+/** Save which value is which for this sender + subject pattern; the group is re-read. */
+export async function mapGmailReview(
+  id: string,
+  mapping: GmailFieldMapping,
+): Promise<{ parsed: number; remaining: number }> {
+  const res = await apiRequest<{ parsed: number; remaining: number }>(`/gmail/review/${encodeURIComponent(id)}/map`, {
+    method: 'POST',
+    body: mapping,
+    fallbackMessage: "Couldn't save the mapping",
+  });
+  return required(res, "Couldn't save the mapping");
 }
 
 /**
@@ -176,6 +199,8 @@ export const gmailService = {
   syncGmail,
   getGmailReview,
   ignoreGmailReviewGroup,
+  getGmailReviewPreview,
+  mapGmailReview,
   disconnectGmail,
   listSpendingAccounts,
   importStatement,
