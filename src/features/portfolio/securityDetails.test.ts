@@ -8,7 +8,7 @@ import {
   securityKeyOf,
   summarizeSecurity,
   usableLinks,
-} from '@/features/portfolio/holdingDetails';
+} from '@/features/portfolio/securityDetails';
 import type { Holding } from '@/types/portfolio';
 
 const rowsOf = (holdings: Holding[]) => buildRows(holdings, 'CAD', testConvert);

@@ -62,7 +62,7 @@ import { rowTexts } from '@/features/portfolio/holdingsRowText';
 import { planTable } from '@/features/portfolio/holdingsColumns';
 import { useRatesPending } from '@/features/portfolio/useRatesPending';
 import { HoldingDetails } from '@/features/portfolio/HoldingDetails';
-import { rowsOfSecurity, securityKeyOf, summarizeSecurity } from '@/features/portfolio/holdingDetails';
+import { rowsOfSecurity, securityKeyOf, summarizeSecurity } from '@/features/portfolio/securityDetails';
 import type { HoldingRow } from '@/features/portfolio/holdingsModel';
 
 interface HoldingsWorkspaceProps {

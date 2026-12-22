@@ -7,7 +7,7 @@ import { useAskAi } from '@/features/chat/session/askAi';
 import { NO_LINE_REASON, type HoldingSparkline } from '@/hooks/usePortfolioSparklines';
 import type { Holding } from '@/types/portfolio';
 import { formatCurrency } from '@/utils/formatters';
-import { askAboutQuestion, priceChartGeometry, type SecurityDetails } from '@/features/portfolio/holdingDetails';
+import { askAboutQuestion, priceChartGeometry, type SecurityDetails } from '@/features/portfolio/securityDetails';
 import { percent, signedMoney, signedPercent, toneClass, wholeMoney } from '@/features/portfolio/holdingsFormat';
 import { COST_UNKNOWN_HINT, quantityText } from '@/features/portfolio/holdingsRowText';
 import { TodayChange } from '@/features/portfolio/HoldingRowViews';
