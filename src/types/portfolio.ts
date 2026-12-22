@@ -17,7 +17,14 @@ export interface Holding {
   pnl?: number;
   broker?: string;
   institutionName?: string;
+  /** Account inside the institution ("TFSA"); the API sends it for linked accounts. */
+  accountName?: string;
   assetType?: string;
+  /** Sector label. Shown, filtered and grouped on only when the API sends it. */
+  sector?: string | null;
+  /** Today's change of the whole position, in the holding's currency. Null: not known. */
+  dayChange?: number | null;
+  dayChangePercent?: number | null;
   notes?: string;
 }
 

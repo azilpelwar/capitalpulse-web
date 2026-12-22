@@ -1,18 +1,17 @@
-import { useState, useEffect, useRef } from 'react';
+import { useCallback, useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { portfolioService } from '@/services/portfolio';
 import { usePortfolio } from '@/contexts/usePortfolio';
 import { getErrorMessage } from '@/lib/api/errors';
-import HoldingsTable from '@/features/portfolio/HoldingsTable';
 import HoldingForm from '@/features/portfolio/HoldingForm';
-import HoldingsFilters from '@/features/portfolio/HoldingsFilters';
+import { HoldingsWorkspace } from '@/features/portfolio/HoldingsWorkspace';
+import { accountOf } from '@/features/portfolio/holdingsModel';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { PageShell } from '@/design/PageShell';
 import { AppIcon } from '@/design/Icons';
 import EmptyState from '@/components/ui/EmptyState';
-import type { Holding, HoldingInput, HoldingsFilterState } from '@/types/portfolio';
-import { filterAndSortHoldings } from '@/features/portfolio/holdingsSelectors';
+import type { Holding, HoldingInput } from '@/types/portfolio';
 
 const PortfolioPage = () => {
   const { portfolioData, isLoading, error, loadPortfolio, refreshPortfolio } = usePortfolio();
@@ -21,13 +20,6 @@ const PortfolioPage = () => {
   // `?add=1` (from the Get started panel) opens the add form straight away.
   const [showAddForm, setShowAddForm] = useState(() => searchParams.get('add') === '1');
   const [editingHolding, setEditingHolding] = useState<Holding | null>(null);
-  const [filters, setFilters] = useState<HoldingsFilterState>({
-    search: '',
-    assetType: 'All',
-    currency: 'All',
-    sortBy: 'value-desc'
-  });
-  
   const hasLoadedPortfolio = useRef(false);
 
   useEffect(() => {
@@ -59,22 +51,26 @@ const PortfolioPage = () => {
     }
   };
 
-  const handleDeleteHolding = async (symbol: string) => {
-    if (window.confirm(`Are you sure you want to delete ${symbol}?`)) {
-      try {
-        await portfolioService.deleteHolding(symbol);
-        await refreshPortfolio(); // Reload portfolio data
-      } catch (error: unknown) {
-        alert('Failed to delete holding: ' + getErrorMessage(error, ''));
+  const handleDeleteHolding = useCallback(
+    async (symbol: string) => {
+      if (window.confirm(`Are you sure you want to delete ${symbol}?`)) {
+        try {
+          await portfolioService.deleteHolding(symbol);
+          await refreshPortfolio(); // Reload portfolio data
+        } catch (error: unknown) {
+          alert('Failed to delete holding: ' + getErrorMessage(error, ''));
+        }
       }
-    }
-  };
+    },
+    [refreshPortfolio],
+  );
 
-  const handleEditHolding = (holding: Holding) => {
+  const handleEditHolding = useCallback((holding: Holding) => {
     setEditingHolding(holding);
-  };
+  }, []);
 
-  const filteredHoldings = filterAndSortHoldings(portfolioData?.holdings, filters);
+  const holdingsCount = portfolioData?.holdings?.length ?? 0;
+  const accountsCount = new Set((portfolioData?.holdings ?? []).map((h) => accountOf(h).key)).size;
   const hasNoHoldings =
     !isLoading && portfolioData !== null && (portfolioData.holdings?.length ?? 0) === 0;
 
@@ -91,13 +87,18 @@ const PortfolioPage = () => {
     <>
       <PageShell
         title="Holdings"
-        description="Every stock and ETF you own, in its own currency. Add, edit or remove holdings here."
+        description={
+          holdingsCount > 0
+            ? `${holdingsCount} holding${holdingsCount === 1 ? '' : 's'} in ${accountsCount} account${accountsCount === 1 ? '' : 's'}. Filter, group and compare them, or add, edit and remove holdings here.`
+            : 'Every stock and ETF you own. Add, edit or remove holdings here.'
+        }
         actions={
           <>
             {/* LAUNCH-HIDDEN: PortfolioSelector only shows one hardcoded "My Growth Portfolio"; multiple portfolios aren't built. */}
             <Button
               variant="secondary"
               size="sm"
+              className="min-h-10 md:min-h-0"
               onClick={refreshPortfolio}
               disabled={isLoading}
               icon={<AppIcon name="sync" size={16} className={isLoading ? 'animate-spin' : ''} />}
@@ -106,6 +107,7 @@ const PortfolioPage = () => {
             </Button>
             <Button
               size="sm"
+              className="min-h-10 md:min-h-0"
               onClick={() => setShowAddForm(true)}
               icon={<AppIcon name="plus" size={16} color="currentColor" />}
             >
@@ -115,7 +117,9 @@ const PortfolioPage = () => {
         }
       >
         {error && (
-          <Alert variant="error">{error}</Alert>
+          <div className="mb-4">
+            <Alert variant="error">{error}</Alert>
+          </div>
         )}
 
         {hasNoHoldings ? (
@@ -128,12 +132,13 @@ const PortfolioPage = () => {
                 <div className="flex flex-wrap justify-center gap-3">
                   <Button
                     size="sm"
+              className="min-h-10 md:min-h-0"
                     onClick={() => setShowAddForm(true)}
                     icon={<AppIcon name="plus" size={16} color="currentColor" />}
                   >
                     Add your first holding
                   </Button>
-                  <Button size="sm" variant="secondary" onClick={() => navigate('/connections?add=1')}>
+                  <Button size="sm" variant="secondary" className="min-h-10 md:min-h-0" onClick={() => navigate('/connections?add=1')}>
                     Connect an account
                   </Button>
                 </div>
@@ -141,27 +146,12 @@ const PortfolioPage = () => {
             />
           </div>
         ) : (
-        <>
-        <div className="mb-6">
-          <HoldingsFilters
-            filters={filters}
-            onFilterChange={setFilters}
-            totalHoldings={filteredHoldings.length}
-            isLoading={isLoading || portfolioData === null}
-          />
-        </div>
-
-        <div>
-          <HoldingsTable
-            holdings={filteredHoldings}
+          <HoldingsWorkspace
+            holdings={portfolioData === null ? null : portfolioData.holdings}
+            isLoading={isLoading}
             onEdit={handleEditHolding}
             onDelete={handleDeleteHolding}
-            isLoading={isLoading || portfolioData === null}
-            sortBy={filters.sortBy}
-            onSortChange={(sortBy) => setFilters((prev) => ({ ...prev, sortBy }))}
           />
-        </div>
-        </>
         )}
       </PageShell>
 
