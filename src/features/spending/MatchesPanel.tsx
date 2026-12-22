@@ -21,13 +21,13 @@ const QUESTION: Record<SpendingMatch['type'], string> = {
   transfer: 'A move between your own accounts?',
 };
 
-const BUTTON = 'min-h-10 shrink-0 text-xs font-medium text-cp-accent hover:opacity-80 disabled:opacity-50';
+const BUTTON = 'min-h-10 min-w-10 shrink-0 text-xs font-medium text-cp-accent hover:opacity-80 disabled:opacity-50';
 
 function Side({ side }: { side: MatchSide }) {
   return (
-    <span className="block break-words">
+    <span className="mt-1 block break-words sm:mt-0">
       <span className="text-cp-text">{side.description || 'No description'}</span>{' '}
-      <span className="text-xs text-cp-muted">
+      <span className="block text-xs text-cp-muted sm:inline">
         {formatShortDate(side.date)} · {side.account}
       </span>
     </span>
@@ -99,7 +99,7 @@ export function MatchesPanel({ matches, onDecide }: MatchesPanelProps) {
       ) : null}
       {matches.matched.length > 0 ? (
         <details>
-          <summary className="flex min-h-10 cursor-pointer items-center text-sm font-medium text-cp-accent">
+          <summary className="cursor-pointer py-2.5 text-sm font-medium text-cp-accent">
             Matched automatically or by you ({matches.matched.length})
           </summary>
           <ul className="m-0 max-h-96 list-none divide-y divide-cp-border overflow-y-auto p-0" aria-label="Matched">

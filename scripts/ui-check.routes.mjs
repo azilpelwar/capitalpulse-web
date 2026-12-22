@@ -509,6 +509,20 @@ export const ROUTES = [
     waitFor: '[data-testid="purchases"]',
     steps: SPENDING_STEPS,
   },
+  {
+    name: 'spending-matches',
+    path: '/dev/app/spending',
+    waitFor: '[data-testid="matches"]',
+    steps: [
+      { scroll: '[data-testid="matches"]' },
+      { tap: 'text=/Matched automatically or by you/' },
+      { expectVisible: 'role=button[name="Undo match for SAMPLE TRANSIT FARE"]' },
+      { tap: 'role=button[name="Yes, match TRASPASO A AHORRO"]' },
+      { expectHidden: '[data-testid="matches"] >> role=alert' },
+      { scroll: '[data-testid="left-out"]' },
+      { expectVisible: 'role=checkbox[name="Count payments to people as spending"]' },
+    ],
+  },
   // A backend without /spending/period and /spending/recurring: the page falls back to the summary.
   {
     name: 'spending-legacy',
