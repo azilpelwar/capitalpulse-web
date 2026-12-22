@@ -3,7 +3,7 @@
  * (src/agent/handlers/gmail.ts, src/agent/handlers/spendingStatements.ts).
  */
 
-/** An institution id with Gmail senders (backend institutions table). */
+/** An institution id (backend institutions table); every bank and card can be picked. */
 export type GmailBankId = string;
 
 export interface GmailBankOption {
@@ -12,6 +12,8 @@ export interface GmailBankOption {
   country: string;
   /** false: emails are collected but go to the review list until a reader exists. */
   parser: boolean;
+  /** false: no known alert sender; the user finds it in their Gmail after connecting (older backends omit it). */
+  knownSenders?: boolean;
 }
 
 export interface GmailStatus {
@@ -22,6 +24,10 @@ export interface GmailStatus {
   status: 'active' | 'reconnect' | 'error' | null;
   banks: GmailBankId[];
   extraSenders: string[];
+  /** Alert senders the user confirmed per bank (older backends omit it). */
+  bankSenders?: Record<GmailBankId, string[]>;
+  /** Picked banks with no sender to search yet (older backends omit it). */
+  needsSender?: GmailBankId[];
   lastSyncAt: string | null;
   lastSuccessAt: string | null;
   backfill: { status: 'pending' | 'running' | 'done' | 'error'; processed: number };
@@ -36,6 +42,19 @@ export interface GmailStatus {
 export interface GmailSelection {
   banks: GmailBankId[];
   extraSenders: string[];
+  /** Omitted: the server keeps the saved ones for banks still picked. */
+  bankSenders?: Record<GmailBankId, string[]>;
+}
+
+/** A sender found in the user's Gmail for a bank (GET /gmail/senders). */
+export interface GmailSenderSuggestion {
+  address: string;
+  count: number;
+  latestSubject: string;
+  latestAt: string | null;
+  looksLikeAlerts: boolean;
+  /** Already saved for this bank. */
+  selected: boolean;
 }
 
 export function selectionIsEmpty(s: GmailSelection): boolean {

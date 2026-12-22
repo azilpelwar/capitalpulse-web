@@ -10,6 +10,7 @@ const disconnectGmail = vi.fn();
 const updateGmailBanks = vi.fn();
 const getGmailReviewPreview = vi.fn();
 const mapGmailReview = vi.fn();
+const findGmailSenders = vi.fn();
 
 vi.mock('@/services/gmail', () => ({
   gmailService: {
@@ -21,6 +22,7 @@ vi.mock('@/services/gmail', () => ({
     updateGmailBanks: (...a: unknown[]) => updateGmailBanks(...a),
     getGmailReviewPreview: (...a: unknown[]) => getGmailReviewPreview(...a),
     mapGmailReview: (...a: unknown[]) => mapGmailReview(...a),
+    findGmailSenders: (...a: unknown[]) => findGmailSenders(...a),
   },
 }));
 
@@ -176,6 +178,35 @@ describe('GmailSpendingCard', () => {
       }),
     );
     expect(await screen.findByText(/Read 2 email\(s\) as transactions/)).toBeInTheDocument();
+  });
+
+  it('finds the alert sender in Gmail for a bank with no known sender', async () => {
+    getGmailStatus.mockResolvedValue({ ...connected, banks: ['rbc', 'td'], needsSender: ['td'], bankSenders: {} });
+    findGmailSenders.mockResolvedValue([
+      { address: 'alerts@td.example', count: 4, latestSubject: 'TD Alert: purchase', latestAt: null, looksLikeAlerts: true, selected: false },
+      { address: 'offers@td.example', count: 9, latestSubject: 'Offer', latestAt: null, looksLikeAlerts: false, selected: false },
+    ]);
+    updateGmailBanks.mockResolvedValue({ ...connected, banks: ['rbc', 'td'], needsSender: [], bankSenders: { td: ['alerts@td.example'] } });
+    renderCard();
+    await openRow();
+    fireEvent.click(await screen.findByRole('button', { name: 'Find TD alerts in Gmail' }));
+    await waitFor(() => expect(findGmailSenders).toHaveBeenCalledWith('td'));
+    // The alert-like sender is ticked, the marketing one is not.
+    expect(await screen.findByRole('checkbox', { name: /alerts@td\.example/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /offers@td\.example/ })).not.toBeChecked();
+    fireEvent.change(screen.getByLabelText('Search words'), { target: { value: 'td bank' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await waitFor(() => expect(findGmailSenders).toHaveBeenCalledWith('td', 'td bank'));
+    fireEvent.click(await screen.findByRole('button', { name: /Use 1 sender\(s\) for TD/ }));
+    await waitFor(() =>
+      expect(updateGmailBanks).toHaveBeenCalledWith({
+        banks: ['rbc', 'td'],
+        extraSenders: [],
+        bankSenders: { td: ['alerts@td.example'] },
+      }),
+    );
+    expect(await screen.findByText(/TD alert emails are read from the next check/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Find TD alerts in Gmail' })).not.toBeInTheDocument();
   });
 
   it('warns when a bank alert layout seems to have changed', async () => {
