@@ -52,9 +52,9 @@ export function InsightListView({
         className={`flex min-w-0 flex-col rounded-cp-md border border-cp-border bg-cp-card px-4 pb-1 pt-3 sm:px-5 ${className}`}
       >
         <div className="flex min-h-9 items-center justify-between gap-3">
-          <h2 className="m-0 text-base font-medium tracking-tight text-cp-text">
-            {title}
-            <span className="ml-2 text-xs font-normal tabular-nums text-cp-muted" data-testid="insight-count">
+          <h2 className="m-0 flex min-w-0 flex-wrap items-baseline gap-x-2 text-base font-medium tracking-tight text-cp-text">
+            <span className="whitespace-nowrap">{title}</span>
+            <span className="whitespace-nowrap text-xs font-normal tabular-nums text-cp-muted" data-testid="insight-count">
               {shown.length} of {all.length}
             </span>
           </h2>
@@ -63,7 +63,7 @@ export function InsightListView({
               type="button"
               aria-expanded={showAll}
               onClick={() => setShowAll((open) => !open)}
-              className="inline-flex min-h-10 items-center rounded-md bg-transparent text-[13px] font-medium text-cp-accent hover:underline md:min-h-8"
+              className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-md bg-transparent text-[13px] font-medium text-cp-accent hover:underline md:min-h-8"
             >
               {showAll ? 'Show fewer' : 'Show all'}
             </button>

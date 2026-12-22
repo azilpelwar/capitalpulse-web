@@ -99,7 +99,8 @@ export function HoldingsBreakdown({ views, currency, onSelect, limit = BREAKDOWN
                 type="button"
                 aria-pressed={selected}
                 onClick={() => onSelect(view.dimension, item, selected)}
-                className={`flex min-h-10 w-full items-center justify-between gap-3 rounded-lg px-1.5 text-left text-[13px] hover:bg-cp-canvas md:min-h-9 ${
+                title={item.label}
+                className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-1.5 py-1 text-left text-[13px] hover:bg-cp-canvas ${
                   selected ? 'bg-cp-accent-soft' : 'bg-transparent'
                 }`}
               >
@@ -107,12 +108,13 @@ export function HoldingsBreakdown({ views, currency, onSelect, limit = BREAKDOWN
                   {item.icon ?? (
                     <i aria-hidden="true" className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: dataColorVar(item.slot) }} />
                   )}
-                  <span className="truncate">{item.label}</span>
+                  {/* The name over its value: a narrow panel has no room for three columns. */}
+                  <span className="flex min-w-0 flex-col leading-tight">
+                    <span className="truncate">{item.label}</span>
+                    <span className="truncate text-xs tabular-nums text-cp-muted">{wholeMoney(item.value, currency)}</span>
+                  </span>
                 </span>
-                <span className="shrink-0 tabular-nums text-cp-muted">
-                  {wholeMoney(item.value, currency)}
-                  <span className="ml-2 inline-block w-9 text-right font-medium text-cp-text">{percent(share(item), 0)}</span>
-                </span>
+                <span className="shrink-0 font-medium tabular-nums text-cp-text">{percent(share(item), 0)}</span>
               </button>
             </li>
           );

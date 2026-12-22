@@ -93,6 +93,12 @@ function GroupGain({ group, currency }: { group: HoldingGroup; currency: string 
  * subtotal row (name, count, freshness, value, share, today, gain) that folds
  * its holdings away.
  */
+/** "2 h ago", "yesterday", or a date as it is ("Dec 13"). */
+function updatedText(iso: string, now: number): string {
+  const text = formatSyncedAgo(iso, now);
+  return /\d/.test(text.charAt(text.length - 1)) || /^\D+ \d/.test(text) ? text : text.toLowerCase();
+}
+
 export function HoldingsGroups({
   groups,
   layout,
@@ -127,7 +133,7 @@ export function HoldingsGroups({
                 {count}
                 {group.groupBy !== 'currency' && group.currencies.length > 0 ? ` · ${listWords(group.currencies)}` : ''}
                 {group.updatedAt && (
-                  <span data-testid="group-updated"> · updated {formatSyncedAgo(group.updatedAt, now).toLowerCase()}</span>
+                  <span data-testid="group-updated"> · updated {updatedText(group.updatedAt, now)}</span>
                 )}
                 {group.shown && (
                   <span data-testid="group-shown">
