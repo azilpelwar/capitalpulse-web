@@ -7,11 +7,8 @@
  * "Don't show this kind again" remembers). The id changes only when the fact
  * itself changes, e.g. another holding drops below cost.
  */
-import {
-  DOWN_THRESHOLD_PERCENT,
-  normKey,
-  type HoldingRow,
-} from '@/features/portfolio/holdingsModel';
+import { normKey, rowLot, type HoldingRow } from '@/features/portfolio/holdingsModel';
+import { concentrationOf, holdingsDown } from '@/lib/portfolio/portfolioStats';
 
 /** One holding is this much of everything, or more. */
 export const CONCENTRATION_PERCENT = 15;
@@ -30,7 +27,9 @@ export type HoldingsInsightFact =
   | {
       kind: 'holdings_below_cost';
       id: string;
-      /** Worst first. */
+      /** How many holdings (rows) are that far below cost: the "Down more than 10%" quick look. */
+      count: number;
+      /** Their securities, worst first, each symbol once. */
       items: { symbol: string; gainPercent: number }[];
       lossBase: number;
     }
@@ -113,34 +112,33 @@ export function buildHoldingsInsights(
     });
   }
 
-  // 2. Positions well below cost.
-  const below = merged
-    .map((entry) => ({
-      symbol: entry.symbol,
-      gainPercent: entry.costBase > 0 ? ((entry.valueBase - entry.costBase) / entry.costBase) * 100 : 0,
-      lossBase: entry.costBase - entry.valueBase,
-    }))
-    .filter((entry) => entry.gainPercent <= -DOWN_THRESHOLD_PERCENT)
-    .sort((a, b) => a.gainPercent - b.gainPercent || a.symbol.localeCompare(b.symbol));
-  if (below.length > 0) {
+  // 2. Holdings well below cost. Counted by the shared portfolio numbers, so
+  // the count is the one the Overview and the quick look show.
+  const lots = rows.map(rowLot);
+  const down = holdingsDown(lots);
+  if (down.count > 0) {
+    const worst = new Map<string, number>();
+    for (const item of down.items) if (!worst.has(item.symbol)) worst.set(item.symbol, item.gainPercent);
     facts.push({
       kind: 'holdings_below_cost',
-      id: insightId('holdings_below_cost', ...below.map((entry) => entry.symbol).sort()),
-      items: below.map(({ symbol, gainPercent }) => ({ symbol, gainPercent })),
-      lossBase: below.reduce((sum, entry) => sum + entry.lossBase, 0),
+      id: insightId('holdings_below_cost', ...[...down.symbols].sort()),
+      count: down.count,
+      items: [...worst].map(([symbol, gainPercent]) => ({ symbol, gainPercent })),
+      lossBase: down.shortfall,
     });
   }
 
-  // 3. One position is a large part of everything.
-  const top = merged[0];
-  if (top && merged.length > 1 && top.share >= CONCENTRATION_PERCENT) {
+  // 3. One security is a large part of everything (shared numbers again).
+  const concentration = concentrationOf(lots);
+  const top = concentration.largest;
+  if (top && concentration.securities > 1 && top.share >= CONCENTRATION_PERCENT) {
     facts.push({
       kind: 'holdings_concentration',
       id: insightId('holdings_concentration', top.symbol),
       symbol: top.symbol,
       share: top.share,
-      valueBase: top.valueBase,
-      topFiveShare: merged.slice(0, 5).reduce((sum, entry) => sum + entry.share, 0),
+      valueBase: top.value,
+      topFiveShare: concentration.topShare,
     });
   }
 

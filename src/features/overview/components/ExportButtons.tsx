@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import Papa from 'papaparse';
-import { Button } from '@/components/ui/Button';
+import { ActionMenu, type ActionMenuItem } from '@/design/ActionMenu';
 import { AppIcon } from '@/design/Icons';
 import { useDisplayCurrency } from '@/hooks/useDisplayCurrency';
 import { getErrorMessage } from '@/lib/api/errors';
@@ -17,6 +17,12 @@ import { formatBrokerLabel, formatCurrencyCode } from '@/utils/labels';
 interface ExportButtonsProps {
   analyticsData: AnalyticsBundle | null;
   currency?: CurrencyCode;
+  /**
+   * More actions for the same menu, listed after the exports. With these the
+   * button becomes a "More actions" overflow (the phone header); without, it
+   * is the "Export" menu.
+   */
+  extraItems?: readonly ActionMenuItem[];
 }
 
 interface ExportRow {
@@ -34,7 +40,11 @@ interface ExportRow {
   broker: string;
 }
 
-const ExportButtons = ({ analyticsData, currency }: ExportButtonsProps) => {
+/**
+ * Export the holdings as CSV or PDF: one icon button with a menu, so the page
+ * header stays one tidy row.
+ */
+const ExportButtons = ({ analyticsData, currency, extraItems }: ExportButtonsProps) => {
   const { displayCurrency, convertAmount } = useDisplayCurrency(currency);
   const [exporting, setExporting] = useState<'csv' | 'pdf' | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -202,34 +212,27 @@ const ExportButtons = ({ analyticsData, currency }: ExportButtonsProps) => {
     }
   };
 
+  const overflow = (extraItems?.length ?? 0) > 0;
+  const items: ActionMenuItem[] = [
+    { id: 'csv', label: 'Export CSV', icon: <AppIcon name="csv" size={16} color="currentColor" />, onSelect: () => void exportToCSV(), disabled: !!exporting },
+    { id: 'pdf', label: 'Export PDF', icon: <AppIcon name="file" size={16} color="currentColor" />, onSelect: () => void exportToPDF(), disabled: !!exporting },
+    ...(extraItems ?? []),
+  ];
+
   return (
-    <div className="flex flex-col items-end gap-2">
-      <div className="flex gap-2 justify-end flex-wrap">
-        <Button
-          variant="secondary"
-          size="sm"
-          className="min-h-10 sm:min-h-0"
-          onClick={exportToCSV}
-          disabled={!!exporting}
-          loading={exporting === 'csv'}
-          icon={<AppIcon name="csv" size={16} />}
-        >
-          Export CSV
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          className="min-h-10 sm:min-h-0"
-          onClick={exportToPDF}
-          disabled={!!exporting}
-          loading={exporting === 'pdf'}
-          icon={<AppIcon name="file" size={16} />}
-        >
-          Export PDF
-        </Button>
-      </div>
-      {exportError && <p className="text-xs text-cp-loss">{exportError}</p>}
-    </div>
+    <>
+      <ActionMenu
+        label={overflow ? 'More actions' : 'Export'}
+        icon={<AppIcon name={overflow ? 'more' : 'download'} size={18} color="currentColor" />}
+        items={items}
+        busy={!!exporting}
+      />
+      {exportError && (
+        <p role="alert" className="m-0 basis-full text-xs text-cp-loss sm:text-right">
+          {exportError}
+        </p>
+      )}
+    </>
   );
 };
 

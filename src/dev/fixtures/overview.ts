@@ -7,6 +7,9 @@
  *   sectors          every holding carries a sector (the API does not send one yet)
  *   holdings-error   GET /portfolio fails; the page falls back to analytics data
  *   stale            a few prices are out of date
+ *   many             about 190 holdings with a long tail, the same security in several
+ *                    accounts, raw keys, missing account types and unknown cost
+ *                    (`manyHoldings.ts`; also works on the Holdings preview)
  */
 import type { NetWorthHistory } from '@/types/analytics';
 import type { Holding, PortfolioResponse } from '@/types/portfolio';

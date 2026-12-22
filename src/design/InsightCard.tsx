@@ -35,6 +35,10 @@ const iconButtonClass =
 /**
  * One insight: what we noticed, in a sentence, with at most one action and an
  * "Ask AI" link. Quiet card: hairline, no shadow, accent only on the actions.
+ *
+ * Layout: the icon, the title and the controls share the first row; the
+ * sentence and the links run the full width of the card underneath, so a
+ * narrow card stays short.
  */
 export function InsightCard({
   title,
@@ -75,84 +79,87 @@ export function InsightCard({
   return (
     <article
       aria-labelledby={titleId}
-      className={`flex min-w-0 gap-3 rounded-cp-md border border-cp-border bg-cp-card p-4 ${className}`}
+      className={`flex min-w-0 flex-col rounded-cp-md border border-cp-border bg-cp-card p-4 ${
+        // The links bring their own (touch sized) height, so the card needs less room under them.
+        action || askAi ? 'pb-2' : ''
+      } ${className}`}
     >
-      <span
-        aria-hidden="true"
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-cp-accent-soft text-cp-accent"
-      >
-        <AppIcon name={icon} size={16} color="currentColor" />
-      </span>
-
-      <div className="min-w-0 flex-1">
-        <h3 id={titleId} className="m-0 text-sm font-medium leading-5 text-cp-text">
+      {/* Title row: icon, title, controls. The sentence and links below span the whole card. */}
+      <div className="flex min-w-0 items-start gap-3">
+        <span
+          aria-hidden="true"
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-cp-accent-soft text-cp-accent"
+        >
+          <AppIcon name={icon} size={15} color="currentColor" />
+        </span>
+        <h3 id={titleId} className="m-0 min-w-0 flex-1 py-1 text-sm font-medium leading-5 text-cp-text">
           {title}
         </h3>
-        <p className="m-0 mt-0.5 text-[13px] leading-5 text-cp-muted">{sentence}</p>
-        {(action || askAi) && (
-          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
-            {action &&
-              (action.to ? (
-                <Link to={action.to} onClick={action.onClick} className={linkClass}>
-                  {action.label}
-                </Link>
-              ) : (
-                <button type="button" onClick={action.onClick} className={`${linkClass} bg-transparent p-0`}>
-                  {action.label}
+        {(onMute || onDismiss) && (
+          <div className="-my-1.5 -mr-1.5 flex shrink-0 items-start md:-my-0.5">
+            {onMute && (
+              <div ref={menuRef} className="relative">
+                <button
+                  ref={menuButtonRef}
+                  type="button"
+                  aria-label="More options"
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  aria-controls={menuOpen ? menuId : undefined}
+                  onClick={() => setMenuOpen((open) => !open)}
+                  className={iconButtonClass}
+                >
+                  <AppIcon name="more" size={16} color="currentColor" />
                 </button>
-              ))}
-            {askAi && (
-              <Link to={chatPrefillHref(askAi)} className={linkClass}>
-                {askAiLabel}
-              </Link>
+                {menuOpen && (
+                  <div
+                    id={menuId}
+                    role="menu"
+                    className="absolute right-0 top-full z-20 mt-1 min-w-[13rem] rounded-cp border border-cp-border bg-cp-card p-1"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      autoFocus
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onMute();
+                      }}
+                      className="flex min-h-10 w-full items-center gap-2 whitespace-nowrap md:min-h-9 rounded-lg bg-transparent px-2.5 text-left text-[13px] text-cp-text hover:bg-cp-canvas"
+                    >
+                      <AppIcon name="mute" size={15} color="currentColor" className="text-cp-muted" />
+                      Don&apos;t show this kind again
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+            {onDismiss && (
+              <button type="button" aria-label="Dismiss" onClick={onDismiss} className={iconButtonClass}>
+                <AppIcon name="close" size={16} color="currentColor" />
+              </button>
             )}
           </div>
         )}
       </div>
 
-      {(onMute || onDismiss) && (
-        <div className="-mr-1.5 -mt-1.5 flex shrink-0 items-start">
-          {onMute && (
-            <div ref={menuRef} className="relative">
-              <button
-                ref={menuButtonRef}
-                type="button"
-                aria-label="More options"
-                aria-haspopup="menu"
-                aria-expanded={menuOpen}
-                aria-controls={menuOpen ? menuId : undefined}
-                onClick={() => setMenuOpen((open) => !open)}
-                className={iconButtonClass}
-              >
-                <AppIcon name="more" size={16} color="currentColor" />
+      <p className="m-0 mt-1.5 text-[13px] leading-5 text-cp-muted">{sentence}</p>
+      {(action || askAi) && (
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-0">
+          {action &&
+            (action.to ? (
+              <Link to={action.to} onClick={action.onClick} className={linkClass}>
+                {action.label}
+              </Link>
+            ) : (
+              <button type="button" onClick={action.onClick} className={`${linkClass} bg-transparent p-0`}>
+                {action.label}
               </button>
-              {menuOpen && (
-                <div
-                  id={menuId}
-                  role="menu"
-                  className="absolute right-0 top-full z-20 mt-1 min-w-[13rem] rounded-cp border border-cp-border bg-cp-card p-1"
-                >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    autoFocus
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onMute();
-                    }}
-                    className="flex min-h-10 w-full items-center gap-2 whitespace-nowrap md:min-h-9 rounded-lg bg-transparent px-2.5 text-left text-[13px] text-cp-text hover:bg-cp-canvas"
-                  >
-                    <AppIcon name="mute" size={15} color="currentColor" className="text-cp-muted" />
-                    Don&apos;t show this kind again
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-          {onDismiss && (
-            <button type="button" aria-label="Dismiss" onClick={onDismiss} className={iconButtonClass}>
-              <AppIcon name="close" size={16} color="currentColor" />
-            </button>
+            ))}
+          {askAi && (
+            <Link to={chatPrefillHref(askAi)} className={linkClass}>
+              {askAiLabel}
+            </Link>
           )}
         </div>
       )}

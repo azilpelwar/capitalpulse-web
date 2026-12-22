@@ -7,10 +7,18 @@ import type { Allocation, Performance } from '@/types/analytics';
 import type { ConvertAmount } from '@/types/currency';
 import type { Holding } from '@/types/portfolio';
 import { convertAllocationForDisplay } from '@/utils/currencyTotals';
-import { formatAllocationLabel, formatBrokerLabel } from '@/utils/labels';
+import { describeAccountType, formatAllocationLabel, formatBrokerLabel, humanizeLabel } from '@/utils/labels';
+import { costKnown, securityKey, type Lot } from '@/lib/portfolio/portfolioStats';
 
-/** Fields `GET /portfolio` sends that the shared `Holding` type does not list. */
-export type OverviewHolding = Holding & {
+/**
+ * A holding as `GET /portfolio` sends it. Cost and gain can be null: the API
+ * sends `costKnown: false` with null cost fields for a holding whose cost it
+ * does not know (older servers always send numbers).
+ */
+export type OverviewHolding = Omit<Holding, 'totalInvested' | 'averagePurchasePrice' | 'pnl'> & {
+  totalInvested?: number | null;
+  averagePurchasePrice?: number | null;
+  pnl?: number | null;
   /** The holding's move today, in its own currency. */
   dayChange?: number | null;
   dayChangePercent?: number | null;
@@ -24,7 +32,7 @@ export type OverviewHolding = Holding & {
 
 /** One security, summed over every account that holds it. Money is in the display currency. */
 export interface Position {
-  /** Symbol plus native currency: unique per security. */
+  /** Symbol plus native currency: unique per security (`securityKey`). */
   id: string;
   symbol: string;
   name: string | null;
@@ -32,10 +40,16 @@ export interface Position {
   /** The currency the security is held in. */
   currency: string;
   value: number;
+  /** Cost of the lots whose cost is known (0 when none is). */
   invested: number;
-  pnl: number;
-  /** Null when nothing was invested (no cost on record). */
+  /** Gain over the lots whose cost is known. Null: the cost of no lot is known. */
+  pnl: number | null;
+  /** Null when nothing was invested or the cost is not known. */
   pnlPercent: number | null;
+  /** False when the cost of no lot is known. Missing means known. */
+  costKnown?: boolean;
+  /** How many holdings (accounts) make up the position. */
+  lots?: number;
   /** Null when today's move is not known for any lot. */
   dayChange: number | null;
   dayChangePercent: number | null;
@@ -62,6 +76,81 @@ function nativeInvested(holding: OverviewHolding): number {
   return 0;
 }
 
+/**
+ * Cost and gain of one holding in its own currency, or null when the cost is
+ * not known: the API said so (`costKnown: false`), or sent no cost at all.
+ */
+function nativeCost(holding: OverviewHolding, value: number): { invested: number; pnl: number } | null {
+  if (holding.costKnown === false) return null;
+  const hasCost =
+    finite(holding.totalInvested) || (finite(holding.averagePurchasePrice) && finite(holding.shares));
+  if (!hasCost) return null;
+  const invested = nativeInvested(holding);
+  return { invested, pnl: finite(holding.pnl) ? holding.pnl : value - invested };
+}
+
+interface HoldingLot extends Lot {
+  holding: OverviewHolding;
+  dayChange: number | null;
+}
+
+/** One lot per holding that has a symbol, money in the display currency. */
+function toLots(
+  holdings: readonly OverviewHolding[],
+  displayCurrency: string,
+  convertAmount: ConvertAmount,
+): HoldingLot[] {
+  const lots: HoldingLot[] = [];
+  for (const holding of holdings) {
+    const symbol = String(holding.symbol ?? '').trim();
+    if (!symbol) continue;
+    const currency = String(holding.currency || 'USD').toUpperCase();
+    const toDisplay = (amount: number) => convertAmount(amount, currency, displayCurrency);
+    const valueNative = nativeValue(holding);
+    const cost = nativeCost(holding, valueNative);
+    const dayNative = nativeDayChange(holding, valueNative);
+    lots.push({
+      holding,
+      symbol,
+      currency,
+      value: toDisplay(valueNative),
+      cost: cost ? toDisplay(cost.invested) : null,
+      gain: cost ? toDisplay(cost.pnl) : null,
+      dayChange: dayNative == null ? null : toDisplay(dayNative),
+    });
+  }
+  return lots;
+}
+
+/**
+ * The holdings as lots for the shared portfolio numbers
+ * (`@/lib/portfolio/portfolioStats`): one per holding, in the display currency.
+ */
+export function buildLots(
+  holdings: readonly OverviewHolding[],
+  displayCurrency: string,
+  convertAmount: ConvertAmount,
+): Lot[] {
+  return toLots(holdings, displayCurrency, convertAmount).map(({ symbol, currency, value, cost, gain }) => ({
+    symbol,
+    currency,
+    value,
+    cost,
+    gain,
+  }));
+}
+
+/** Lots for code that only has positions (tests, the analytics fallback): one per position. */
+export function lotsFromPositions(positions: readonly Position[]): Lot[] {
+  return positions.map((position) => ({
+    symbol: position.symbol,
+    currency: position.currency,
+    value: position.value,
+    cost: position.costKnown === false || position.pnl == null ? null : position.invested,
+    gain: position.costKnown === false ? null : position.pnl,
+  }));
+}
+
 /** Today's move of one lot in its own currency, or null when the API did not say. */
 function nativeDayChange(holding: OverviewHolding, value: number): number | null {
   if (finite(holding.dayChange)) return holding.dayChange;
@@ -74,7 +163,9 @@ function nativeDayChange(holding: OverviewHolding, value: number): number | null
 /** Where a holding sits, in the words the rest of the app uses. */
 export function holdingAccountLabel(holding: OverviewHolding): string {
   const institution = holding.institutionName?.trim();
-  if (institution) return institution;
+  if (institution) return humanizeLabel(institution);
+  // A holding typed in by hand has no institution: say so rather than print the key.
+  if (String(holding.broker ?? '').trim().toLowerCase() === 'manual') return 'Added by hand';
   const broker = formatBrokerLabel(holding.broker);
   return broker || 'Other';
 }
@@ -91,55 +182,53 @@ export function buildPositions(
   convertAmount: ConvertAmount,
 ): Position[] {
   const bySecurity = new Map<string, Position>();
+  const lots = toLots(holdings, displayCurrency, convertAmount);
 
-  for (const holding of holdings) {
-    const symbol = String(holding.symbol ?? '').trim();
-    if (!symbol) continue;
-    const currency = String(holding.currency || 'USD').toUpperCase();
-    const toDisplay = (amount: number) => convertAmount(amount, currency, displayCurrency);
-
-    const valueNative = nativeValue(holding);
-    const investedNative = nativeInvested(holding);
-    const pnlNative = finite(holding.pnl) ? holding.pnl : valueNative - investedNative;
-    const dayNative = nativeDayChange(holding, valueNative);
-
-    const id = `${symbol.toUpperCase()}|${currency}`;
+  for (const lot of lots) {
+    const { holding } = lot;
+    const id = securityKey(lot.symbol, lot.currency);
     const account = holdingAccountLabel(holding);
-    const existing = bySecurity.get(id);
-    if (existing) {
-      existing.value += toDisplay(valueNative);
-      existing.invested += toDisplay(investedNative);
-      existing.pnl += toDisplay(pnlNative);
-      if (dayNative != null) existing.dayChange = (existing.dayChange ?? 0) + toDisplay(dayNative);
-      if (!existing.accounts.includes(account)) existing.accounts.push(account);
-      existing.name ??= holding.companyName?.trim() || null;
-      existing.logoUrl ??= holding.logoUrl ?? null;
-      existing.sector ??= cleanSector(holding.sector);
-    } else {
-      bySecurity.set(id, {
+    const position =
+      bySecurity.get(id) ??
+      ({
         id,
-        symbol,
-        name: holding.companyName?.trim() || null,
-        logoUrl: holding.logoUrl ?? null,
-        currency,
-        value: toDisplay(valueNative),
-        invested: toDisplay(investedNative),
-        pnl: toDisplay(pnlNative),
+        symbol: lot.symbol,
+        name: null,
+        logoUrl: null,
+        currency: lot.currency,
+        value: 0,
+        invested: 0,
+        pnl: null,
         pnlPercent: null,
-        dayChange: dayNative == null ? null : toDisplay(dayNative),
+        costKnown: false,
+        lots: 0,
+        dayChange: null,
         dayChangePercent: null,
         share: 0,
-        accounts: [account],
-        sector: cleanSector(holding.sector),
-      });
+        accounts: [],
+        sector: null,
+      } satisfies Position);
+    position.value += lot.value;
+    if (costKnown(lot)) {
+      position.costKnown = true;
+      position.invested += lot.cost as number;
+      position.pnl = (position.pnl ?? 0) + (lot.gain as number);
     }
+    position.lots = (position.lots ?? 0) + 1;
+    if (lot.dayChange != null) position.dayChange = (position.dayChange ?? 0) + lot.dayChange;
+    if (!position.accounts.includes(account)) position.accounts.push(account);
+    position.name ??= holding.companyName?.trim() || null;
+    position.logoUrl ??= holding.logoUrl ?? null;
+    position.sector ??= cleanSector(holding.sector);
+    bySecurity.set(id, position);
   }
 
   const positions = [...bySecurity.values()];
   const total = positions.reduce((sum, position) => sum + Math.max(0, position.value), 0);
   for (const position of positions) {
     position.share = total > 0 ? (Math.max(0, position.value) / total) * 100 : 0;
-    position.pnlPercent = position.invested > 0 ? (position.pnl / position.invested) * 100 : null;
+    position.pnlPercent =
+      position.pnl != null && position.invested > 0 ? (position.pnl / position.invested) * 100 : null;
     if (position.dayChange != null) {
       const before = position.value - position.dayChange;
       position.dayChangePercent = before > 0 ? (position.dayChange / before) * 100 : null;
@@ -202,11 +291,12 @@ export function positionsFromAnalytics(
 
   return [...bySecurity.values()]
     .map((position) => {
-      const invested = position.value - position.pnl;
+      const pnl = position.pnl ?? 0;
+      const invested = position.value - pnl;
       return {
         ...position,
         invested,
-        pnlPercent: position.pnlPercent ?? (invested > 0 ? (position.pnl / invested) * 100 : null),
+        pnlPercent: position.pnlPercent ?? (invested > 0 ? (pnl / invested) * 100 : null),
         share: shareOf(position.value),
       };
     })
@@ -217,9 +307,54 @@ export function totalValue(positions: readonly Position[]): number {
   return positions.reduce((sum, position) => sum + Math.max(0, position.value), 0);
 }
 
-/** Combined share of the `count` largest positions. */
+/**
+ * Combined share of the `count` largest positions. Positions are securities,
+ * so this is the same number as `concentrationOf(lots).topShare`.
+ */
 export function topShare(positions: readonly Position[], count: number): number {
   return positions.slice(0, count).reduce((sum, position) => sum + position.share, 0);
+}
+
+// ---------------------------------------------------------------- holdings map
+
+/** How small a map box may get before it is left to the summary line, and how many boxes fit. */
+export const MAP_RULES = {
+  /** A box needs about this many square pixels to print a symbol. */
+  minTileArea: 52 * 42,
+  /** One box per this many square pixels of map, at most. */
+  areaPerTile: 64 * 52,
+  /** Always draw this many when there are that many, however small. */
+  minTiles: 6,
+  /** Never more than this, however wide the screen. */
+  maxTiles: 72,
+  /** Used until the map has been measured. */
+  unmeasuredTiles: 24,
+} as const;
+
+/**
+ * How many of the largest positions get their own box in a map of the given
+ * size: as many as stay legible, so a wide screen shows more than a phone.
+ * `values` are the positions' values, largest first. Boxes share the map among
+ * themselves (the rest is summarised under the map, not drawn as a box), so a
+ * box's area is its share of the boxes drawn.
+ */
+export function mapTileCount(values: readonly number[], width: number, height: number, cap?: number): number {
+  const positive = values.filter((value) => value > 0);
+  if (cap != null) return Math.min(positive.length, Math.max(0, Math.floor(cap)));
+  if (!(width > 0) || !(height > 0)) return Math.min(positive.length, MAP_RULES.unmeasuredTiles);
+  const area = width * height;
+  const most = Math.min(MAP_RULES.maxTiles, Math.max(MAP_RULES.minTiles, Math.floor(area / MAP_RULES.areaPerTile)));
+  let drawn = 0;
+  let count = 0;
+  for (const value of positive) {
+    if (count >= most) break;
+    const tileArea = (value / (drawn + value)) * area;
+    if (count >= MAP_RULES.minTiles && tileArea < MAP_RULES.minTileArea) break;
+    drawn += value;
+    count += 1;
+  }
+  // Leaving out a single position saves nothing: draw it.
+  return positive.length - count === 1 && count < MAP_RULES.maxTiles ? count + 1 : count;
 }
 
 // ---------------------------------------------------------------- movers
@@ -243,6 +378,8 @@ export function buildMovers(positions: readonly Position[], period: MoverPeriod,
   for (const position of positions) {
     const amount = period === 'today' ? position.dayChange : position.pnl;
     const percent = period === 'today' ? position.dayChangePercent : position.pnlPercent;
+    // "All time" needs a cost: a holding with unknown cost has no gain to rank.
+    if (period === 'all' && position.costKnown === false) continue;
     if (amount == null || !Number.isFinite(amount) || amount === 0) continue;
     moves.push({ position, amount, percent });
   }
@@ -276,6 +413,8 @@ export interface SplitRow {
   value: number;
   /** 0 to 100. */
   percent: number;
+  /** One sentence explaining the row, when its label needs it. */
+  note?: string;
 }
 
 export interface Split {
@@ -286,8 +425,15 @@ export interface Split {
 /** Name used for securities with no sector on record. */
 export const UNCLASSIFIED_SECTOR = 'Unclassified';
 
-function toRows(entries: readonly { key: string; label: string; value: number }[]): SplitRow[] {
-  const positive = entries.filter((entry) => entry.value > 0);
+function toRows(entries: readonly { key: string; label: string; value: number; note?: string }[]): SplitRow[] {
+  // Two raw keys can mean the same thing ("TFSA" and "tfsa", null and "unknown"): one row per key.
+  const merged = new Map<string, { key: string; label: string; value: number; note?: string }>();
+  for (const entry of entries) {
+    const existing = merged.get(entry.key);
+    if (existing) existing.value += entry.value;
+    else merged.set(entry.key, { ...entry });
+  }
+  const positive = [...merged.values()].filter((entry) => entry.value > 0);
   const total = positive.reduce((sum, entry) => sum + entry.value, 0);
   return positive
     .map((entry) => ({ ...entry, percent: total > 0 ? (entry.value / total) * 100 : 0 }))
@@ -301,7 +447,9 @@ export function sectorRows(positions: readonly Position[]): SplitRow[] {
     const sector = position.sector ?? UNCLASSIFIED_SECTOR;
     totals.set(sector, (totals.get(sector) ?? 0) + Math.max(0, position.value));
   }
-  return toRows([...totals.entries()].map(([sector, value]) => ({ key: sector, label: sector, value })));
+  return toRows(
+    [...totals.entries()].map(([sector, value]) => ({ key: sector, label: humanizeLabel(sector), value })),
+  );
 }
 
 /**
@@ -346,9 +494,9 @@ export function buildSplits(
   add(
     'account',
     toRows(
+      // The type is whatever the API sends; a missing one is "Other accounts", never a guess.
       (converted?.byAccountType ?? []).map((row) => ({
-        key: String(row.type),
-        label: formatAllocationLabel(row.type, 'type'),
+        ...describeAccountType(row.type),
         value: row.value || 0,
       })),
     ),
@@ -376,10 +524,12 @@ export function foldRows(rows: readonly SplitRow[], limit: number): { rows: Spli
 export interface GainRow {
   key: string;
   label: string;
-  /** Gain in the display currency. */
+  /** Gain in the display currency, over the holdings whose cost is known. */
   gain: number;
-  /** Money put in, in the display currency. */
+  /** Money put in, in the display currency (known cost only). */
   invested: number;
+  /** Holdings left out of `gain` because their cost is not known. */
+  unknownCostCount?: number;
   /** Null when nothing was invested. */
   returnPercent: number | null;
   holdingsCount: number;
@@ -400,7 +550,7 @@ export function gainByCurrency(
       const invested = convertAmount(row.invested || 0, currency, displayCurrency);
       return {
         key: currency,
-        label: currency,
+        label: formatAllocationLabel(currency, 'currency'),
         gain,
         invested,
         returnPercent: returnOf(gain, invested),
@@ -417,16 +567,17 @@ export function gainByAccount(
   convertAmount: ConvertAmount,
 ): GainRow[] {
   const groups = new Map<string, GainRow>();
-  for (const holding of holdings) {
-    if (!String(holding.symbol ?? '').trim()) continue;
-    const currency = String(holding.currency || 'USD').toUpperCase();
-    const label = holdingAccountLabel(holding);
-    const value = nativeValue(holding);
-    const invested = nativeInvested(holding);
-    const pnl = finite(holding.pnl) ? holding.pnl : value - invested;
-    const row = groups.get(label) ?? { key: label, label, gain: 0, invested: 0, returnPercent: null, holdingsCount: 0 };
-    row.gain += convertAmount(pnl, currency, displayCurrency);
-    row.invested += convertAmount(invested, currency, displayCurrency);
+  for (const lot of toLots(holdings, displayCurrency, convertAmount)) {
+    const label = holdingAccountLabel(lot.holding);
+    const row =
+      groups.get(label) ??
+      ({ key: label, label, gain: 0, invested: 0, returnPercent: null, holdingsCount: 0, unknownCostCount: 0 } satisfies GainRow);
+    if (costKnown(lot)) {
+      row.gain += lot.gain as number;
+      row.invested += lot.cost as number;
+    } else {
+      row.unknownCostCount = (row.unknownCostCount ?? 0) + 1;
+    }
     row.holdingsCount += 1;
     groups.set(label, row);
   }

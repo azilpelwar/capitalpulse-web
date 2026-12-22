@@ -20,6 +20,20 @@ function renderCard(props: Partial<Parameters<typeof InsightCard>[0]> = {}) {
 afterEach(() => setAmountsHidden(false));
 
 describe('InsightCard', () => {
+  it('keeps the controls on the title row and gives the sentence and links the full width', () => {
+    renderCard({ action: { label: 'See them', to: '/portfolio' }, askAi: 'Why?', onDismiss: () => {}, onMute: () => {} });
+    const card = screen.getByRole('article');
+    const titleRow = screen.getByRole('heading', { level: 3 }).parentElement as HTMLElement;
+    // Title row: icon, title, menu and dismiss.
+    expect(titleRow).toContainElement(screen.getByRole('button', { name: 'More options' }));
+    expect(titleRow).toContainElement(screen.getByRole('button', { name: 'Dismiss' }));
+    // The sentence and the links are children of the card itself, not of a column beside the icon.
+    const sentence = screen.getByText(/Together they are worth/);
+    expect(sentence.parentElement).toBe(card);
+    expect(titleRow).not.toContainElement(sentence);
+    expect(screen.getByRole('link', { name: 'See them' }).parentElement?.parentElement).toBe(card);
+  });
+
   it('shows the title and the sentence', () => {
     renderCard();
     expect(screen.getByRole('article', { name: 'Top 5 holdings are 41% of the total' })).toBeInTheDocument();

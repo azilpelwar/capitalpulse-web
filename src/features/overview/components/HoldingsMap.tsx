@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Treemap, type TreemapItem } from '@/design/charts';
 import { Segmented } from '@/design/Segmented';
 import { CardNote, OverviewCard, SEGMENTED_TOUCH } from '@/features/overview/components/OverviewCard';
@@ -8,15 +9,27 @@ import {
   formatSignedMoney,
   formatSignedPercent,
 } from '@/features/overview/overviewFormat';
-import type { MoverPeriod, Position } from '@/features/overview/overviewModel';
+import { mapTileCount, type MoverPeriod, type Position } from '@/features/overview/overviewModel';
+import { holdingsHref } from '@/features/overview/overviewInsights';
+import { useElementWidth } from '@/hooks/useElementWidth';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 
 interface HoldingsMapProps {
-  /** Positions in the display currency, largest first. */
+  /** Positions (securities) in the display currency, largest first. */
   positions: readonly Position[];
   currency: string;
-  /** Largest tiles drawn on their own; the rest become one "+N more" tile. */
+  /**
+   * How many holdings (one per account) the positions add up. When it differs
+   * from the number of positions the card says so, since the map draws securities.
+   */
+  holdingsCount?: number;
+  /** Fixed number of boxes. By default as many as stay legible at the map's width. */
   maxTiles?: number;
 }
+
+/** The map is taller where it has a wide card to itself beside it, so more boxes stay legible. */
+const MAP_HEIGHT = { phone: 360, wide: 400 } as const;
+const WIDE_SCREEN = '(min-width: 1024px)';
 
 /** |percent| where the tint steps up, per period. */
 const CHANGE_STEPS: Record<MoverPeriod, readonly [number, number]> = { today: [1, 3], all: [10, 30] };
@@ -26,28 +39,49 @@ const LEGEND_STRENGTHS = [18, 34, 54] as const;
 const swatch = (color: string, strength: number) => `color-mix(in srgb, ${color} ${strength}%, var(--cp-card))`;
 
 /**
- * Holdings map: box size is the holding's share of the investments, colour is
+ * Holdings map: box size is the security's share of the investments, colour is
  * its move (today, or since it was bought). Tap or hover a box for the detail.
+ *
+ * It draws as many of the largest securities as stay legible at its width.
+ * The rest is one line under the map with its count and share, and a link to
+ * the full list. The same security in several accounts is one box, so the
+ * line also says how many holdings the boxes stand for.
  */
-export function HoldingsMap({ positions, currency, maxTiles = 24 }: HoldingsMapProps) {
+export function HoldingsMap({ positions, currency, holdingsCount, maxTiles }: HoldingsMapProps) {
   const hasToday = positions.some((position) => position.dayChangePercent != null);
   const [picked, setPicked] = useState<MoverPeriod | null>(null);
   const period: MoverPeriod = picked ?? (hasToday ? 'today' : 'all');
+  const mapRef = useRef<HTMLDivElement>(null);
+  const width = useElementWidth(mapRef);
+  const height = useMediaQuery(WIDE_SCREEN, false) ? MAP_HEIGHT.wide : MAP_HEIGHT.phone;
 
   const shown = positions.filter((position) => position.value > 0);
-  const head = shown.slice(0, maxTiles);
-  const rest = shown.slice(maxTiles);
+  const tileCount = mapTileCount(
+    shown.map((position) => position.value),
+    width,
+    height,
+    maxTiles,
+  );
+  const head = shown.slice(0, tileCount);
+  const rest = shown.slice(tileCount);
+  const restShare = rest.reduce((sum, position) => sum + position.share, 0);
+  const restValue = rest.reduce((sum, position) => sum + position.value, 0);
+  const holdings = holdingsCount ?? positions.reduce((sum, position) => sum + (position.lots ?? 1), 0);
+  const merged = holdings !== positions.length;
 
   // Not memoised: the labels hold money and must follow "hide amounts".
   const items: TreemapItem[] = head.map((position) => {
     const percent = period === 'today' ? position.dayChangePercent : position.pnlPercent;
     const amount = period === 'today' ? position.dayChange : position.pnl;
+    const costUnknown = period === 'all' && position.costKnown === false;
+    const accounts = position.lots ?? 1;
     return {
       id: position.id,
       value: position.value,
       label: position.symbol,
       sublabel:
         percent == null ? formatShare(position.share) : `${formatShare(position.share)} · ${formatSignedPercent(percent)}`,
+      sublabelShort: formatShare(position.share),
       tone: percent == null ? { kind: 'neutral' } : { kind: 'change', percent },
       logoUrl: position.logoUrl,
       tooltip: (
@@ -55,33 +89,34 @@ export function HoldingsMap({ positions, currency, maxTiles = 24 }: HoldingsMapP
           {position.name && <span className="block truncate">{position.name}</span>}
           <span className="block tabular-nums">
             {formatMoney(position.value, currency)}
-            {amount != null && ` · ${formatSignedMoney(amount, currency)} ${period === 'today' ? 'today' : 'since bought'}`}
+            {costUnknown
+              ? ' · Cost unknown'
+              : amount != null &&
+                ` · ${formatSignedMoney(amount, currency)} ${period === 'today' ? 'today' : 'since bought'}`}
           </span>
+          {accounts > 1 && <span className="block">In {accounts} accounts</span>}
         </>
       ),
     };
   });
-  if (rest.length > 0) {
-    const restShare = rest.reduce((sum, position) => sum + position.share, 0);
-    const restValue = rest.reduce((sum, position) => sum + position.value, 0);
-    items.push({
-      id: '__more__',
-      value: restValue,
-      label: `+${rest.length} more`,
-      sublabel: formatShare(restShare),
-      tone: { kind: 'neutral' },
-      tooltip: <span className="block tabular-nums">{formatMoney(restValue, currency)}</span>,
-    });
-  }
+
+  const allLink = (
+    <Link
+      to={holdingsHref()}
+      className="inline-flex min-h-10 items-center rounded-md font-medium text-cp-accent hover:underline"
+    >
+      {holdings === 1 ? 'See the holding' : `See all ${holdings} holdings`}
+    </Link>
+  );
 
   const [low, high] = CHANGE_STEPS[period];
 
   return (
     <OverviewCard
       title="Holdings map"
-      hint={`Box size is the holding's share of your investments. Colour is its move ${
+      hint={`Box size is the share of your investments. Colour is the move ${
         period === 'today' ? 'today' : 'since you bought it'
-      }.`}
+      }.${merged ? ' A security held in several accounts is one box.' : ''}`}
       actions={
         hasToday && (
           <Segmented
@@ -101,7 +136,14 @@ export function HoldingsMap({ positions, currency, maxTiles = 24 }: HoldingsMapP
         <CardNote>No holdings to map yet.</CardNote>
       ) : (
         <>
-          <Treemap ariaLabel="Holdings by share of investments" items={items} height={320} changeSteps={[low, high]} />
+          <div ref={mapRef} className="min-w-0">
+            <Treemap
+              ariaLabel="Holdings by share of investments"
+              items={items}
+              height={height}
+              changeSteps={[low, high]}
+            />
+          </div>
           <div className="flex items-center gap-1.5 text-[11px] text-cp-muted" data-testid="map-legend">
             <span>−{high}%</span>
             {[...LEGEND_STRENGTHS].reverse().map((strength) => (
@@ -121,8 +163,29 @@ export function HoldingsMap({ positions, currency, maxTiles = 24 }: HoldingsMapP
               />
             ))}
             <span>+{high}%</span>
-            <span className="ml-auto [@media(hover:hover)]:hidden">Tap a box for detail</span>
+            <span className="ml-auto whitespace-nowrap [@media(hover:hover)]:hidden">Tap a box for detail</span>
           </div>
+          {/* What the boxes leave out, as one line: never a box that outweighs the real ones. */}
+          <p
+            data-testid="map-summary"
+            className="m-0 flex flex-wrap items-center gap-x-3 border-t border-cp-border pt-2 text-[13px] leading-5 text-cp-muted"
+          >
+            <span className="min-w-0 flex-1 basis-56">
+              {rest.length > 0 ? (
+                <>
+                  The {head.length} largest of {shown.length} securities are drawn. The other {rest.length}{' '}
+                  {rest.length === 1 ? 'is' : 'are'} {formatShare(restShare)} of your investments (
+                  {formatMoney(restValue, currency)}).
+                </>
+              ) : shown.length === 1 ? (
+                'Your one security is drawn.'
+              ) : (
+                `All ${shown.length} securities are drawn.`
+              )}
+              {merged && ` They are held as ${holdings} holdings across your accounts.`}
+            </span>
+            {allLink}
+          </p>
         </>
       )}
     </OverviewCard>

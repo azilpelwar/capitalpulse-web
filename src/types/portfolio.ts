@@ -15,6 +15,13 @@ export interface Holding {
   totalInvested: number;
   currentValue?: number;
   pnl?: number;
+  /**
+   * False when the API does not know what was paid: it then sends the cost and
+   * gain fields as null. Missing (older servers) means known.
+   */
+  costKnown?: boolean;
+  /** Account type as a lower snake case key ("tfsa"); null when not on record, "manual" when typed in by hand. */
+  accountType?: string | null;
   broker?: string;
   institutionName?: string;
   /** Account inside the institution ("TFSA"); the API sends it for linked accounts. */
