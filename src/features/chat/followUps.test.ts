@@ -46,3 +46,18 @@ describe('followUpsForTools', () => {
     ]);
   });
 });
+
+describe('followUpsForTools after a spending answer', () => {
+  it('stays on spending and never offers a currency switch', () => {
+    expect(followUpsForTools(['get_spending', 'render_chart'], 'Why is Dining up?')).toEqual([
+      'Which merchants make up most of it?',
+      'Show my spending by category',
+      'How does this month compare with my usual month?',
+    ]);
+    expect(followUpsForTools(['get_spending_trend'])[0]).toBe('Which category has grown the most?');
+  });
+
+  it('still offers the currency switch after an investment chart', () => {
+    expect(followUpsForTools(['render_chart'])[0]).toBe('Show this in another currency');
+  });
+});

@@ -20,6 +20,8 @@ export type ChatRequestBody = {
   displayCurrency?: 'USD' | 'CAD' | 'INR';
   /** Where the question was asked from. An older server ignores it. */
   context?: ChatPageContext;
+  /** IANA time zone of this device. An older server ignores it. */
+  timezone?: string;
 };
 
 export type StreamChatResult = {

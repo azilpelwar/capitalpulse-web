@@ -83,6 +83,15 @@ function normalizeParams(value: unknown): ChartPayload['params'] {
   if (typeof record.groupBy === 'string' && record.groupBy.length > 0) {
     params.groupBy = record.groupBy;
   }
+  for (const key of ['period', 'from', 'to', 'category', 'merchant'] as const) {
+    const value = record[key];
+    if (typeof value === 'string' && value.length > 0) {
+      params[key] = value;
+    }
+  }
+  if (typeof record.months === 'number' && Number.isInteger(record.months) && record.months > 0) {
+    params.months = record.months;
+  }
   return params;
 }
 

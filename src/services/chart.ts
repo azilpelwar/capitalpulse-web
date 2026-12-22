@@ -108,6 +108,15 @@ function buildQueryString(query: GetChartQuery): string {
   if (query.groupBy !== undefined) {
     params.set('groupBy', query.groupBy);
   }
+  for (const key of ['period', 'from', 'to', 'category', 'merchant', 'tz'] as const) {
+    const value = query[key];
+    if (value !== undefined) {
+      params.set(key, value);
+    }
+  }
+  if (query.months !== undefined) {
+    params.set('months', String(query.months));
+  }
   return params.toString();
 }
 

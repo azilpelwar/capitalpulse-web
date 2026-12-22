@@ -9,6 +9,8 @@ const BY_TOOL: Record<string, string> = {
   get_holdings: 'Which holding is the largest share of the portfolio?',
   get_allocation: 'What would a more even allocation look like?',
   get_transactions: 'Which of those moves changed my net worth the most?',
+  get_spending: 'Which merchants make up most of it?',
+  get_spending_trend: 'Which category has grown the most?',
   get_fx_rates: 'How much of this change is just the exchange rate?',
   get_watchlist: 'What changed on my watchlist?',
   propose_add_to_watchlist: 'What else should I watch?',
@@ -20,6 +22,19 @@ const BY_TOOL: Record<string, string> = {
   get_connection_status: 'What updates by itself, and what do I need to sync?',
   render_chart: 'Show this in another currency',
 };
+
+/** Tools that answer from card spending. Their follow-ups stay on spending. */
+const SPENDING_TOOLS: ReadonlySet<string> = new Set(['get_spending', 'get_spending_trend']);
+
+/** After a spending answer: next questions about spending, not the portfolio. */
+const SPENDING_FALLBACKS = [
+  'Show my spending by category',
+  'How does this month compare with my usual month?',
+  'What were my largest purchases?',
+] as const;
+
+/** Offered after a chart, but spending is never converted between currencies. */
+const NOT_FOR_SPENDING: ReadonlySet<string> = new Set(['render_chart']);
 
 const FALLBACKS = [
   'How does that compare with a market benchmark?',
@@ -46,9 +61,18 @@ export function followUpsForTools(
     picked.push(text);
   }
 
+  const aboutSpending = toolNames.some((name) => SPENDING_TOOLS.has(name));
   for (const name of toolNames) {
+    if (aboutSpending && NOT_FOR_SPENDING.has(name)) {
+      continue;
+    }
     const text = BY_TOOL[name];
     if (text) {
+      add(text);
+    }
+  }
+  if (aboutSpending) {
+    for (const text of SPENDING_FALLBACKS) {
       add(text);
     }
   }
