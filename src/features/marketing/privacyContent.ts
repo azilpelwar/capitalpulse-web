@@ -69,7 +69,7 @@ export const privacySummary: PrivacySummaryItem[] = [
     icon: 'trash',
     sources: [
       'You can disconnect an account at any time on the Connections page',
-      'You can delete your account and all data tied to it yourself in Settings, at any time, without writing to us.',
+      'You can delete your account and all data tied to it yourself in Settings, at any time.',
     ],
   },
 ];
@@ -222,7 +222,7 @@ export const privacySections: PrivacySection[] = [
     title: 'Keeping and deleting your data',
     paragraphs: [
       'We keep your data for as long as your account is open. You can disconnect any linked account whenever you like.',
-      'You can delete your account and all data tied to it yourself in Settings, at any time, without writing to us. You can also download a copy of your data there.',
+      'You can delete your account and all data tied to it yourself in Settings, at any time. You can also download a copy of your data there.',
       'If you would rather we do it, email us from the address you signed up with and we will delete your account and its data within 30 days. You can also ask us for a copy of your data or for a correction.',
       'When you delete your account you can choose to tell us why. This is optional. If you do, we store that feedback without your name, email address or account ID, and we keep it after your account is deleted.',
     ],

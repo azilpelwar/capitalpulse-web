@@ -1,7 +1,7 @@
 import { useId, useState, type FormEvent } from 'react';
 import { AppIcon } from '@/design/Icons';
 import { Select } from '@/design/Select';
-import { clampPage, PAGE_GAP, pageCountOf, pageItems, pageRange } from '@/design/pagination';
+import { clampPage, PAGE_GAP, pageCountOf, pageItems, pageRange } from '@/design/paginationMath';
 
 interface PaginationProps {
   /** Current page, counted from 1. Out of range values are shown as the nearest page. */
