@@ -10,17 +10,23 @@
 import type { ConvertAmount } from '@/types/currency';
 import type { Holding } from '@/types/portfolio';
 import { holdingMetrics } from '@/features/portfolio/holdingMetrics';
-import { formatBrokerLabel, formatCurrencyCode } from '@/utils/labels';
+import { describeAccountType, formatBrokerLabel, formatCurrencyCode, humanizeLabel } from '@/utils/labels';
+import { holdingHeadline, holdingName, holdingPlace } from '@/lib/portfolio/holdingLabels';
 import {
   concentrationOf,
   DOWN_THRESHOLD_PERCENT,
+  gainTotals,
   isDownMoreThan,
+  securityKey,
   type Lot,
 } from '@/lib/portfolio/portfolioStats';
 
-/** Compare names without regard to case or spacing. */
+/**
+ * Compare names without regard to case, spacing or the separators of a machine
+ * key: "mutual_fund", "Mutual Fund" and "mutual-fund" are the same thing.
+ */
 export function normKey(value: string | null | undefined): string {
-  return String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return String(value ?? '').trim().toLowerCase().replace(/[\s_-]+/g, ' ');
 }
 
 /** "ETFs", "etf" and "ETF" are the same asset type. */
@@ -45,19 +51,31 @@ export interface HoldingRow {
   /** Unique within one list (the same symbol can sit in two accounts). */
   id: string;
   holding: Holding;
+  /** The API's id of the holding (edit, delete). Can be an internal code: show `title`. */
   symbol: string;
+  /** The headline: the ticker, or a fund's name when the symbol is an internal code. */
+  title: string;
+  /** The full company or scheme name when it says more than the headline. */
+  subtitle: string | null;
+  /** Company or scheme name, or the headline when there is none (logo initial, search). */
   name: string;
   currency: string;
   /** In the holding's own currency. */
   value: number;
-  cost: number;
-  gain: number;
+  /** False: the API does not know what was paid. Cost, gain and gain percent are then null, never 0. */
+  costKnown: boolean;
+  cost: number | null;
+  gain: number | null;
   /** In the display currency. */
   valueBase: number;
-  costBase: number;
-  gainBase: number;
-  /** Percent over cost, from the holding's own currency. */
-  gainPercent: number;
+  costBase: number | null;
+  gainBase: number | null;
+  /** Percent over cost, from the holding's own currency. Null: cost unknown or not positive. */
+  gainPercent: number | null;
+  /** Key of the holding's 30-day price line. Null: it has no daily price history. */
+  priceKey: string | null;
+  /** Kind of account ("TFSA", "Added by hand"). Null: the API sent no account type field (older servers). */
+  accountType: { key: string; label: string } | null;
   /** Null: the API sent no day change for this holding. */
   dayChangeBase: number | null;
   dayPercent: number | null;
@@ -76,9 +94,13 @@ function finite(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * Where a holding sits. With no institution and no broker on record the label
+ * comes from the account type (`holdingPlace`): "Added by hand" only for a
+ * holding the user typed in, "Other accounts" when nothing is known.
+ */
 export function accountOf(holding: Holding): HoldingAccount {
-  const institution =
-    holding.institutionName?.trim() || formatBrokerLabel(holding.broker) || 'Manual';
+  const institution = holdingPlace(holding);
   const accountName = holding.accountName?.trim() || null;
   const label = accountName ? `${institution} · ${accountName}` : institution;
   return { key: normKey(label), label, institution, accountName };
@@ -94,10 +116,11 @@ export function buildRows(
   const seen = new Map<string, number>();
   const rows = list.map((holding): HoldingRow => {
     const currency = formatCurrencyCode(holding.currency) || 'USD';
-    const { currentValue, totalCost, gainLoss, gainLossPercent } = holdingMetrics(holding);
+    const { currentValue, totalCost, gainLoss, gainLossPercent, costKnown } = holdingMetrics(holding);
     const toBase = (amount: number) => convertAmount(amount, currency, displayCurrency);
     const account = accountOf(holding);
     const symbol = holding.symbol || '';
+    const { title, subtitle } = holdingHeadline(holding);
     const base = `${symbol}|${account.key}`;
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
@@ -108,22 +131,29 @@ export function buildRows(
       const before = currentValue - dayChange;
       dayPercent = before > 0 ? (dayChange / before) * 100 : null;
     }
-    const sector = holding.sector?.trim() || null;
-    const type = holding.assetType?.trim() || null;
+    // Labels, never raw keys: "information_technology" reads "Information Technology".
+    const sector = humanizeLabel(holding.sector) || null;
+    const type = humanizeLabel(holding.assetType) || null;
+    const accountType = holding.accountType === undefined ? null : describeAccountType(holding.accountType);
 
     return {
       id: n === 0 ? base : `${base}|${n}`,
       holding,
       symbol,
-      name: holding.companyName || holding.name || symbol,
+      title: title || symbol,
+      subtitle,
+      name: holdingName(holding) || title || symbol,
       currency,
       value: currentValue,
+      costKnown,
       cost: totalCost,
       gain: gainLoss,
       valueBase: toBase(currentValue),
-      costBase: toBase(totalCost),
-      gainBase: toBase(gainLoss),
+      costBase: totalCost === null ? null : toBase(totalCost),
+      gainBase: gainLoss === null ? null : toBase(gainLoss),
       gainPercent: gainLossPercent,
+      priceKey: holding.priceKey?.trim() || null,
+      accountType: accountType ? { key: accountType.key, label: accountType.label } : null,
       dayChangeBase: dayChange === null ? null : toBase(dayChange),
       dayPercent,
       share: 0,
@@ -153,10 +183,17 @@ export interface HoldingsFacets {
   sectors: Facet[];
   types: Facet[];
   currencies: Facet[];
-  /** At least one holding carries a sector / an asset type / a day change. */
+  accountTypes: Facet[];
+  /** At least one holding carries a sector / an asset type / an account type / a day change. */
   hasSectors: boolean;
   hasTypes: boolean;
+  hasAccountTypes: boolean;
   hasDayChange: boolean;
+}
+
+/** The account type bucket of a row; rows without the field share "Other accounts". */
+function accountTypeIdentity(row: HoldingRow): { key: string; label: string } {
+  return row.accountType ?? describeAccountType(null);
 }
 
 function facetBy(rows: readonly HoldingRow[], pick: (row: HoldingRow) => { key: string; label: string }): Facet[] {
@@ -178,6 +215,7 @@ function facetBy(rows: readonly HoldingRow[], pick: (row: HoldingRow) => { key: 
 export function buildFacets(rows: readonly HoldingRow[]): HoldingsFacets {
   const hasSectors = rows.some((row) => row.sector !== null);
   const hasTypes = rows.some((row) => row.type !== null);
+  const hasAccountTypes = rows.some((row) => row.accountType !== null);
   return {
     accounts: facetBy(rows, (row) => ({ key: row.account.key, label: row.account.label })),
     sectors: hasSectors
@@ -187,8 +225,10 @@ export function buildFacets(rows: readonly HoldingRow[]): HoldingsFacets {
       ? facetBy(rows, (row) => ({ key: row.typeKey, label: row.type ?? UNCLASSIFIED_LABEL }))
       : [],
     currencies: facetBy(rows, (row) => ({ key: row.currency, label: row.currency })),
+    accountTypes: hasAccountTypes ? facetBy(rows, accountTypeIdentity) : [],
     hasSectors,
     hasTypes,
+    hasAccountTypes,
     hasDayChange: rows.some((row) => row.dayPercent !== null),
   };
 }
@@ -201,15 +241,14 @@ export type QuickLookId = (typeof QUICK_LOOK_IDS)[number];
 // Shared with the Overview (`@/lib/portfolio/portfolioStats`), so both pages count the same holdings.
 export { DOWN_THRESHOLD_PERCENT };
 
-/** A row as a lot for the shared portfolio numbers. Cost the API marks unknown has no gain. */
+/** A row as a lot for the shared portfolio numbers. A row whose cost is unknown has no gain. */
 export function rowLot(row: HoldingRow): Lot {
-  const known = row.holding.costKnown !== false;
   return {
     symbol: row.symbol,
     currency: row.currency,
     value: row.valueBase,
-    cost: known ? row.costBase : null,
-    gain: known ? row.gainBase : null,
+    cost: row.costKnown ? row.costBase : null,
+    gain: row.costKnown ? row.gainBase : null,
   };
 }
 export const LARGE_SHARE_PERCENT = 5;
@@ -325,6 +364,29 @@ export function resolveFilters(
   };
 }
 
+/**
+ * Everything the search box looks in: the headline, the API's own symbol, the
+ * name, and where the holding sits (institution, account, broker, account type).
+ */
+export function searchText(row: HoldingRow): string {
+  return [
+    row.title,
+    row.symbol,
+    row.name,
+    row.subtitle,
+    row.account.label,
+    row.account.institution,
+    row.account.accountName,
+    row.holding.institutionName,
+    row.holding.broker,
+    formatBrokerLabel(row.holding.broker),
+    row.accountType?.label,
+  ]
+    .map((part) => normKey(part))
+    .filter(Boolean)
+    .join(' | ');
+}
+
 /** Apply already resolved filters. */
 export function filterRows(
   all: readonly HoldingRow[],
@@ -334,7 +396,7 @@ export function filterRows(
   const q = normKey(filters.q);
   const lookTest = filters.look ? quickLookTest(filters.look, all, facets) : null;
   return all.filter((row) => {
-    if (q && !normKey(row.symbol).includes(q) && !normKey(row.name).includes(q)) return false;
+    if (q && !searchText(row).includes(q)) return false;
     if (filters.account !== null && !accountMatches(row, filters.account)) return false;
     if (filters.sector !== null && !sectorMatches(row, filters.sector)) return false;
     if (filters.type !== null && !typeMatches(row, filters.type)) return false;
@@ -370,26 +432,39 @@ export interface HoldingsSort {
 }
 export const DEFAULT_SORT: HoldingsSort = { column: 'value', direction: 'desc' };
 
-const SORT_VALUE: Record<SortColumn, (row: HoldingRow) => number | string> = {
+/** Null: the row has no value for the column (unknown cost, no day change). Such rows sort last. */
+const SORT_VALUE: Record<SortColumn, (row: HoldingRow) => number | string | null> = {
   value: (row) => row.valueBase,
   gain: (row) => row.gainBase,
   gainPercent: (row) => row.gainPercent,
-  today: (row) => row.dayPercent ?? Number.NEGATIVE_INFINITY,
-  symbol: (row) => row.symbol.toLowerCase(),
+  today: (row) => row.dayPercent,
+  symbol: (row) => row.title.toLowerCase(),
   shares: (row) => row.holding.shares || 0,
-  price: (row) => row.holding.currentPrice || 0,
-  avgCost: (row) => row.holding.averagePurchasePrice || 0,
+  price: (row) => row.holding.currentPrice ?? null,
+  avgCost: (row) => (row.costKnown ? (row.holding.averagePurchasePrice ?? null) : null),
 };
 
+/**
+ * Sorted copy. A row with nothing to sort on (gain of a holding whose cost is
+ * unknown, today's move when the API sent none) goes last in BOTH directions:
+ * "unknown" is neither the best nor the worst.
+ */
 export function sortRows(rows: readonly HoldingRow[], sort: HoldingsSort): HoldingRow[] {
   const get = SORT_VALUE[sort.column];
   const sign = sort.direction === 'asc' ? 1 : -1;
   return [...rows].sort((a, b) => {
     const x = get(a);
     const y = get(b);
-    const order = typeof x === 'string' || typeof y === 'string' ? String(x).localeCompare(String(y)) : x - y;
-    // Ties: larger position first, then symbol, so the order never jumps.
-    return order * sign || b.valueBase - a.valueBase || a.symbol.localeCompare(b.symbol);
+    let order = 0;
+    if (x === null || y === null) {
+      if (x !== y) return x === null ? 1 : -1;
+    } else if (typeof x === 'string' || typeof y === 'string') {
+      order = String(x).localeCompare(String(y)) * sign;
+    } else {
+      order = (x - y) * sign;
+    }
+    // Ties: larger position first, then name, so the order never jumps.
+    return order || b.valueBase - a.valueBase || a.title.localeCompare(b.title) || a.id.localeCompare(b.id);
   });
 }
 
@@ -403,16 +478,19 @@ export function nextSort(current: HoldingsSort, column: SortColumn): HoldingsSor
 
 /* ------------------------------------------------------------------ groups */
 
-export const GROUP_BYS = ['account', 'sector', 'type', 'currency', 'none'] as const;
+export const GROUP_BYS = ['account', 'accountType', 'sector', 'type', 'currency', 'none'] as const;
 export type GroupBy = (typeof GROUP_BYS)[number];
 
 export interface Totals {
   count: number;
   valueBase: number;
+  /** Cost and gain over the holdings whose cost is known. */
   costBase: number;
   gainBase: number;
-  /** Percent over cost. */
-  gainPercent: number;
+  /** Percent over cost. Null: no holding here has a known, positive cost. */
+  gainPercent: number | null;
+  /** Holdings left out of the gain because their cost is unknown. */
+  costUnknown: number;
   /** Percent of all holdings. */
   share: number;
   /** Null: none of these holdings has a day change. */
@@ -422,16 +500,12 @@ export interface Totals {
 
 export function totalsOf(rows: readonly HoldingRow[]): Totals {
   let valueBase = 0;
-  let costBase = 0;
-  let gainBase = 0;
   let share = 0;
   let day = 0;
   let dayCovered = 0;
   let hasDay = false;
   for (const row of rows) {
     valueBase += row.valueBase;
-    costBase += row.costBase;
-    gainBase += row.gainBase;
     share += row.share;
     if (row.dayChangeBase !== null) {
       hasDay = true;
@@ -440,12 +514,15 @@ export function totalsOf(rows: readonly HoldingRow[]): Totals {
     }
   }
   const before = dayCovered - day;
+  // The shared rule: unknown cost is in neither side of the gain.
+  const gain = gainTotals(rows.map(rowLot));
   return {
     count: rows.length,
     valueBase,
-    costBase,
-    gainBase,
-    gainPercent: costBase > 0 ? (gainBase / costBase) * 100 : 0,
+    costBase: gain.cost,
+    gainBase: gain.gain,
+    gainPercent: gain.percent,
+    costUnknown: gain.unknown,
     share,
     dayChangeBase: hasDay ? day : null,
     dayPercent: hasDay && before > 0 ? (day / before) * 100 : null,
@@ -461,12 +538,19 @@ export interface HoldingGroup extends Totals {
   currencies: string[];
   /** Set for account groups: the institution name, for its logo. */
   institution: string | null;
+  /**
+   * Set when only part of the group is on the current page: which of its rows
+   * `rows` holds, counted from 1. The totals are always of the whole group.
+   */
+  shown?: { from: number; to: number };
 }
 
 function groupIdentity(row: HoldingRow, groupBy: GroupBy): { key: string; label: string } {
   switch (groupBy) {
     case 'account':
       return { key: row.account.key, label: row.account.label };
+    case 'accountType':
+      return accountTypeIdentity(row);
     case 'sector':
       return { key: row.sectorKey, label: row.sector ?? UNCLASSIFIED_LABEL };
     case 'type':
@@ -504,7 +588,40 @@ export function groupRows(rows: readonly HoldingRow[], groupBy: GroupBy): Holdin
 export function resolveGroupBy(groupBy: GroupBy, facets: HoldingsFacets): GroupBy {
   if (groupBy === 'sector' && !facets.hasSectors) return 'account';
   if (groupBy === 'type' && !facets.hasTypes) return 'account';
+  if (groupBy === 'accountType' && !facets.hasAccountTypes) return 'account';
   return groupBy;
+}
+
+/* ------------------------------------------------------------------- pages */
+
+/**
+ * The groups of one page of a long list. The list is paged as ONE list, group
+ * after group in the order the groups are shown, so "page 2" means the next
+ * rows whatever the grouping. A group that is only partly on the page keeps
+ * its header and whole-group totals, and says which of its rows are shown.
+ *
+ * `from` and `to` are row positions in that flat list, counted from 1.
+ */
+export function pageOfGroups(groups: readonly HoldingGroup[], from: number, to: number): HoldingGroup[] {
+  const page: HoldingGroup[] = [];
+  let offset = 0;
+  for (const group of groups) {
+    const first = Math.max(from, offset + 1);
+    const last = Math.min(to, offset + group.rows.length);
+    if (first <= last) {
+      const rows = group.rows.slice(first - offset - 1, last - offset);
+      const whole = rows.length === group.rows.length;
+      page.push(whole ? group : { ...group, rows, shown: { from: first - offset, to: last - offset } });
+    }
+    offset += group.rows.length;
+    if (offset >= to) break;
+  }
+  return page;
+}
+
+/** How many rows the groups hold in all. */
+export function groupedRowCount(groups: readonly HoldingGroup[]): number {
+  return groups.reduce((sum, group) => sum + group.rows.length, 0);
 }
 
 /* ----------------------------------------------------------------- summary */
@@ -519,11 +636,20 @@ export interface HoldingsSummaryData extends Totals {
    * up); null when there are none. From the shared portfolio numbers, like the
    * Overview's "Largest holding".
    */
-  biggest: { symbol: string; share: number } | null;
+  biggest: { symbol: string; title: string; share: number } | null;
   /** Share of all holdings held by the `topCount` largest securities among the rows. */
   topFiveShare: number;
   /** How many securities `topFiveShare` adds up (5, or fewer when there are fewer). */
   topCount: number;
+}
+
+/** The headline of a security among the rows (its symbol when no row carries one). */
+export function titleOf(rows: readonly HoldingRow[], symbol: string, currency?: string): string {
+  const key = currency === undefined ? null : securityKey(symbol, currency);
+  const match = rows.find((row) =>
+    key === null ? normKey(row.symbol) === normKey(symbol) : securityKey(row.symbol, row.currency) === key,
+  );
+  return match?.title || symbol;
 }
 
 export function summarize(rows: readonly HoldingRow[]): HoldingsSummaryData {
@@ -539,7 +665,11 @@ export function summarize(rows: readonly HoldingRow[]): HoldingsSummaryData {
     down: withDay.filter((row) => (row.dayPercent ?? 0) < 0).length,
     flat: withDay.filter((row) => row.dayPercent === 0).length,
     biggest: concentration.largest
-      ? { symbol: concentration.largest.symbol, share: concentration.largest.share }
+      ? {
+          symbol: concentration.largest.symbol,
+          title: titleOf(rows, concentration.largest.symbol, concentration.largest.currency),
+          share: concentration.largest.share,
+        }
       : null,
     topFiveShare: concentration.topShare,
     topCount: concentration.topCount,

@@ -6,7 +6,7 @@ export interface Holding {
   /** Company logo (our S3 copy), set by the backend's nightly logos job. */
   logoUrl?: string | null;
   /** Read by ChatInterface + PortfolioPage search; NOT confirmed in API (BUG-04, BUG-06). */
-  name?: string;
+  name?: string | null;
   shares: number;
   averagePurchasePrice: number;
   currentPrice?: number;
@@ -22,6 +22,16 @@ export interface Holding {
   costKnown?: boolean;
   /** Account type as a lower snake case key ("tfsa"); null when not on record, "manual" when typed in by hand. */
   accountType?: string | null;
+  /** What to show as the headline: the ticker, or a fund's name when `symbol` is an internal code. Newer servers only. */
+  displaySymbol?: string;
+  /** True when `symbol` is an internal code ("MF:<code>", a bare ISIN), not a ticker. Newer servers only. */
+  symbolIsSynthetic?: boolean;
+  /** Gain over cost in percent; null when the cost is unknown. Newer servers only. */
+  pnlPercent?: number | null;
+  /** Key into `GET /portfolio/sparklines`; null when the holding has no daily price history. */
+  priceKey?: string | null;
+  /** The same for one security in every account. */
+  securityKey?: string;
   broker?: string;
   institutionName?: string;
   /** Account inside the institution ("TFSA"); the API sends it for linked accounts. */
@@ -33,6 +43,21 @@ export interface Holding {
   dayChange?: number | null;
   dayChangePercent?: number | null;
   notes?: string;
+}
+
+/** `GET /portfolio/sparklines`: the stored daily closes of each security the user holds. */
+export interface SparklineSeries {
+  currency: string;
+  /** Oldest first. Only trading days have a point. */
+  points: { date: string; close: number }[];
+}
+
+export type SparklineUnavailableReason = 'no_security' | 'no_prices';
+
+export interface SparklinesResponse {
+  days: number;
+  series: Record<string, SparklineSeries>;
+  unavailable: Record<string, SparklineUnavailableReason>;
 }
 
 export interface PortfolioResponse {

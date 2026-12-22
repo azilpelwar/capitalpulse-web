@@ -9,7 +9,9 @@ import { buildLots, buildPositions, type OverviewHolding } from '@/features/over
 import { buildPortfolioInsightFacts } from '@/features/overview/portfolioInsights';
 import { buildFacets, buildQuickLooks, buildRows, summarize } from '@/features/portfolio/holdingsModel';
 import { buildHoldingsInsights } from '@/features/portfolio/holdingsInsights';
-import { concentrationOf } from '@/lib/portfolio/portfolioStats';
+import { concentrationOf, gainTotals } from '@/lib/portfolio/portfolioStats';
+import { buildMovers, gainByAccount } from '@/features/overview/overviewModel';
+import { groupRows, rowLot, totalsOf } from '@/features/portfolio/holdingsModel';
 import type { Holding } from '@/types/portfolio';
 
 // 1 USD = 1.25 CAD.
@@ -43,6 +45,18 @@ const HOLDINGS: Holding[] = [
   row('DIP', 700, 650, { institutionName: 'Second Broker' }),
   row('LOW', 300, 400),
   row('NOCOST', 800, 0, { costKnown: false, totalInvested: null as unknown as number, pnl: undefined }),
+  // The API's gain is not always value minus cost (fees, a cost in another currency): both pages take the API's.
+  row('APIPNL', 1000, 800, { pnl: 150 }),
+  // What the newer API sends for an unknown cost: nulls, not zeros.
+  row('NULLS', 600, 0, {
+    costKnown: false,
+    totalInvested: null as unknown as number,
+    averagePurchasePrice: null as unknown as number,
+    pnl: null as unknown as number,
+    institutionName: 'Second Broker',
+  }),
+  // An older server: no amount invested and an average price of 0.
+  row('LEGACY', 300, 0, { totalInvested: null as unknown as number, averagePurchasePrice: 0, pnl: undefined }),
   ...Array.from({ length: 8 }, (_, index) => row(`S${index}`, 200 + index * 10, 190)),
 ];
 
@@ -73,6 +87,53 @@ describe('Overview and Holdings agree', () => {
     expect(numbers.holdings).toBe(HOLDINGS.length);
     expect(numbers.securities).toBe(positions.length);
     expect(numbers.securities).toBe(HOLDINGS.length - 2);
+  });
+
+  it('on the gain of every holding, and so on every gain total', () => {
+    // Holding by holding: the lot the Overview builds is the lot the Holdings row is.
+    const holdingsLots = rows.map(rowLot);
+    expect(holdingsLots).toHaveLength(lots.length);
+    holdingsLots.forEach((lot, index) => {
+      expect([lot.symbol, lot.value, lot.cost, lot.gain]).toEqual([
+        lots[index]?.symbol,
+        lots[index]?.value,
+        lots[index]?.cost,
+        lots[index]?.gain,
+      ]);
+    });
+    // The API's pnl, not value minus cost.
+    expect(holdingsLots.find((lot) => lot.symbol === 'APIPNL')?.gain).toBe(150);
+    // Unknown cost is unknown on both pages, however the server said it.
+    for (const symbol of ['NOCOST', 'NULLS', 'LEGACY']) {
+      expect(holdingsLots.find((lot) => lot.symbol === symbol)).toMatchObject({ cost: null, gain: null });
+      expect(lots.find((lot) => lot.symbol === symbol)).toMatchObject({ cost: null, gain: null });
+    }
+
+    // Totals: the Holdings summary strip against the shared total over the Overview's lots.
+    const overview = gainTotals(lots);
+    const holdings = totalsOf(rows);
+    expect(holdings.gainBase).toBeCloseTo(overview.gain);
+    expect(holdings.costBase).toBeCloseTo(overview.cost);
+    expect(holdings.gainPercent).toBeCloseTo(overview.percent ?? Number.NaN);
+    expect(holdings.costUnknown).toBe(overview.unknown);
+    expect(overview.unknown).toBe(3);
+
+    // Per institution: the Overview's "Where the gain comes from" against the Holdings groups.
+    const byInstitution = new Map<string, { gain: number; unknown: number }>();
+    for (const group of groupRows(rows, 'account')) {
+      byInstitution.set(group.label, { gain: group.gainBase, unknown: group.costUnknown });
+    }
+    for (const gainRow of gainByAccount(HOLDINGS as OverviewHolding[], 'CAD', convert)) {
+      expect(byInstitution.get(gainRow.label)?.gain).toBeCloseTo(gainRow.gain);
+      expect(byInstitution.get(gainRow.label)?.unknown).toBe(gainRow.unknownCostCount ?? 0);
+    }
+
+    // No holding with an unknown cost is ranked as a mover since bought.
+    const movers = buildMovers(positions, 'all', 50);
+    const moving = [...movers.gaining, ...movers.losing].map((mover) => mover.position.symbol);
+    expect(moving).not.toContain('NULLS');
+    expect(moving).not.toContain('LEGACY');
+    expect(moving).toContain('APIPNL');
   });
 
   it('on how many holdings are down more than 10%', () => {

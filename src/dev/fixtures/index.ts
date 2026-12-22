@@ -31,6 +31,7 @@ import { insightPreferencesGetFixture, insightPreferencesPostFixture } from '@/d
 import { MANY_SCENARIO, manyAnalyticsFixture, manyPortfolioFixture } from '@/dev/fixtures/manyHoldings';
 import { overviewAnalyticsFixture, overviewPortfolioFixture } from '@/dev/fixtures/overview';
 import { analyticsFixture, exchangeRatesFixture } from '@/dev/fixtures/portfolio';
+import { sparklinesFixture } from '@/dev/fixtures/sparklines';
 import { spendingSummaryFixture, widgetTokensFixture } from '@/dev/fixtures/spending';
 import { cancelPlanFixture, spendingPeriodFixture, spendingRecurringFixture } from '@/dev/fixtures/spendingPeriod';
 
@@ -50,6 +51,7 @@ export const FIXTURES: readonly FixtureRoute[] = [
   ),
 
   // Overview, Holdings
+  get('/portfolio/sparklines', sparklinesFixture),
   post('/portfolio', holdingsWriteFixture),
   put('/portfolio/:symbol', holdingsWriteFixture),
   del('/portfolio/:symbol', holdingsWriteFixture),

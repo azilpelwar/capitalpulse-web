@@ -16,6 +16,7 @@ import type { Holding, PortfolioResponse } from '@/types/portfolio';
 import { json, type FixtureRequest } from '@/dev/fixtureFetch';
 import { noise } from '@/dev/fixtures/dates';
 import { analyticsFixture, HOLDINGS, portfolioFixture, SUMMARY } from '@/dev/fixtures/portfolio';
+import { samplePriceKey } from '@/dev/fixtures/sparklines';
 
 type PreviewHolding = Holding & { dayChange: number; dayChangePercent: number; sector?: string | null };
 
@@ -46,6 +47,7 @@ function withToday(holding: Holding, index: number, sectors: boolean): PreviewHo
     ...holding,
     dayChange: round(value - value / (1 + percent / 100)),
     dayChangePercent: percent,
+    priceKey: samplePriceKey(holding),
     ...(sectors ? { sector: SAMPLE_SECTORS[index] ?? null } : {}),
   };
 }

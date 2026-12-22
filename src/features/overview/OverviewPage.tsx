@@ -22,6 +22,7 @@ import {
 import { buildPortfolioInsightFacts } from '@/features/overview/portfolioInsights';
 import { describePortfolioInsight } from '@/features/overview/overviewInsights';
 import { useOverviewHoldings, type OverviewHoldings } from '@/features/overview/useOverviewHoldings';
+import { usePortfolioSparklines } from '@/hooks/usePortfolioSparklines';
 import { InsightList } from '@/design/InsightList';
 import { convertMixedCurrencyTotals } from '@/utils/currencyTotals';
 import { toDateString } from '@/utils/date';
@@ -292,9 +293,16 @@ function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps)
   }, [summary, allocation, performance, holdings.status, holdings.holdings, currency, convertAmount]);
 
   // Sentences are written on every render (not memoised) so they follow "hide amounts".
-  const insights = model.facts.map((fact) => describePortfolioInsight(fact, currency));
+  // A fund's name rather than its internal code, wherever a sentence names a holding.
+  const titles = new Map(model.positions.map((position) => [position.symbol, position.title ?? position.symbol]));
+  const insights = model.facts.map((fact) =>
+    describePortfolioInsight(fact, currency, (symbol) => titles.get(symbol) ?? symbol),
+  );
   const hasCash = (allocation?.cash?.accounts?.length ?? 0) > 0;
   const hasPositions = model.positions.length > 0;
+  // One request for every 30-day line on the page; lines are left out when it cannot be had.
+  const sparklines = usePortfolioSparklines(model.complete && hasPositions);
+  const lineOf = sparklines.available ? sparklines.of : undefined;
 
   return (
     <div className="flex flex-col gap-4 sm:gap-5">
@@ -344,10 +352,11 @@ function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps)
 
       {hasPositions && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <MoversCard positions={model.positions} currency={currency} />
+          <MoversCard positions={model.positions} currency={currency} lineOf={lineOf} />
           <LargestHoldings
             positions={model.positions}
             currency={currency}
+            lineOf={lineOf}
             holdingsCount={model.lots?.length ?? summary?.holdingsCount}
           />
         </div>

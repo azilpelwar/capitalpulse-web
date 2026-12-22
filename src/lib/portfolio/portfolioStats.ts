@@ -233,3 +233,64 @@ export function gainTotals(lots: readonly Lot[]): { gain: number; cost: number; 
   }
   return { gain, cost, percent: cost > 0 ? (gain / cost) * 100 : null, unknown };
 }
+
+// ---------------------------------------------------------------- one holding's money
+
+/**
+ * The money fields of a holding as `GET /portfolio` sends them. Cost fields
+ * are null when the API does not know what was paid (`costKnown: false`);
+ * older servers always send numbers and no `costKnown`.
+ */
+export interface HoldingMoneyFields {
+  shares?: number | null;
+  currentValue?: number | null;
+  currentPrice?: number | null;
+  totalInvested?: number | null;
+  averagePurchasePrice?: number | null;
+  pnl?: number | null;
+  costKnown?: boolean | null;
+}
+
+export interface HoldingMoney {
+  /** Current value in the holding's own currency. */
+  value: number;
+  /** What was paid, in the holding's own currency. Null: not known. */
+  cost: number | null;
+  /** The API's `pnl` when it sends one, otherwise value minus cost. Null: cost not known. */
+  gain: number | null;
+  /** Gain over cost in percent. Null: cost not known or not positive. */
+  gainPercent: number | null;
+  costKnown: boolean;
+}
+
+/**
+ * Value, cost and gain of one holding in its own currency. Overview and
+ * Holdings both read a holding's money here, so a holding can never have one
+ * gain on one page and another on the other.
+ *
+ * The cost is unknown when the API says so (`costKnown: false`), when it sends
+ * no cost at all, or (older servers) when it sends no amount invested and an
+ * average price of zero, which is how an unknown cost is stored. An unknown
+ * cost has no gain: never zero, never value minus nothing.
+ */
+export function holdingMoney(holding: HoldingMoneyFields): HoldingMoney {
+  const shares = finite(holding.shares) ? holding.shares : null;
+  const invested = finite(holding.totalInvested) ? holding.totalInvested : null;
+  const average = finite(holding.averagePurchasePrice) ? holding.averagePurchasePrice : null;
+  const fromAverage = average !== null && shares !== null ? average * shares : null;
+
+  let cost: number | null = null;
+  if (holding.costKnown !== false) {
+    if (invested !== null) cost = invested;
+    else if (fromAverage !== null && (holding.costKnown === true || fromAverage > 0)) cost = fromAverage;
+  }
+
+  let value: number;
+  if (finite(holding.currentValue)) value = holding.currentValue;
+  else if (finite(holding.currentPrice) && shares !== null) value = holding.currentPrice * shares;
+  else value = cost ?? 0;
+
+  if (cost === null) return { value, cost: null, gain: null, gainPercent: null, costKnown: false };
+  const gain = finite(holding.pnl) ? holding.pnl : value - cost;
+  return { value, cost, gain, gainPercent: gainPercentOf({ cost, gain }), costKnown: true };
+}

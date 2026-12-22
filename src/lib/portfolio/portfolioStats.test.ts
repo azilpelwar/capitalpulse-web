@@ -4,6 +4,7 @@ import {
   costStanding,
   gainPercentOf,
   gainTotals,
+  holdingMoney,
   holdingsDown,
   isDownMoreThan,
   mergeSecurities,
@@ -128,5 +129,45 @@ describe('cost standing and holdings down', () => {
   it('totals gain over known cost only', () => {
     const totals = gainTotals([lot('A', 120, 100), lot('B', 400, null)]);
     expect(totals).toEqual({ gain: 20, cost: 100, percent: 20, unknown: 1 });
+  });
+});
+
+describe('holdingMoney', () => {
+  it('uses the gain the API sends and falls back to value minus cost', () => {
+    expect(holdingMoney({ shares: 2, totalInvested: 100, currentValue: 150, pnl: 45 })).toEqual({
+      value: 150,
+      cost: 100,
+      gain: 45,
+      gainPercent: 45,
+      costKnown: true,
+    });
+    expect(holdingMoney({ shares: 2, totalInvested: 100, currentValue: 150 }).gain).toBe(50);
+    // No amount invested: shares times the average price.
+    expect(holdingMoney({ shares: 4, averagePurchasePrice: 20, currentValue: 100 })).toMatchObject({ cost: 80, gain: 20 });
+  });
+
+  it('has no gain when the cost is unknown, however that is said', () => {
+    const none = { cost: null, gain: null, gainPercent: null, costKnown: false };
+    expect(holdingMoney({ shares: 2, currentValue: 150, costKnown: false, totalInvested: null, averagePurchasePrice: null, pnl: null })).toEqual({ value: 150, ...none });
+    // costKnown false wins over numbers an older field still carries.
+    expect(holdingMoney({ shares: 2, currentValue: 150, costKnown: false, totalInvested: 150, averagePurchasePrice: 75, pnl: 0 })).toEqual({ value: 150, ...none });
+    // No cost fields at all.
+    expect(holdingMoney({ shares: 2, currentValue: 150 })).toEqual({ value: 150, ...none });
+    // An older server: unknown cost is stored as an average of 0 and no amount invested.
+    expect(holdingMoney({ shares: 2, currentValue: 150, averagePurchasePrice: 0, totalInvested: null })).toEqual({ value: 150, ...none });
+  });
+
+  it('keeps a real zero', () => {
+    // Bought at exactly today's price: a gain of 0, known.
+    expect(holdingMoney({ shares: 1, totalInvested: 150, currentValue: 150, pnl: 0, costKnown: true })).toMatchObject({ gain: 0, gainPercent: 0, costKnown: true });
+    // Received for nothing: the cost is a known 0, so there is a gain but no percentage.
+    expect(holdingMoney({ shares: 1, totalInvested: 0, currentValue: 150 })).toMatchObject({ cost: 0, gain: 150, gainPercent: null, costKnown: true });
+    expect(holdingMoney({ shares: 1, averagePurchasePrice: 0, totalInvested: null, currentValue: 150, costKnown: true })).toMatchObject({ cost: 0, costKnown: true });
+  });
+
+  it('values a holding from its price when the API sends no value', () => {
+    expect(holdingMoney({ shares: 3, currentPrice: 10, totalInvested: 20 }).value).toBe(30);
+    expect(holdingMoney({ shares: 3, totalInvested: 20 }).value).toBe(20);
+    expect(holdingMoney({}).value).toBe(0);
   });
 });

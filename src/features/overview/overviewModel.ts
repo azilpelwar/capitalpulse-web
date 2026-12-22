@@ -7,8 +7,9 @@ import type { Allocation, Performance } from '@/types/analytics';
 import type { ConvertAmount } from '@/types/currency';
 import type { Holding } from '@/types/portfolio';
 import { convertAllocationForDisplay } from '@/utils/currencyTotals';
-import { describeAccountType, formatAllocationLabel, formatBrokerLabel, humanizeLabel } from '@/utils/labels';
-import { costKnown, securityKey, type Lot } from '@/lib/portfolio/portfolioStats';
+import { describeAccountType, formatAllocationLabel, humanizeLabel } from '@/utils/labels';
+import { costKnown, holdingMoney, securityKey, type Lot } from '@/lib/portfolio/portfolioStats';
+import { holdingName, holdingPlace, holdingTitle } from '@/lib/portfolio/holdingLabels';
 
 /**
  * A holding as `GET /portfolio` sends it. Cost and gain can be null: the API
@@ -19,6 +20,8 @@ export type OverviewHolding = Omit<Holding, 'totalInvested' | 'averagePurchasePr
   totalInvested?: number | null;
   averagePurchasePrice?: number | null;
   pnl?: number | null;
+  /** Company or scheme name; `companyName` carries the same value on newer servers. */
+  name?: string | null;
   /** The holding's move today, in its own currency. */
   dayChange?: number | null;
   dayChangePercent?: number | null;
@@ -35,6 +38,13 @@ export interface Position {
   /** Symbol plus native currency: unique per security (`securityKey`). */
   id: string;
   symbol: string;
+  /**
+   * What to show as the headline: the API's `displaySymbol` (a fund's name
+   * rather than its internal code). Missing on stand-in positions: use `symbol`.
+   */
+  title?: string;
+  /** Key of the security's 30-day price line (`GET /portfolio/sparklines`). Null or missing: it has none. */
+  priceKey?: string | null;
   name: string | null;
   logoUrl: string | null;
   /** The currency the security is held in. */
@@ -62,33 +72,6 @@ export interface Position {
 
 const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
-function nativeValue(holding: OverviewHolding): number {
-  if (finite(holding.currentValue)) return holding.currentValue;
-  if (finite(holding.currentPrice) && finite(holding.shares)) return holding.currentPrice * holding.shares;
-  return finite(holding.totalInvested) ? holding.totalInvested : 0;
-}
-
-function nativeInvested(holding: OverviewHolding): number {
-  if (finite(holding.totalInvested)) return holding.totalInvested;
-  if (finite(holding.averagePurchasePrice) && finite(holding.shares)) {
-    return holding.averagePurchasePrice * holding.shares;
-  }
-  return 0;
-}
-
-/**
- * Cost and gain of one holding in its own currency, or null when the cost is
- * not known: the API said so (`costKnown: false`), or sent no cost at all.
- */
-function nativeCost(holding: OverviewHolding, value: number): { invested: number; pnl: number } | null {
-  if (holding.costKnown === false) return null;
-  const hasCost =
-    finite(holding.totalInvested) || (finite(holding.averagePurchasePrice) && finite(holding.shares));
-  if (!hasCost) return null;
-  const invested = nativeInvested(holding);
-  return { invested, pnl: finite(holding.pnl) ? holding.pnl : value - invested };
-}
-
 interface HoldingLot extends Lot {
   holding: OverviewHolding;
   dayChange: number | null;
@@ -106,16 +89,17 @@ function toLots(
     if (!symbol) continue;
     const currency = String(holding.currency || 'USD').toUpperCase();
     const toDisplay = (amount: number) => convertAmount(amount, currency, displayCurrency);
-    const valueNative = nativeValue(holding);
-    const cost = nativeCost(holding, valueNative);
+    // One reading of a holding's money for every page (`holdingMoney`).
+    const money = holdingMoney(holding);
+    const valueNative = money.value;
     const dayNative = nativeDayChange(holding, valueNative);
     lots.push({
       holding,
       symbol,
       currency,
       value: toDisplay(valueNative),
-      cost: cost ? toDisplay(cost.invested) : null,
-      gain: cost ? toDisplay(cost.pnl) : null,
+      cost: money.cost === null ? null : toDisplay(money.cost),
+      gain: money.gain === null ? null : toDisplay(money.gain),
       dayChange: dayNative == null ? null : toDisplay(dayNative),
     });
   }
@@ -160,14 +144,9 @@ function nativeDayChange(holding: OverviewHolding, value: number): number | null
   return null;
 }
 
-/** Where a holding sits, in the words the rest of the app uses. */
+/** Where a holding sits, in the words the rest of the app uses (`holdingPlace`). */
 export function holdingAccountLabel(holding: OverviewHolding): string {
-  const institution = holding.institutionName?.trim();
-  if (institution) return humanizeLabel(institution);
-  // A holding typed in by hand has no institution: say so rather than print the key.
-  if (String(holding.broker ?? '').trim().toLowerCase() === 'manual') return 'Added by hand';
-  const broker = formatBrokerLabel(holding.broker);
-  return broker || 'Other';
+  return holdingPlace(holding);
 }
 
 function cleanSector(sector: string | null | undefined): string | null {
@@ -193,6 +172,8 @@ export function buildPositions(
       ({
         id,
         symbol: lot.symbol,
+        title: holdingTitle(holding),
+        priceKey: null,
         name: null,
         logoUrl: null,
         currency: lot.currency,
@@ -217,7 +198,8 @@ export function buildPositions(
     position.lots = (position.lots ?? 0) + 1;
     if (lot.dayChange != null) position.dayChange = (position.dayChange ?? 0) + lot.dayChange;
     if (!position.accounts.includes(account)) position.accounts.push(account);
-    position.name ??= holding.companyName?.trim() || null;
+    position.name ??= holdingName(holding);
+    position.priceKey ??= holding.priceKey ?? null;
     position.logoUrl ??= holding.logoUrl ?? null;
     position.sector ??= cleanSector(holding.sector);
     bySecurity.set(id, position);

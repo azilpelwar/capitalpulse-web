@@ -78,7 +78,7 @@ export function HoldingsMap({ positions, currency, holdingsCount, maxTiles }: Ho
     return {
       id: position.id,
       value: position.value,
-      label: position.symbol,
+      label: position.title ?? position.symbol,
       sublabel:
         percent == null ? formatShare(position.share) : `${formatShare(position.share)} · ${formatSignedPercent(percent)}`,
       sublabelShort: formatShare(position.share),
@@ -86,7 +86,9 @@ export function HoldingsMap({ positions, currency, holdingsCount, maxTiles }: Ho
       logoUrl: position.logoUrl,
       tooltip: (
         <>
-          {position.name && <span className="block truncate">{position.name}</span>}
+          {position.name && position.name !== (position.title ?? position.symbol) && (
+            <span className="block truncate">{position.name}</span>
+          )}
           <span className="block tabular-nums">
             {formatMoney(position.value, currency)}
             {costUnknown

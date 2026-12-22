@@ -2,7 +2,8 @@
  * Holdings page state in the URL, so other pages can deep-link:
  *
  *   /portfolio?sector=Technology&account=Maple%20Brokerage&currency=USD&type=ETF&q=bank
- *   also: look= (quick look), group=, view=, sort=<column>-<asc|desc>
+ *   also: look= (quick look), group=, view=, sort=<column>-<asc|desc>,
+ *         page=<n> and size=<rows per page> for the table and tiles
  *
  * Values are kept as written; whether they match anything is decided against
  * the data (`resolveFilters`), so an unknown value is simply ignored.
@@ -26,14 +27,21 @@ export type HoldingsView = (typeof HOLDINGS_VIEWS)[number];
 export const DEFAULT_GROUP_BY: GroupBy = 'account';
 export const DEFAULT_VIEW: HoldingsView = 'table';
 
+/** Rows per page the page offers. Any other `size=` falls back to the default. */
+export const PAGE_SIZES = [25, 50, 100] as const;
+export const DEFAULT_PAGE_SIZE = 25;
+
 export interface HoldingsUrlState {
   filters: HoldingsFilters;
   groupBy: GroupBy;
   view: HoldingsView;
   sort: HoldingsSort;
+  /** Counted from 1. Whether it exists is decided against the data (it is clamped). */
+  page: number;
+  pageSize: number;
 }
 
-const OWN_KEYS = ['q', 'account', 'sector', 'type', 'currency', 'look', 'group', 'view', 'sort'] as const;
+const OWN_KEYS = ['q', 'account', 'sector', 'type', 'currency', 'look', 'group', 'view', 'sort', 'page', 'size'] as const;
 
 function oneOf<T extends string>(list: readonly T[], value: string | null): T | null {
   const key = (value ?? '').trim().toLowerCase();
@@ -43,6 +51,14 @@ function oneOf<T extends string>(list: readonly T[], value: string | null): T | 
 function text(params: URLSearchParams, key: string): string | null {
   const value = params.get(key)?.trim();
   return value ? value : null;
+}
+
+/** A whole number of 1 or more, or null. */
+function wholeNumber(value: string | null): number | null {
+  const text = (value ?? '').trim();
+  if (!/^\d{1,9}$/.test(text)) return null;
+  const n = Number(text);
+  return n >= 1 ? n : null;
 }
 
 export function parseSort(value: string | null): HoldingsSort {
@@ -65,6 +81,8 @@ export function readHoldingsUrl(params: URLSearchParams): HoldingsUrlState {
     groupBy: oneOf<GroupBy>(GROUP_BYS, params.get('group')) ?? DEFAULT_GROUP_BY,
     view: oneOf<HoldingsView>(HOLDINGS_VIEWS, params.get('view')) ?? DEFAULT_VIEW,
     sort: parseSort(params.get('sort')),
+    page: wholeNumber(params.get('page')) ?? 1,
+    pageSize: PAGE_SIZES.find((size) => size === wholeNumber(params.get('size'))) ?? DEFAULT_PAGE_SIZE,
   };
 }
 
@@ -86,5 +104,7 @@ export function writeHoldingsUrl(current: URLSearchParams, state: HoldingsUrlSta
   if (state.sort.column !== DEFAULT_SORT.column || state.sort.direction !== DEFAULT_SORT.direction) {
     next.set('sort', `${state.sort.column}-${state.sort.direction}`);
   }
+  if (state.page > 1) next.set('page', String(Math.floor(state.page)));
+  if (state.pageSize !== DEFAULT_PAGE_SIZE) next.set('size', String(state.pageSize));
   return next;
 }
