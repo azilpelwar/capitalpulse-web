@@ -18,16 +18,8 @@ const SignupPage = ({ authForm }: SignupPageProps = {}) => {
     <AuthLayout
       title="Create account"
       subtitle="Start tracking your household portfolio in one place."
-      highlightsMarginBottom={20}
       footer={
-        <p
-          style={{
-            textAlign: 'center',
-            fontSize: 13,
-            lineHeight: 1.55,
-            color: p.textSecondary,
-          }}
-        >
+        <p className="m-0 text-center text-[13px] leading-[1.55] text-cp-muted">
           By signing up, you agree to our Terms of Service.
         </p>
       }

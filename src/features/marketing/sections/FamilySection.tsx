@@ -1,116 +1,59 @@
-import type { LandingChromeProps } from '@/features/marketing/sections/types';
-import {
-  familyRows,
-} from '@/features/marketing/landingContent';
+import { familyRows } from '@/features/marketing/landingContent';
+import { Eyebrow, StatusLabel, sectionClass } from '@/features/marketing/publicUi';
 
-export function FamilySection({
-  p,
-}: LandingChromeProps) {
+/** Family view: not built yet, so the whole section is marked "Coming soon". */
+export function FamilySection() {
   return (
-      <section
-        style={{
-          maxWidth: 1180,
-          margin: '0 auto',
-          padding: '0 32px 96px',
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 56,
-          alignItems: 'center',
-        }}
-      >
-        <div style={{ flex: '1 1 380px', minWidth: 280 }}>
-          <div
-            style={{
-              fontSize: 13,
-              fontWeight: 500,
-              color: p.textSecondary,
-              letterSpacing: '0.06em',
-              textTransform: 'uppercase',
-              marginBottom: 16,
-            }}
-          >
-            Family dashboard
-          </div>
-          <h2
-            style={{
-              fontSize: 30,
-              fontWeight: 500,
-              letterSpacing: '-0.01em',
-              lineHeight: 1.25,
-              marginBottom: 18,
-              textWrap: 'pretty',
-            }}
-          >
-            One household. Every account. Every currency. Still private where it matters.
-          </h2>
-          <p style={{ fontSize: 16, lineHeight: 1.65, color: p.textSecondary }}>
-            Add your spouse and children, and see total household net worth — investments, cash, and bank
-            balances — in a single base currency. Each member keeps their own view, and can mark a
-            portfolio private. Compare performance side by side, or track a family goal together.
-          </p>
+    <section
+      aria-labelledby="family-title"
+      className={`${sectionClass} grid items-center gap-10 pb-20 lg:grid-cols-2 lg:gap-14`}
+    >
+      <div className="min-w-0">
+        <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Eyebrow>Family dashboard</Eyebrow>
+          <StatusLabel status="soon" />
         </div>
-        <div style={{ flex: '1 1 380px', minWidth: 280 }}>
-          <div
-            style={{
-              background: p.card,
-              border: `1px solid ${p.border}`,
-              borderRadius: 12,
-              padding: 28,
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'baseline',
-                justifyContent: 'space-between',
-                marginBottom: 22,
-              }}
-            >
-              <div>
-                <div style={{ fontSize: 12, color: p.textSecondary, marginBottom: 4 }}>
-                  Family net worth · CAD
-                </div>
-                <div style={{ fontSize: 30, fontWeight: 500, letterSpacing: '-0.015em' }}>C$789,970</div>
+        <h2
+          id="family-title"
+          className="mb-4 text-pretty text-[26px] font-medium leading-tight tracking-[-0.01em] sm:text-[30px]"
+        >
+          One household. Every account. Every currency. Still private where it matters.
+        </h2>
+        <p className="m-0 text-base leading-[1.65] text-cp-muted">
+          Add your spouse and children, and see total household net worth — investments, cash, and bank
+          balances — in a single base currency. Each member keeps their own view, and can mark a
+          portfolio private. Compare performance side by side, or track a family goal together.
+        </p>
+      </div>
+      <div className="min-w-0 rounded-cp-md border border-cp-border bg-cp-card p-5 sm:p-7">
+        <div className="mb-5 flex items-baseline justify-between gap-3">
+          <div>
+            <div className="mb-1 text-xs text-cp-muted">Family net worth · CAD</div>
+            <div className="text-[30px] font-medium tracking-[-0.015em]">C$789,970</div>
+          </div>
+          <div className="text-[13px] font-medium text-cp-gain">+2.1% MTD</div>
+        </div>
+        <div aria-hidden="true" className="mb-6 flex h-2 gap-0.5 overflow-hidden rounded">
+          <div className="bg-cp-accent" style={{ flex: 61 }} />
+          <div className="bg-cp-accent opacity-55" style={{ flex: 30 }} />
+          <div className="bg-cp-accent opacity-25" style={{ flex: 9 }} />
+        </div>
+        <ul className="m-0 flex list-none flex-col gap-4 p-0">
+          {familyRows.map((member) => (
+            <li key={member.name} className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="mb-0.5 text-sm font-medium">{member.name}</div>
+                <div className="truncate text-xs text-cp-muted">{member.detail}</div>
               </div>
-              <div style={{ fontSize: 13, fontWeight: 500, color: p.gain }}>+2.1% MTD</div>
-            </div>
-            <div
-              style={{
-                display: 'flex',
-                height: 8,
-                borderRadius: 4,
-                overflow: 'hidden',
-                marginBottom: 24,
-              }}
-            >
-              <div style={{ flex: 61, background: p.accent }} />
-              <div style={{ flex: 30, background: p.gain }} />
-              <div style={{ flex: 9, background: p.textSecondary, opacity: 0.45 }} />
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {familyRows.map((m) => (
-                <div
-                  key={m.name}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                  }}
-                >
-                  <div>
-                    <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 3 }}>{m.name}</div>
-                    <div style={{ fontSize: 12, color: p.textSecondary }}>{m.detail}</div>
-                  </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: 14, fontWeight: 500 }}>{m.amount}</div>
-                    <div style={{ fontSize: 12, color: p.textSecondary }}>{m.pct}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
+              <div className="shrink-0 text-right">
+                <div className="text-sm font-medium">{member.amount}</div>
+                <div className="text-xs text-cp-muted">{member.pct}</div>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="m-0 mt-4 text-[11px] text-cp-muted">Sample data</p>
+      </div>
+    </section>
   );
 }

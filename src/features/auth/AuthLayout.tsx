@@ -1,190 +1,67 @@
-import { type CSSProperties, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { getPalette, withAlpha } from '@/design/tokens';
-import { useSystemTheme } from '@/hooks/useSystemTheme';
-import { BrandMark } from '@/design/BrandMark';
-import { IconWell } from '@/design/IconWell';
-import { AppIcon, type AppIconName } from '@/design/Icons';
-
-interface Highlight {
-  text: string;
-  icon: AppIconName;
-}
-
-const AUTH_HIGHLIGHTS: Highlight[] = [
-  { text: 'Multi-currency net worth', icon: 'globe' },
-  { text: 'Read-only account sync', icon: 'lock' },
-  { text: 'AI on your real holdings', icon: 'spark' },
-  { text: 'Family wealth view', icon: 'group' },
-];
+import { AUTH_SLIDES } from '@/features/auth/authSlides';
+import { PreviewCarousel } from '@/features/auth/PreviewCarousel';
+import {
+  ConnectsToList,
+  Eyebrow,
+  PublicHeader,
+  TrademarkNote,
+  quietLinkClass,
+} from '@/features/marketing/publicUi';
 
 interface AuthLayoutProps {
   title: string;
   subtitle: string;
+  /** The sign-in or sign-up form (Clerk's widget). */
   children: ReactNode;
-  /** Optional content below the highlights card (e.g. Terms). */
+  /** Optional content below the form (e.g. Terms). */
   footer?: ReactNode;
-  /** Signup highlights card had marginBottom: 20; Login did not. */
-  highlightsMarginBottom?: number;
 }
 
-export function AuthLayout({
-  title,
-  subtitle,
-  children,
-  footer,
-  highlightsMarginBottom,
-}: AuthLayoutProps) {
-  const [theme] = useSystemTheme();
-  const p = getPalette(theme);
-
-  const pageStyle: CSSProperties = {
-    minHeight: '100vh',
-    background: p.canvas,
-    color: p.textPrimary,
-    colorScheme: theme,
-    fontFamily: "'Inter', system-ui, sans-serif",
-    WebkitFontSmoothing: 'antialiased',
-    transition: 'background 0.3s ease, color 0.3s ease',
-    display: 'flex',
-    flexDirection: 'column',
-  };
-
+/**
+ * Sign-in / sign-up shell: the form first (left on desktop, top on phones),
+ * product previews beside or below it. The form is never pushed down by the previews.
+ */
+export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProps) {
   return (
-    <div style={pageStyle}>
-      <header
-        style={{
-          maxWidth: 1180,
-          width: '100%',
-          margin: '0 auto',
-          padding: '24px 32px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          boxSizing: 'border-box',
-        }}
-      >
-        <Link
-          to="/"
-          style={{
-            padding: '9px 14px',
-            borderRadius: 10,
-            border: `1px solid ${p.border}`,
-            background: 'transparent',
-            color: p.textPrimary,
-            fontSize: 14,
-            fontWeight: 500,
-            textDecoration: 'none',
-            fontFamily: 'inherit',
-          }}
-        >
-          ← Home
+    <div className="flex min-h-screen flex-col bg-cp-canvas text-cp-text">
+      <PublicHeader>
+        <Link to="/" className={`${quietLinkClass} no-underline`}>
+          Back to home
         </Link>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <BrandMark accent={p.accent} size={28} />
-          <span style={{ fontSize: 16, fontWeight: 500, letterSpacing: '-0.01em' }}>
-            CapitalPulse
-          </span>
+      </PublicHeader>
+
+      <main className="mx-auto grid w-full max-w-[1040px] flex-1 items-center gap-x-[72px] gap-y-12 px-4 pb-12 pt-4 sm:px-8 sm:pt-10 lg:grid-cols-[420px_minmax(0,1fr)]">
+        <div className="mx-auto w-full min-w-0 max-w-[420px]">
+          <h1 className="m-0 text-[30px] font-medium tracking-[-0.02em]">{title}</h1>
+          <p className="mb-6 mt-2 text-[15px] leading-[1.6] text-cp-muted">{subtitle}</p>
+          <div className="flex justify-center">{children}</div>
+          {footer && <div className="mt-4">{footer}</div>}
         </div>
-      </header>
 
-      <main
-        style={{
-          flex: 1,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '24px 32px 64px',
-        }}
-      >
-        <div style={{ width: '100%', maxWidth: 420 }}>
-          <div style={{ textAlign: 'center', marginBottom: 32 }}>
-            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 20 }}>
-              <BrandMark accent={p.accent} size={40} iconSize={22} radius={10} />
-            </div>
-            <h1
-              style={{
-                fontSize: 28,
-                fontWeight: 500,
-                letterSpacing: '-0.01em',
-                marginBottom: 8,
-              }}
-            >
-              {title}
-            </h1>
-            <p style={{ fontSize: 15, lineHeight: 1.6, color: p.textSecondary }}>{subtitle}</p>
+        <aside aria-label="What you get inside" className="mx-auto w-full min-w-0 max-w-[520px] lg:max-w-none">
+          <div className="mb-3 flex items-baseline justify-between gap-3">
+            <Eyebrow>What you get inside</Eyebrow>
+            <span className="text-[11px] text-cp-muted">Sample data</span>
           </div>
-
-          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 24 }}>
-            {children}
+          <PreviewCarousel slides={AUTH_SLIDES} label="Product previews" />
+          <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-cp-border pt-4">
+            <span className="text-xs text-cp-muted">Connects to</span>
+            <ConnectsToList compact />
+            <span className="text-xs text-cp-muted">and more</span>
           </div>
-
-          <div
-            style={{
-              background: p.card,
-              border: `1px solid ${p.border}`,
-              borderRadius: 12,
-              padding: 20,
-              ...(highlightsMarginBottom != null ? { marginBottom: highlightsMarginBottom } : {}),
-              position: 'relative',
-              overflow: 'hidden',
-            }}
-          >
-            <div
-              style={{
-                position: 'absolute',
-                top: -40,
-                right: -40,
-                width: 120,
-                height: 120,
-                borderRadius: '50%',
-                background: withAlpha(p.accent, 0.06),
-                pointerEvents: 'none',
-              }}
-            />
-            <p
-              style={{
-                fontSize: 13,
-                color: p.textSecondary,
-                textAlign: 'center',
-                marginBottom: 14,
-                position: 'relative',
-              }}
-            >
-              What you get inside
-            </p>
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: 14,
-                position: 'relative',
-              }}
-            >
-              {AUTH_HIGHLIGHTS.map((item) => (
-                <div
-                  key={item.text}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    fontSize: 13,
-                    lineHeight: 1.4,
-                    color: p.textSecondary,
-                  }}
-                >
-                  <IconWell palette={p} tone="accent" size={28} radius={7}>
-                    <AppIcon name={item.icon} color={p.accent} size={14} />
-                  </IconWell>
-                  <span>{item.text}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {footer}
-        </div>
+        </aside>
       </main>
+
+      <footer className="mx-auto w-full max-w-[1040px] px-4 pb-8 sm:px-8">
+        <div className="border-t border-cp-border pt-4">
+          <TrademarkNote />
+          <Link to="/privacy" className={`${quietLinkClass} -ml-2 mt-1 no-underline`}>
+            Privacy Policy
+          </Link>
+        </div>
+      </footer>
     </div>
   );
 }
