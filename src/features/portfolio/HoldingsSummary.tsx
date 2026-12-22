@@ -73,8 +73,8 @@ export function HoldingsSummary({ summary, totalCount, currency, isLoading = fal
           {summary.biggest ? `${summary.biggest.symbol} ${percent(summary.biggest.share)}` : 'None'}
         </div>
         <div className={sub}>
-          {summary.count > 1
-            ? `Top ${Math.min(5, summary.count)} make up ${percent(summary.topFiveShare)} of everything`
+          {summary.topCount > 1
+            ? `Top ${summary.topCount} make up ${percent(summary.topFiveShare)} of everything`
             : 'Share of everything you hold'}
         </div>
       </div>

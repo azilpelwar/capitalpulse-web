@@ -9,7 +9,7 @@ import HoldingsMap from '@/features/overview/components/HoldingsMap';
 import LargestHoldings from '@/features/overview/components/LargestHoldings';
 import MoversCard from '@/features/overview/components/MoversCard';
 import OverviewSummary from '@/features/overview/components/OverviewSummary';
-import { buildPositions, type OverviewHolding, type Split } from '@/features/overview/overviewModel';
+import { buildLots, buildPositions, type OverviewHolding, type Split } from '@/features/overview/overviewModel';
 import type { Allocation, Performance } from '@/types/analytics';
 
 // 1 USD = 1.25 CAD, so 125 CAD = 100 USD.
@@ -123,6 +123,33 @@ describe('OverviewSummary', () => {
     expect(within(largest).getByText('60.0% of investments · top 3: 100.0%')).toBeInTheDocument();
   });
 
+  it('counts holdings per account and securities merged, the way the Holdings page does', () => {
+    // AAA again in another account, 12% below cost there; and a holding with no cost.
+    const all: OverviewHolding[] = [
+      ...HOLDINGS,
+      holding({ symbol: 'AAA', currentValue: 880, totalInvested: 1000, pnl: -120, institutionName: 'Second Broker' }),
+      holding({ symbol: 'NOC', currentValue: 120, costKnown: false, totalInvested: null, pnl: null }),
+    ];
+    inRouter(
+      <OverviewSummary
+        // The analytics count is ignored once the holdings themselves are here.
+        summary={{ holdingsCount: 99, currenciesCount: 1, brokersCount: 2 }}
+        allocation={withCash}
+        performance={performance}
+        positions={buildPositions(all, 'USD', convertAmount)}
+        lots={buildLots(all, 'USD', convertAmount)}
+        currency="USD"
+      />,
+    );
+    const tile = screen.getByRole('region', { name: 'Holdings' });
+    expect(within(tile).getByText('5')).toBeInTheDocument();
+    // Four securities; AAA's second lot is below cost on its own; NOC is neither above nor below.
+    expect(within(tile).getByText('4 securities · 1 above cost · 2 below · 1 cost unknown')).toBeInTheDocument();
+    expect(screen.getByText('5 holdings · 1 currency · 2 brokers')).toBeInTheDocument();
+    // AAA is 6880 of 11000, merged.
+    expect(screen.getByText('62.5% of investments · top 4: 100.0%')).toBeInTheDocument();
+  });
+
   it('masks every amount when amounts are hidden', () => {
     setAmountsHidden(true);
     const { container } = inRouter(
@@ -164,6 +191,16 @@ describe('AllocationCard', () => {
     expect(screen.getByText(/Other is 2 smaller groups/)).toBeInTheDocument();
   });
 
+  it('explains a row whose label needs it', () => {
+    const rows = [
+      { key: 'other', label: 'Other accounts', value: 700, percent: 70, note: 'Other accounts are holdings whose account type is not on record.' },
+      { key: 'tfsa', label: 'TFSA', value: 300, percent: 30 },
+    ];
+    render(<AllocationCard splits={[{ dimension: 'account', rows }]} currency="USD" />);
+    expect(screen.getByText('Other accounts')).toHaveAttribute('title', rows[0]?.note);
+    expect(screen.getByText(/account type is not on record/)).toBeInTheDocument();
+  });
+
   it('renders nothing without a split, and masks amounts when hidden', () => {
     const { container, rerender } = render(<AllocationCard splits={[]} currency="USD" />);
     expect(container).toBeEmptyDOMElement();
@@ -177,7 +214,7 @@ describe('AllocationCard', () => {
 
 describe('HoldingsMap', () => {
   it('gives the treemap one tile per holding with share and move, coloured by the move', () => {
-    render(<HoldingsMap positions={positions} currency="USD" />);
+    inRouter(<HoldingsMap positions={positions} currency="USD" />);
     const tiles = within(screen.getByTestId('treemap')).getAllByRole('listitem');
     expect(tiles[0]).toHaveTextContent('AAA | 60.0% · +2.0% | Triple A$6,000 · +$120 today');
     expect(tiles[0]).toHaveAttribute('data-tone', 'change');
@@ -187,25 +224,55 @@ describe('HoldingsMap', () => {
   });
 
   it('switches the colour to the move since bought', () => {
-    render(<HoldingsMap positions={positions} currency="USD" />);
+    inRouter(<HoldingsMap positions={positions} currency="USD" />);
     fireEvent.click(screen.getByRole('radio', { name: 'All time' }));
     expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('AAA | 60.0% · +50.0% | Triple A$6,000 · +$2,000 since bought');
     expect(screen.getByTestId('map-legend')).toHaveTextContent('−30%');
   });
 
-  it('folds the smallest holdings into one "+N more" tile', () => {
-    render(<HoldingsMap positions={positions} currency="USD" maxTiles={1} />);
-    const tiles = screen.getAllByRole('listitem');
-    expect(tiles).toHaveLength(2);
-    expect(tiles[1]).toHaveTextContent('+2 more | 40.0% | $4,000');
+  it('summarises what the boxes leave out in a line under the map, never as a box', () => {
+    inRouter(<HoldingsMap positions={positions} currency="USD" maxTiles={1} />);
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.queryByText(/more$/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('map-summary')).toHaveTextContent(
+      'The 1 largest of 3 securities are drawn. The other 2 are 40.0% of your investments ($4,000).',
+    );
+    expect(screen.getByRole('link', { name: 'See all 3 holdings' })).toHaveAttribute('href', '/portfolio');
+  });
+
+  it('says how many holdings the securities stand for when one is held in several accounts', () => {
+    const merged = buildPositions(
+      [...HOLDINGS, holding({ symbol: 'AAA', currentValue: 2000, totalInvested: 1000, institutionName: 'Second Broker' })],
+      'USD',
+      convertAmount,
+    );
+    inRouter(<HoldingsMap positions={merged} currency="USD" holdingsCount={4} />);
+    expect(screen.getByTestId('map-summary')).toHaveTextContent(
+      'All 3 securities are drawn. They are held as 4 holdings across your accounts.',
+    );
+    expect(screen.getByRole('link', { name: 'See all 4 holdings' })).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('In 2 accounts');
+  });
+
+  it('says cost unknown instead of a gain of zero', () => {
+    const unknown = buildPositions(
+      [holding({ symbol: 'NOC', currentValue: 500, costKnown: false, totalInvested: null, pnl: null, dayChange: 5 })],
+      'USD',
+      convertAmount,
+    );
+    inRouter(<HoldingsMap positions={unknown} currency="USD" />);
+    fireEvent.click(screen.getByRole('radio', { name: 'All time' }));
+    const tile = screen.getAllByRole('listitem')[0];
+    expect(tile).toHaveTextContent('NOC | 100.0% | $500 · Cost unknown');
+    expect(tile).toHaveAttribute('data-tone', 'neutral');
   });
 
   it('masks tooltip amounts when hidden and says so when there is nothing to map', () => {
     setAmountsHidden(true);
-    const { container, rerender } = render(<HoldingsMap positions={positions} currency="USD" />);
+    const { container, rerender } = inRouter(<HoldingsMap positions={positions} currency="USD" />);
     expect(container.textContent).not.toMatch(/\$\d/);
     expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('$•••• · +$•••• today');
-    rerender(<HoldingsMap positions={[]} currency="USD" />);
+    rerender(<MemoryRouter><HoldingsMap positions={[]} currency="USD" /></MemoryRouter>);
     expect(screen.getByRole('status')).toHaveTextContent('No holdings to map yet.');
   });
 });
@@ -281,6 +348,32 @@ describe('GainBreakdown', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Institution' }));
     expect(screen.getByText('First Broker')).toBeInTheDocument();
     expect(screen.getByText('+50.0% on $4,000')).toBeInTheDocument();
+  });
+
+  it('shows the institution logo from the catalog lookup, and the initial without one', () => {
+    const rows = [
+      ...byAccount,
+      { key: 'No Logo Broker', label: 'No Logo Broker', gain: 10, invested: 100, returnPercent: 10, holdingsCount: 1 },
+    ];
+    const logoFor = (name: string) => (name === 'First Broker' ? 'https://logos.example/first.png' : undefined);
+    const { container } = render(<GainBreakdown byCurrency={[]} byAccount={rows} currency="USD" logoFor={logoFor} />);
+    const logos = [...container.querySelectorAll('[data-logo]')];
+    expect(logos.map((node) => node.getAttribute('data-logo'))).toEqual(['image', 'initial']);
+    expect(logos[0]?.querySelector('img')).toHaveAttribute('src', 'https://logos.example/first.png');
+    expect(logos[1]).toHaveTextContent('N');
+  });
+
+  it('leaves holdings with no cost out of the gain and says so', () => {
+    const rows = [
+      { key: 'A', label: 'Some Broker', gain: 20, invested: 100, returnPercent: 20, holdingsCount: 2, unknownCostCount: 1 },
+      { key: 'B', label: 'Import Only', gain: 0, invested: 0, returnPercent: null, holdingsCount: 2, unknownCostCount: 2 },
+    ];
+    render(<GainBreakdown byCurrency={[]} byAccount={rows} currency="USD" />);
+    expect(screen.getByText('+20.0% on $100')).toBeInTheDocument();
+    expect(screen.getByText('Cost unknown')).toBeInTheDocument();
+    expect(screen.getByText('—')).toBeInTheDocument();
+    expect(screen.queryByText('$0.00')).not.toBeInTheDocument();
+    expect(screen.getByText('3 holdings have no cost on record and are left out of the gain.')).toBeInTheDocument();
   });
 
   it('renders nothing without data, has no switch with one grouping, and masks amounts when hidden', () => {

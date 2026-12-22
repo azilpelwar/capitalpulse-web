@@ -15,7 +15,8 @@ import {
   formatSignedPercent,
   gainLossClass,
 } from '@/features/overview/overviewFormat';
-import { bestAndWorstToday, topShare, type Position } from '@/features/overview/overviewModel';
+import { bestAndWorstToday, lotsFromPositions, type Position } from '@/features/overview/overviewModel';
+import { concentrationOf, costStanding, type Lot } from '@/lib/portfolio/portfolioStats';
 import { holdingsHref } from '@/features/overview/overviewInsights';
 
 interface OverviewSummaryProps {
@@ -24,6 +25,11 @@ interface OverviewSummaryProps {
   performance?: Performance | null;
   /** Positions in the display currency, largest first. Empty until holdings load. */
   positions: readonly Position[];
+  /**
+   * The holdings behind the positions, one per account. Given once the
+   * holdings have loaded; the counts then come from them, not from analytics.
+   */
+  lots?: readonly Lot[];
   currency?: CurrencyCode;
 }
 
@@ -37,7 +43,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
  * (today, total gain, holdings, largest holding). Every number comes from the
  * analytics and holdings APIs, converted per currency into the display currency.
  */
-export function OverviewSummary({ summary, allocation, performance, positions, currency }: OverviewSummaryProps) {
+export function OverviewSummary({ summary, allocation, performance, positions, lots, currency }: OverviewSummaryProps) {
   const { displayCurrency, convertAmount } = useDisplayCurrency(currency);
   if (!summary) return null;
 
@@ -57,7 +63,14 @@ export function OverviewSummary({ summary, allocation, performance, positions, c
       : 0
     : totals.dayChangePercentage;
 
-  const holdingsCount = summary.holdingsCount ?? positions.length;
+  // One set of numbers for this page and Holdings: see `portfolioStats`.
+  const numbers = concentrationOf(lots ?? lotsFromPositions(positions));
+  const standing = costStanding(lots ?? lotsFromPositions(positions));
+  // A holding is one security in one account. Counted from the holdings
+  // themselves once they are here, so it matches the Holdings page.
+  const holdingsCount = lots ? numbers.holdings : (summary.holdingsCount ?? positions.length);
+  // Shown only when it says something: the same security sits in several accounts.
+  const securitiesCount = lots && numbers.securities !== numbers.holdings ? numbers.securities : null;
   const currencies = summary.currenciesCount ?? 0;
   const brokers = summary.brokersCount ?? 0;
   const investmentsShare = headline > 0 ? (totals.totalValue / headline) * 100 : 0;
@@ -68,12 +81,9 @@ export function OverviewSummary({ summary, allocation, performance, positions, c
     worst ? `Worst: ${worst.symbol} ${formatSignedPercent(worst.dayChangePercent)}` : null,
   ].filter(Boolean);
 
-  const withCost = positions.filter((position) => position.pnlPercent != null);
-  const up = withCost.filter((position) => position.pnl > 0).length;
-  const down = withCost.filter((position) => position.pnl < 0).length;
-
+  const hasCost = standing.above + standing.below + standing.level > 0;
   const largest = positions[0];
-  const topCount = Math.min(5, positions.length);
+  const { topCount } = numbers;
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -156,9 +166,15 @@ export function OverviewSummary({ summary, allocation, performance, positions, c
         <Tile label="Holdings">
           <TileValue>{holdingsCount}</TileValue>
           <TileNote>
-            {withCost.length > 0
-              ? `${up} above cost · ${down} below`
-              : [count(currencies, 'currency', 'currencies'), count(brokers, 'broker', 'brokers')].join(' · ')}
+            {[
+              securitiesCount != null ? count(securitiesCount, 'security', 'securities') : null,
+              hasCost
+                ? `${standing.above} above cost · ${standing.below} below`
+                : [count(currencies, 'currency', 'currencies'), count(brokers, 'broker', 'brokers')].join(' · '),
+              standing.unknown > 0 ? `${standing.unknown} cost unknown` : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </TileNote>
         </Tile>
 
@@ -173,7 +189,7 @@ export function OverviewSummary({ summary, allocation, performance, positions, c
             </Link>
             <TileNote>
               {formatShare(largest.share)} of investments
-              {topCount > 1 ? ` · top ${topCount}: ${formatShare(topShare(positions, topCount))}` : ''}
+              {topCount > 1 ? ` · top ${topCount}: ${formatShare(numbers.topShare)}` : ''}
             </TileNote>
           </Tile>
         ) : (

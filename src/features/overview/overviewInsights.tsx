@@ -5,7 +5,7 @@ import { formatDisplayDate } from '@/utils/date';
 
 /**
  * Links into Holdings. The Holdings page reads these query parameters to
- * filter its rows: `q` (search), `sector`, `currency`, `sort`.
+ * filter its rows: `q` (search), `sector`, `currency`, `sort`, `look` (a quick look).
  */
 export function holdingsHref(params: Record<string, string> = {}): string {
   const query = new URLSearchParams(params).toString();
@@ -82,7 +82,7 @@ export function describePortfolioInsight(fact: PortfolioInsightFact, currency: s
         icon: 'arrowDown',
         action: fact.onlySymbol
           ? { label: `See ${fact.onlySymbol}`, to: holdingsHref({ q: fact.onlySymbol }) }
-          : { label: 'Review them', to: holdingsHref({ sort: 'gain-asc' }) },
+          : { label: 'Review them', to: holdingsHref({ look: 'down10' }) },
         askAi: `Which of my holdings are down more than ${fact.thresholdPercent}% from what I paid, and why?`,
       };
     case 'big_mover': {

@@ -11,6 +11,12 @@ import type { ConvertAmount } from '@/types/currency';
 import type { Holding } from '@/types/portfolio';
 import { holdingMetrics } from '@/features/portfolio/holdingMetrics';
 import { formatBrokerLabel, formatCurrencyCode } from '@/utils/labels';
+import {
+  concentrationOf,
+  DOWN_THRESHOLD_PERCENT,
+  isDownMoreThan,
+  type Lot,
+} from '@/lib/portfolio/portfolioStats';
 
 /** Compare names without regard to case or spacing. */
 export function normKey(value: string | null | undefined): string {
@@ -192,7 +198,20 @@ export function buildFacets(rows: readonly HoldingRow[]): HoldingsFacets {
 export const QUICK_LOOK_IDS = ['down10', 'over5', 'multi', 'nosector', 'uptoday'] as const;
 export type QuickLookId = (typeof QUICK_LOOK_IDS)[number];
 
-export const DOWN_THRESHOLD_PERCENT = 10;
+// Shared with the Overview (`@/lib/portfolio/portfolioStats`), so both pages count the same holdings.
+export { DOWN_THRESHOLD_PERCENT };
+
+/** A row as a lot for the shared portfolio numbers. Cost the API marks unknown has no gain. */
+export function rowLot(row: HoldingRow): Lot {
+  const known = row.holding.costKnown !== false;
+  return {
+    symbol: row.symbol,
+    currency: row.currency,
+    value: row.valueBase,
+    cost: known ? row.costBase : null,
+    gain: known ? row.gainBase : null,
+  };
+}
 export const LARGE_SHARE_PERCENT = 5;
 
 export interface QuickLook {
@@ -214,7 +233,7 @@ function multiAccountSymbols(rows: readonly HoldingRow[]): Set<string> {
 function quickLookTest(id: QuickLookId, all: readonly HoldingRow[], facets: HoldingsFacets) {
   switch (id) {
     case 'down10':
-      return (row: HoldingRow) => row.gainPercent <= -DOWN_THRESHOLD_PERCENT;
+      return (row: HoldingRow) => isDownMoreThan(rowLot(row));
     case 'over5':
       return (row: HoldingRow) => row.share >= LARGE_SHARE_PERCENT;
     case 'multi': {
@@ -495,14 +514,23 @@ export interface HoldingsSummaryData extends Totals {
   up: number;
   down: number;
   flat: number;
-  /** Largest position among the rows; null when there are none. */
+  /**
+   * Largest security among the rows (the same symbol in several accounts added
+   * up); null when there are none. From the shared portfolio numbers, like the
+   * Overview's "Largest holding".
+   */
   biggest: { symbol: string; share: number } | null;
-  /** Share of all holdings held by the five largest rows. */
+  /** Share of all holdings held by the `topCount` largest securities among the rows. */
   topFiveShare: number;
+  /** How many securities `topFiveShare` adds up (5, or fewer when there are fewer). */
+  topCount: number;
 }
 
 export function summarize(rows: readonly HoldingRow[]): HoldingsSummaryData {
-  const byValue = [...rows].sort((a, b) => b.valueBase - a.valueBase);
+  // Shares stay "of all holdings" when the rows are a filtered view.
+  const anyRow = rows.find((row) => row.share > 0);
+  const total = anyRow ? anyRow.valueBase / (anyRow.share / 100) : undefined;
+  const concentration = concentrationOf(rows.map(rowLot), { total });
   const withDay = rows.filter((row) => row.dayPercent !== null);
   return {
     ...totalsOf(rows),
@@ -510,7 +538,10 @@ export function summarize(rows: readonly HoldingRow[]): HoldingsSummaryData {
     up: withDay.filter((row) => (row.dayPercent ?? 0) > 0).length,
     down: withDay.filter((row) => (row.dayPercent ?? 0) < 0).length,
     flat: withDay.filter((row) => row.dayPercent === 0).length,
-    biggest: byValue[0] ? { symbol: byValue[0].symbol, share: byValue[0].share } : null,
-    topFiveShare: byValue.slice(0, 5).reduce((sum, row) => sum + row.share, 0),
+    biggest: concentration.largest
+      ? { symbol: concentration.largest.symbol, share: concentration.largest.share }
+      : null,
+    topFiveShare: concentration.topShare,
+    topCount: concentration.topCount,
   };
 }

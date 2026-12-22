@@ -136,6 +136,20 @@ const insights: Insight[] = [
 
 Use `InsightCard` directly for a one-off card, and `InsightListView` when you want to supply the dismissed / muted lists yourself. Build the `sentence` with the masking formatters; the page re-renders on "hide amounts" because every app page sits inside `AmountsAware`.
 
+Layout: the icon, the title and the controls share the first row; the sentence and the links run the full width of the card underneath. Do not wrap the card in something that narrows the sentence.
+
+### ActionMenu
+
+`@/design/ActionMenu`: an icon-only button (accessible name and tooltip from `label`) that opens a small menu of actions. Use it to keep a page header to one row: one primary button with words, everything else an icon button or a menu. Arrow keys, Home / End, Escape and Tab work; rows are 40px on touch screens; the menu never grows wider than the screen. `ICON_BUTTON_CLASS` is the matching style for a plain icon button (give it `aria-label` and `title`).
+
+### Labels from the API (`humanizeLabel`)
+
+Never print a raw key. `humanizeLabel` in `@/utils/labels` turns any machine key or lower-case name into a display label by rule (`mutual_fund` -> "Mutual Fund", `cdsl` -> "CDSL", `etf` -> "ETF", "mutual Funds" -> "Mutual Funds"), with no list of the values seen: words the source wrote with capitals are kept, a short word without a vowel is a code, plus a small documented set of generic finance acronyms. `describeAccountType` adds the two account types that need words: a missing type is "Other accounts" (with a note), `manual` is "Added by hand".
+
+### Portfolio numbers shared by pages
+
+`@/lib/portfolio/portfolioStats` is the one place that works out the numbers more than one page prints: the largest security and "top 5" share, how many holdings are above / below cost, and how many are down more than 10%. Overview and Holdings both call it (map your rows to `Lot`s). Its header comment fixes the definitions: a holding is one security in one account, a security is the same symbol and currency added up, shares are of investments (no cash), and a holding with unknown cost (`costKnown: false`) has no gain. `pagesAgree.test.ts` checks the two pages against each other.
+
 ### "Ask AI" prefill
 
 ```ts
@@ -202,6 +216,8 @@ For daily or monthly amounts (values below zero draw as zero). The net worth tre
 Add `?scenario=empty` to see empty states (`/dev/app/overview?scenario=empty`). Links inside the app stay inside the preview.
 
 The real public routes (`/`, `/privacy`, `/login`, `/signup`) need `REACT_APP_CLERK_PUBLISHABLE_KEY`; without it the app stops at start-up, which is why they have previews here.
+
+`?scenario=many` (Overview and Holdings) is a generated portfolio of about 190 invented holdings with a long tail, the same security in several accounts, raw keys in place of labels, missing account types and unknown cost (`src/dev/fixtures/manyHoldings.ts`). Use it for anything that lists or counts holdings.
 
 ### Adding fixtures
 

@@ -39,18 +39,18 @@ export function holdingsInsightCards(
       case 'holdings_below_cost': {
         const shown = fact.items.slice(0, 3);
         const names = listWords(shown.map((item) => item.symbol));
-        const one = fact.items.length === 1;
+        const one = fact.count === 1;
         return {
           id: fact.id,
           kind: fact.kind,
           icon: 'arrowDown',
           title:
-            fact.items.length > 3
-              ? `${fact.items.length} holdings are more than ${DOWN_THRESHOLD_PERCENT}% below cost`
+            fact.count > 3
+              ? `${fact.count} holdings are more than ${DOWN_THRESHOLD_PERCENT}% below cost`
               : `${names} ${one ? 'is' : 'are'} more than ${DOWN_THRESHOLD_PERCENT}% below cost`,
           sentence: (
             <>
-              {fact.items.length > 3 ? `The largest drops are ${names}: down ` : 'Down '}
+              {fact.count > 3 ? `The largest drops are ${names}: down ` : 'Down '}
               {listWords(shown.map((item) => percent(Math.abs(item.gainPercent))))}.{' '}
               {one ? 'That is' : 'Together that is'} {wholeMoney(fact.lossBase, currency)} under what you paid.
             </>

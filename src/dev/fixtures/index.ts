@@ -27,6 +27,7 @@ import {
 import { holdingsPortfolioFixture, holdingsWriteFixture } from '@/dev/fixtures/holdings';
 import { accountDeleteFixture, accountExportFixture } from '@/dev/fixtures/account';
 import { insightPreferencesGetFixture, insightPreferencesPostFixture } from '@/dev/fixtures/insights';
+import { MANY_SCENARIO, manyAnalyticsFixture, manyPortfolioFixture } from '@/dev/fixtures/manyHoldings';
 import { overviewAnalyticsFixture, overviewPortfolioFixture } from '@/dev/fixtures/overview';
 import { analyticsFixture, exchangeRatesFixture } from '@/dev/fixtures/portfolio';
 import { spendingSummaryFixture, widgetTokensFixture } from '@/dev/fixtures/spending';
@@ -35,12 +36,17 @@ import { cancelPlanFixture, spendingPeriodFixture, spendingRecurringFixture } fr
 export const FIXTURES: readonly FixtureRoute[] = [
   // Overview redesign: today's move per holding and history `current` (first match wins)
   // The Holdings preview gets its richer rows; every other page gets the Overview rows.
+  // `?scenario=many`: about 190 holdings with a long tail, raw keys, unknown cost (any page).
   get('/portfolio', (request) =>
-    window.location.pathname.startsWith('/dev/app/portfolio')
+    request.scenario === MANY_SCENARIO
+      ? manyPortfolioFixture()
+      : window.location.pathname.startsWith('/dev/app/portfolio')
       ? holdingsPortfolioFixture(request)
       : overviewPortfolioFixture(request),
   ),
-  get('/analytics', overviewAnalyticsFixture),
+  get('/analytics', (request) =>
+    request.scenario === MANY_SCENARIO ? manyAnalyticsFixture(request) : overviewAnalyticsFixture(request),
+  ),
 
   // Overview, Holdings
   post('/portfolio', holdingsWriteFixture),

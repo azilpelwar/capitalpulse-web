@@ -5,6 +5,7 @@ import { createDataColorScale } from '@/design/dataColors';
 import { OverviewCard } from '@/features/overview/components/OverviewCard';
 import { formatMoney, formatShare } from '@/features/overview/overviewFormat';
 import { holdingsHref } from '@/features/overview/overviewInsights';
+import { humanizeLabel } from '@/utils/labels';
 import { UNCLASSIFIED_SECTOR, type Position } from '@/features/overview/overviewModel';
 
 interface LargestHoldingsProps {
@@ -79,7 +80,7 @@ export function LargestHoldings({ positions, currency, holdingsCount, limit = 5 
                       />
                     </span>
                     <span className="max-w-[55%] shrink-0 truncate text-right text-xs text-cp-muted">
-                      {formatShare(position.share)} · {group}
+                      {formatShare(position.share)} · {humanizeLabel(group)}
                     </span>
                   </span>
                 </span>
