@@ -3,7 +3,7 @@ import { useLocation, useSearchParams } from 'react-router-dom';
 import { navIdFromPathname } from '@/app/navItems';
 import { ChatTransportProvider } from '@/features/chat/chatTransport';
 import type { ChatPageContext } from '@/features/chat/contract';
-import { AskAiActionsContext, AskAiContext, chatDraft, lastConversation, type AskAiItem, type AskAiSession } from '@/features/chat/session/askAi';
+import { AskAiActionsContext, AskAiContext, chatDraft, lastConversation, type AskAiItem, type AskAiSession, type AskAiSidePanel } from '@/features/chat/session/askAi';
 import { useChat } from '@/features/chat/useChat';
 import { CHAT_PREFILL_PARAM } from '@/utils/chatPrefill';
 
@@ -65,6 +65,7 @@ export function AskAiProvider({ children }: { children: ReactNode }) {
   const [pageItems, setItems] = useState<{ path: string; items: AskAiItem[] }>({ path: '', items: [] });
   const [contextOn, setContextOn] = useState(true);
   const [wantOpen, setWantOpen] = useState(false);
+  const [sidePanel, setSidePanel] = useState<AskAiSidePanel | null>(null);
 
   const nav = navIdFromPathname(location.pathname.replace(/^\/dev\/app/, ''));
   const page = PAGE_OF_NAV[nav] ?? 'other';
@@ -146,11 +147,13 @@ export function AskAiProvider({ children }: { children: ReactNode }) {
       contextOn,
       setContextOn,
       setPageItems,
+      sidePanel,
+      setSidePanel,
     }),
-    [chat, startNewChat, transport, pending, wantOpen, onChatPage, openDrawer, closeDrawer, pageContext, contextOn, setPageItems],
+    [chat, startNewChat, transport, pending, wantOpen, onChatPage, openDrawer, closeDrawer, pageContext, contextOn, setPageItems, sidePanel],
   );
 
-  const actions = useMemo(() => ({ openDrawer, closeDrawer, setPageItems }), [openDrawer, closeDrawer, setPageItems]);
+  const actions = useMemo(() => ({ openDrawer, closeDrawer, setPageItems, setSidePanel }), [openDrawer, closeDrawer, setPageItems]);
 
   return (
     <AskAiActionsContext.Provider value={actions}>

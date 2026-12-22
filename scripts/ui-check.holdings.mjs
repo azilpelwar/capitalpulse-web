@@ -387,7 +387,149 @@ async function linesHaveRoom({ page }) {
   if (problems.length) throw new Error(problems.join('; '));
 }
 
+/* ------------------------------------------------------- holding details */
+
+const DETAILS = '[data-testid="holding-details"]';
+const HIDE_AMOUNTS = 'role=button[name="Hide amounts"] >> visible=true';
+const SHOW_AMOUNTS = 'role=button[name="Show amounts"] >> visible=true';
+
+const press = (viewport, target) => (viewport.mobile ? target.tap({ timeout: 5000 }) : target.click({ timeout: 5000 }));
+
+/** Open the details of the holding with this headline, from whichever list is on screen. */
+const openDetails = (title) =>
+  async function openHoldingDetails({ page, viewport }) {
+    const button = page.locator(`button[data-open-details]:text-is("${title}") >> visible=true`).first();
+    await button.scrollIntoViewIfNeeded({ timeout: 5000 });
+    await press(viewport, button);
+    await page.locator(DETAILS).waitFor({ state: 'visible', timeout: 5000 });
+    // Its price line comes from the page's one sparklines request.
+    await page.waitForTimeout(300);
+  };
+
+async function closeDetails({ page, viewport }) {
+  const panel = page.locator(DETAILS);
+  if (viewport.mobile) await panel.getByRole('button', { name: 'Holdings' }).tap();
+  else await panel.getByRole('button', { name: 'Close details' }).click();
+  await panel.waitFor({ state: 'hidden', timeout: 3000 });
+}
+
+/**
+ * The panel is the whole screen on a phone, a 420px column beside or over the
+ * page otherwise; nothing in it is cut off or pushed sideways; from 1440px the
+ * page gives up the room, so no holding sits under it.
+ */
+async function detailsFit({ page, viewport }) {
+  const problems = await page.evaluate((selector) => {
+    const found = [];
+    const panel = document.querySelector(selector);
+    const box = panel.getBoundingClientRect();
+    const wide = window.innerWidth >= 768;
+    if (box.right > window.innerWidth + 0.5 || box.bottom > window.innerHeight + 0.5) found.push('the panel leaves the screen');
+    if (wide && Math.abs(box.width - 420) > 1) found.push(`the panel is ${Math.round(box.width)}px wide, expected 420`);
+    if (!wide && (box.left > 0.5 || box.top > 0.5 || box.width < window.innerWidth - 1 || box.height < window.innerHeight - 1)) {
+      found.push('on a phone the panel does not cover the screen');
+    }
+    for (const el of panel.querySelectorAll('*')) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 || el.closest('.sr-only') || el.closest('svg')) continue;
+      if (rect.left < box.left - 0.5 || rect.right > box.right + 0.5) {
+        found.push(`"${(el.textContent ?? '').trim().slice(0, 30)}" leaves the panel sideways`);
+        break;
+      }
+    }
+    const actions = panel.querySelector('[data-details-actions]').getBoundingClientRect();
+    if (actions.bottom > window.innerHeight + 0.5) found.push('the buttons are below the screen');
+    const links = [...panel.querySelectorAll('a[data-quote-link]')].map((el) => el.getBoundingClientRect());
+    for (const link of links) {
+      if (link.height < 40) found.push(`a link button is ${Math.round(link.height)}px tall`);
+      if (link.width < 96) found.push(`a link button is ${Math.round(link.width)}px wide`);
+    }
+    if (window.innerWidth >= 1440) {
+      const list = document.getElementById('holdings-list').getBoundingClientRect();
+      if (list.right > box.left + 0.5) found.push(`the list runs under the panel (${Math.round(list.right)} > ${Math.round(box.left)})`);
+    }
+    if (document.documentElement.scrollWidth > window.innerWidth + 1) found.push('the page scrolls sideways');
+    return found;
+  }, DETAILS);
+  if (problems.length > 0) throw new Error(problems.join('; '));
+  void viewport;
+}
+
+/** With amounts hidden: the public price and percentages stay, the user's own numbers and the cost line go. */
+async function detailsRespectHiddenAmounts({ page }) {
+  const panel = page.locator(DETAILS);
+  const price = (await panel.locator('[data-details-price]').innerText()).trim();
+  if (!/\d/.test(price)) throw new Error(`the public price is masked: "${price}"`);
+  if ((await panel.locator('[data-cost-line], [data-cost-legend]').count()) > 0) throw new Error('the average cost is still drawn');
+  const position = (await panel.locator('section[aria-label="Your position"] dl').innerText()).replace(/\s+/g, ' ');
+  const leaked = position.replace(/[+-]?\d+(\.\d+)?%/g, '').match(/\d/);
+  if (leaked) throw new Error(`a number of the position is readable: "${position}"`);
+}
+
+/** Ask AI takes the panel's place with a question ready (not sent); its back arrow returns to the holding. */
+async function askAiSwapsWithDetails({ page, viewport }) {
+  const panel = page.locator(DETAILS);
+  const drawer = page.getByTestId('ask-ai-drawer');
+  await press(viewport, panel.getByRole('button', { name: /^Ask AI about / }));
+  await drawer.waitFor({ state: 'visible', timeout: 5000 });
+  await panel.waitFor({ state: 'hidden', timeout: 3000 });
+  const draft = await drawer.getByRole('textbox', { name: 'Message' }).inputValue();
+  if (!/^What should I know about my NWT/.test(draft)) throw new Error(`the question is "${draft}"`);
+  if ((await drawer.getByTestId('asked-on').count()) > 0) throw new Error('the question was sent');
+  const chip = (await drawer.getByTestId('looking-at').innerText()).replace(/\s+/g, ' ');
+  if (!/NWT/.test(chip)) throw new Error(`the chip says "${chip}"`);
+  const back = viewport.mobile ? drawer.getByRole('button', { name: 'NWT details' }) : drawer.getByTestId('ask-ai-back');
+  await press(viewport, back);
+  await panel.waitFor({ state: 'visible', timeout: 3000 });
+  await drawer.waitFor({ state: 'hidden', timeout: 3000 });
+}
+
+const linkCount = (expected) =>
+  async function quoteLinks({ page }) {
+    const panel = page.locator(DETAILS);
+    const count = await panel.locator('a[data-quote-link]').count();
+    if (count !== expected) throw new Error(`${count} link buttons, expected ${expected}`);
+    const note = await panel.locator('[data-no-quote-link]').count();
+    if ((expected === 0) !== (note === 1)) throw new Error('the "no public page" line is wrong');
+  };
+
+const DETAILS_ROUTE = {
+  // The details of one holding: in the place Ask AI uses, on every width, light and dark.
+  name: 'portfolio-details',
+  path: '/dev/app/portfolio?mockChat=text',
+  waitFor: 'text=Value shown',
+  steps: [
+    openDetails('NWT'),
+    { expectVisible: `${DETAILS} >> text=Held in 2 accounts` },
+    { expectVisible: `${DETAILS} >> [data-details-chart="ready"]` },
+    detailsFit,
+    linkCount(2),
+    { screenshot: 'details' },
+    askAiSwapsWithDetails,
+    closeDetails,
+    // Hide amounts, then the same holding again.
+    { tap: HIDE_AMOUNTS },
+    openDetails('NWT'),
+    detailsRespectHiddenAmounts,
+    { screenshot: 'details-hidden' },
+    closeDetails,
+    { tap: SHOW_AMOUNTS },
+    // A stock one site has no page for, then a fund with none.
+    openDetails('SAHYAEN'),
+    linkCount(1),
+    detailsFit,
+    closeDetails,
+    openDetails('INDIGRO'),
+    linkCount(0),
+    detailsFit,
+    { screenshot: 'details-fund' },
+    { press: 'Escape', only: 'desktop' },
+    { expectHidden: DETAILS, only: 'desktop' },
+  ],
+};
+
 export const HOLDINGS_REVIEW_ROUTES = [
+  DETAILS_ROUTE,
   {
     name: 'portfolio-many',
     path: MANY,

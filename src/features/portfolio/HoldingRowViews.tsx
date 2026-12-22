@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { AppIcon } from '@/design/Icons';
 import { Logo } from '@/design/Logo';
 import { SectorIcon } from '@/design/EntityIcon';
@@ -34,6 +34,45 @@ export interface RowContext {
   onDelete: (symbol: string) => void;
   /** Saves the user's sector for a holding no sector list covers (null clears). */
   onSetSector?: (symbol: string, sector: string | null) => Promise<void>;
+  /** Opens the details of a holding. Missing: rows are not selectable. */
+  onOpen?: (row: HoldingRow) => void;
+  /** True for the rows of the holding whose details are open. */
+  isOpen?: (row: HoldingRow) => boolean;
+}
+
+/** A click on a control inside a row (edit, delete, the sector picker) is that control's alone. */
+const INTERACTIVE = 'button, a, input, select, textarea, label, [role="listbox"], [role="menu"], [role="dialog"]';
+function rowClick(row: HoldingRow, ctx: RowContext) {
+  if (!ctx.onOpen) return undefined;
+  return (event: MouseEvent<HTMLElement>) => {
+    if (event.defaultPrevented || (event.target as Element).closest?.(INTERACTIVE)) return;
+    // Selecting text in a row is not a click on it.
+    if (window.getSelection?.()?.toString()) return;
+    ctx.onOpen?.(row);
+  };
+}
+
+/** The headline of a holding: a real button when the details can be opened, so the keyboard reaches it. */
+function HoldingTitle({ row, ctx, className }: { row: HoldingRow; ctx: RowContext; className: string }) {
+  if (!ctx.onOpen) {
+    return (
+      <span className={className} title={row.title}>
+        {row.title}
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      data-open-details
+      aria-expanded={ctx.isOpen?.(row) ?? false}
+      title={`${row.title}: see details`}
+      onClick={() => ctx.onOpen?.(row)}
+      className={`${className} cursor-pointer border-0 bg-transparent p-0 text-left hover:text-cp-accent`}
+    >
+      {row.title}
+    </button>
+  );
 }
 
 /** Gain of one row as two lines, or "Cost unknown" with its explanation. Never a made-up zero. */
@@ -149,9 +188,7 @@ function HoldingIdentity({ row, ctx }: { row: HoldingRow; ctx: RowContext }) {
     <span className="flex min-w-0 items-center gap-2.5">
       <Logo src={row.holding.logoUrl} name={row.name} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium text-cp-text" title={row.title}>
-          {row.title}
-        </span>
+        <HoldingTitle row={row} ctx={ctx} className="block max-w-full truncate font-medium text-cp-text" />
         {(row.sector || canSetSector(row, ctx) || detail) && (
           <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
             <SectorTag row={row} ctx={ctx} />
@@ -294,7 +331,15 @@ export function HoldingsTableView({ rows, ctx, plan, sort, onSort, caption, part
           {rows.map((row) => {
             const texts = rowTexts(row, ctx.currency);
             return (
-              <tr key={row.id} data-holding-row={row.symbol} className="border-b border-cp-border last:border-b-0 hover:bg-cp-canvas">
+              <tr
+                key={row.id}
+                data-holding-row={row.symbol}
+                data-open={ctx.isOpen?.(row) ? '' : undefined}
+                onClick={rowClick(row, ctx)}
+                className={`border-b border-cp-border last:border-b-0 ${ctx.onOpen ? 'cursor-pointer' : ''} ${
+                  ctx.isOpen?.(row) ? 'bg-cp-accent-soft' : 'hover:bg-cp-canvas'
+                }`}
+              >
                 <th scope="row" className="overflow-hidden px-3 py-2.5 text-left font-normal">
                   <HoldingIdentity row={row} ctx={ctx} />
                 </th>
@@ -363,13 +408,17 @@ export function HoldingCard({ row, ctx, framed = false }: { row: HoldingRow; ctx
   return (
     <div
       data-holding={row.symbol}
-      className={`flex min-w-0 flex-col gap-2 p-4 ${framed ? 'h-full rounded-cp-md border border-cp-border bg-cp-card' : ''}`}
+      data-open={ctx.isOpen?.(row) ? '' : undefined}
+      onClick={rowClick(row, ctx)}
+      className={`flex min-w-0 flex-col gap-2 p-4 ${ctx.onOpen ? 'cursor-pointer' : ''} ${
+        framed ? `h-full rounded-cp-md border ${ctx.isOpen?.(row) ? 'border-cp-accent' : 'border-cp-border'} bg-cp-card` : ctx.isOpen?.(row) ? 'bg-cp-accent-soft' : ''
+      }`}
     >
       <div className="flex min-w-0 items-start gap-3">
         <Logo src={holding.logoUrl} name={row.name} size="lg" />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-            <span className="min-w-0 break-words text-[15px] font-medium text-cp-text">{row.title}</span>
+            <HoldingTitle row={row} ctx={ctx} className="min-w-0 break-words text-[15px] font-medium text-cp-text" />
             <SectorTag row={row} ctx={ctx} />
           </div>
           {sub && (

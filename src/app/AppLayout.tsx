@@ -58,6 +58,8 @@ export function AppLayout(props: AppLayoutProps = {}) {
 function AppShell({ userMenu }: AppLayoutProps) {
   const askAi = useAskAi();
   const drawerOpen = askAi?.open ?? false;
+  // A page's own side panel (the details of a holding) uses the same place as the drawer.
+  const besidePage = drawerOpen || Boolean(askAi?.sidePanel);
   const location = useLocation();
   const navigate = useNavigate();
   const currentPage = navIdFromPathname(location.pathname);
@@ -177,7 +179,7 @@ function AppShell({ userMenu }: AppLayoutProps) {
         </nav>
 
         {/* From 1440px the drawer is docked (420px) and the page gives up that width, which still leaves it 1020px; below that it lies over the page. */}
-        <div className={`pb-20 md:pb-0 ${drawerOpen ? 'min-[1440px]:pr-[420px]' : ''}`}>
+        <div className={`pb-20 md:pb-0 ${besidePage ? 'min-[1440px]:pr-[420px]' : ''}`}>
           <Outlet />
         </div>
 

@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { useAskAiItems } from '@/features/chat/session/askAi';
+import { useAskAiActions, useAskAiItems } from '@/features/chat/session/askAi';
 import { useSearchParams } from 'react-router-dom';
 import CurrencySwitch from '@/components/ui/CurrencySwitch';
 import { Button } from '@/components/ui/Button';
@@ -61,6 +61,9 @@ import type { RowContext } from '@/features/portfolio/HoldingRowViews';
 import { rowTexts } from '@/features/portfolio/holdingsRowText';
 import { planTable } from '@/features/portfolio/holdingsColumns';
 import { useRatesPending } from '@/features/portfolio/useRatesPending';
+import { HoldingDetails } from '@/features/portfolio/HoldingDetails';
+import { rowsOfSecurity, securityKeyOf, summarizeSecurity } from '@/features/portfolio/holdingDetails';
+import type { HoldingRow } from '@/features/portfolio/holdingsModel';
 
 interface HoldingsWorkspaceProps {
   /** Null while the first load is in flight. */
@@ -97,6 +100,9 @@ export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete, onSet
   const isWide = useMediaQuery('(min-width: 768px)');
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const [sideOpen, setSideOpen] = useState(false);
+  // The holding whose details are open, by the key one security has in every account.
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const closeAskAi = useAskAiActions()?.closeDrawer;
   // "Updated 2 h ago" counts from when the page opened.
   const [now] = useState(() => Date.now());
   const listRef = useRef<HTMLDivElement>(null);
@@ -129,8 +135,23 @@ export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete, onSet
   const groupBy = loading ? url.groupBy : resolveGroupBy(url.groupBy, facets);
   const { view, sort, pageSize } = url;
 
+  // Every row of the open holding, whatever the filters show. Null once the holding is gone (deleted): the panel then closes itself.
+  const openDetails = useMemo(() => summarizeSecurity(rowsOfSecurity(all, openKey)), [all, openKey]);
+  const openTitle = openDetails?.title ?? null;
+  const onOpen = useCallback(
+    (row: HoldingRow) => {
+      setOpenKey(securityKeyOf(row));
+      // One panel beside the page at a time: the details take the place of Ask AI.
+      closeAskAi?.();
+    },
+    [closeAskAi],
+  );
+  const closeDetails = useCallback(() => setOpenKey(null), []);
+  const isOpen = useCallback((row: HoldingRow) => openKey !== null && securityKeyOf(row) === openKey, [openKey]);
+
   // What Ask AI is told this page shows: the names of the filters, never the values on screen.
   useAskAiItems([
+    openTitle !== null && { label: 'Holding', value: openTitle },
     groupBy !== 'none' && { label: 'Grouped', value: `By ${groupBy === 'accountType' ? 'account type' : groupBy}` },
     view !== 'table' && { label: 'View', value: view },
     filters.q !== '' && { label: 'Search', value: filters.q },
@@ -199,9 +220,11 @@ export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete, onSet
       onEdit,
       onDelete,
       onSetSector,
+      onOpen,
+      isOpen,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- amountsHidden: new object so memoised children re-format money
-    [currency, groupBy, facets.hasDayChange, sparklines, sectorScale, onEdit, onDelete, onSetSector, amountsHidden],
+    [currency, groupBy, facets.hasDayChange, sparklines, sectorScale, onEdit, onDelete, onSetSector, onOpen, isOpen, amountsHidden],
   );
 
   // Column widths from what the rows on this page print, the same for every group.
@@ -440,6 +463,16 @@ export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete, onSet
         </div>
 
       </div>
+
+      {openDetails && (
+        <HoldingDetails
+          details={openDetails}
+          line={sparklines.available ? sparklines.of(openDetails.priceKey) : { status: 'none', reason: 'no_prices' }}
+          currency={currency}
+          onClose={closeDetails}
+          onEdit={onEdit}
+        />
+      )}
     </div>
   );
 }
