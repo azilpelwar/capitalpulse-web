@@ -52,7 +52,6 @@ export function FamilySection() {
             </li>
           ))}
         </ul>
-        <p className="m-0 mt-4 text-[11px] text-cp-muted">Sample data</p>
       </div>
     </section>
   );

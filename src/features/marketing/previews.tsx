@@ -144,7 +144,8 @@ const HOLDING_TILES: TreemapItem[] = HOLDINGS.map((h) => ({
   id: h.id,
   value: h.share,
   label: h.id,
-  sublabel: `${h.share.toFixed(1)}% · ${signedPercent(h.change)}`,
+  // The day's move only: the tile's size already is the share, and both do not fit a small tile.
+  sublabel: signedPercent(h.change),
   tone: { kind: 'change', percent: h.change },
   tooltip: h.name,
 }));

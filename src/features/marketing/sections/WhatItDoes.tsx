@@ -19,7 +19,7 @@ const PREVIEWS: Record<ProductCard['id'], () => ReactNode> = {
   chat: () => <ChatPreview quiet rows={3} />,
 };
 
-/** Three product cards (the app's own components, sample data), then the feature list with live / coming-soon status. */
+/** Three product cards (the app's own components), then the feature list with live / coming-soon status. */
 export function WhatItDoes() {
   return (
     <section aria-labelledby="what-it-does-title" className={`${sectionClass} pb-20 pt-14 sm:pt-[72px]`}>
@@ -31,11 +31,12 @@ export function WhatItDoes() {
         The same screens you will use.
       </h2>
 
+      {/* Each card spans two shared rows (preview, text), so the text starts on one line across the cards. */}
       <div className="grid gap-5 md:grid-cols-3">
         {productCards.map((card) => (
           <article
             key={card.id}
-            className="flex min-w-0 flex-col gap-3.5 rounded-cp-md border border-cp-border bg-cp-card p-5 sm:p-6"
+            className="row-span-2 grid min-w-0 grid-rows-subgrid gap-3.5 rounded-cp-md border border-cp-border bg-cp-card p-5 sm:p-6"
           >
             <div className="flex min-h-[180px] flex-col justify-center rounded-cp border border-cp-border bg-cp-canvas p-3.5">
               {PREVIEWS[card.id]()}
@@ -48,7 +49,6 @@ export function WhatItDoes() {
           </article>
         ))}
       </div>
-      <p className="mt-2 text-[11px] text-cp-muted">Previews show sample data.</p>
 
       <ul className="m-0 mt-10 grid list-none gap-x-8 p-0 sm:grid-cols-2 lg:grid-cols-3">
         {features.map((feature) => (

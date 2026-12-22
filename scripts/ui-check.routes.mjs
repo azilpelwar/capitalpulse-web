@@ -42,6 +42,13 @@ export const IGNORED_CONSOLE = [
   /Failed to load resource: net::ERR_/,
 ];
 
+/** The window is at the top of the page (after a route change). */
+async function expectScrolledToTop({ page }) {
+  await page.waitForTimeout(150);
+  const y = await page.evaluate(() => window.scrollY);
+  if (y > 2) throw new Error(`new page opened ${Math.round(y)}px down instead of at the top (${page.url()})`);
+}
+
 const HIDE = 'role=button[name="Hide amounts"] >> visible=true';
 const SHOW = 'role=button[name="Show amounts"] >> visible=true';
 
@@ -392,6 +399,48 @@ export const ROUTES = [
     steps: [
       { expectNoText: 'Plaid' },
       { expectVisible: 'role=region[name="Connects to"]' },
+      { expectNoText: /sample (data|figures)/i },
+      // "Connects to": real logos from the public list, capped, with the name beside each.
+      async function connectsToShowsLogos({ page, viewport }) {
+        const row = page.getByRole('region', { name: 'Connects to' });
+        await row.locator('img').first().waitFor({ state: 'visible', timeout: 5000 });
+        const state = await row.evaluate((node) => ({
+          items: node.querySelectorAll('li').length,
+          images: Array.from(node.querySelectorAll('img')).map((img) => ({
+            ok: img.complete && img.naturalWidth > 0,
+            alt: img.getAttribute('alt'),
+          })),
+          initials: node.querySelectorAll('[data-logo="initial"]').length,
+          rows: new Set(
+            Array.from(node.querySelectorAll('li'))
+              .map((li) => li.getBoundingClientRect())
+              .filter((box) => box.bottom <= node.querySelector('ul').getBoundingClientRect().bottom + 1)
+              .map((box) => Math.round(box.top)),
+          ).size,
+          shown: Array.from(node.querySelectorAll('li')).filter(
+            (li) => li.getBoundingClientRect().bottom <= node.querySelector('ul').getBoundingClientRect().bottom + 1,
+          ).length,
+          cut: Array.from(node.querySelectorAll('li')).filter((li) => {
+            const box = li.getBoundingClientRect();
+            const list = node.querySelector('ul').getBoundingClientRect();
+            const inside = box.bottom <= list.bottom + 1;
+            const outside = box.top >= list.bottom - 1;
+            return (!inside && !outside) || box.left < list.left - 1 || box.right > list.right + 1;
+          }).length,
+        }));
+        if (state.items !== 6) throw new Error(`"Connects to" lists ${state.items} institutions, expected the cap of 6`);
+        if (state.images.length === 0 || state.images.some((img) => !img.ok || img.alt !== '')) {
+          throw new Error(`"Connects to" logos did not load as decorative images: ${JSON.stringify(state.images)}`);
+        }
+        // The fixture has rows without a usable logo: they keep the initial.
+        if (state.images.length + state.initials !== state.items) throw new Error('an institution has no tile');
+        if (state.cut > 0) throw new Error(`${state.cut} institutions are cut off by the row`);
+        if (viewport.mobile ? state.shown !== state.items : state.rows !== 1 || state.shown < 4) {
+          throw new Error(`"Connects to" layout is off: ${state.shown} shown on ${state.rows} row(s)`);
+        }
+      },
+      { expectText: 'and thousands more' },
+      { screenshot: 'connects-to' },
       // Product cards are the real charts: a treemap tile and a bar open their tooltip on tap.
       { scroll: 'text=See what moves your money' },
       { tap: '[data-tile] >> nth=0' },
@@ -413,10 +462,50 @@ export const ROUTES = [
       { expectText: 'trademarks of their owners' },
       { expectVisible: 'role=link[name="Logos provided by Logo.dev"]' },
       { screenshot: 'footer' },
+      // A link tapped at the bottom of a page opens the next page at its top; back returns to the footer.
       { tap: 'role=contentinfo >> role=link[name="Privacy"]' },
       { expectUrl: '/dev/app/privacy' },
+      { expectVisible: 'role=heading[level=1][name="Privacy Policy"]' },
+      expectScrolledToTop,
+      { screenshot: 'privacy-from-footer' },
+      async function backReturnsToTheFooter({ page }) {
+        await page.goBack();
+        await page.getByRole('contentinfo').getByRole('link', { name: 'Privacy' }).waitFor({ state: 'visible' });
+        await page.waitForFunction(() => window.scrollY > 500, null, { timeout: 3000 }).catch(() => {
+          throw new Error('back did not return to where the homepage was left (still at the top)');
+        });
+      },
+      { scroll: 'bottom' },
+      { tap: 'role=contentinfo >> role=link[name="Sign in"]' },
+      { expectUrl: '/dev/app/login' },
+      expectScrolledToTop,
+      // Sign-in footer to Privacy, then a section link there still goes to its section.
+      { scroll: 'bottom' },
+      { tap: 'role=link[name="Privacy Policy"]' },
+      { expectUrl: '/dev/app/privacy' },
+      expectScrolledToTop,
     ],
   },
+  // "Connects to" without the public list (empty, or a backend that does not have it yet): built-in names, same row.
+  ...['empty', 'no-public'].map((scenario) => ({
+    name: `home-connects-${scenario}`,
+    path: `/dev/app/home?scenario=${scenario}`,
+    steps: [
+      { wait: 400 },
+      async function connectsToFallsBack({ page }) {
+        const row = page.getByRole('region', { name: 'Connects to' });
+        const state = await row.evaluate((node) => ({
+          images: node.querySelectorAll('img').length,
+          initials: node.querySelectorAll('[data-logo="initial"]').length,
+        }));
+        if (state.images !== 0 || state.initials === 0) {
+          throw new Error(`fallback row expected initials only, got ${JSON.stringify(state)}`);
+        }
+      },
+      { expectText: 'and thousands more' },
+      { screenshot: 'connects-to' },
+    ],
+  })),
   {
     name: 'privacy',
     path: '/dev/app/privacy',
@@ -453,6 +542,25 @@ export const ROUTES = [
       { expectUrl: '/dev/app' },
     ],
   },
+  // Links low on a signed-in page (Settings > Data and privacy) open the next page at its top.
+  {
+    name: 'settings-links',
+    path: '/dev/app/settings',
+    steps: [
+      { scroll: 'role=link[name="Privacy Policy"]' },
+      { tap: 'role=link[name="Privacy Policy"]' },
+      { expectUrl: '/dev/app/privacy' },
+      expectScrolledToTop,
+      async function back({ page }) {
+        await page.goBack();
+        await page.getByRole('link', { name: 'Privacy Policy' }).waitFor({ state: 'visible' });
+      },
+      { scroll: 'p:has-text("To remove one source") >> role=link[name="Connections"]' },
+      { tap: 'p:has-text("To remove one source") >> role=link[name="Connections"]' },
+      { expectUrl: '/dev/app/connections' },
+      expectScrolledToTop,
+    ],
+  },
   ...['login', 'signup'].map((name) => ({
     name,
     path: `/dev/app/${name}`,
@@ -464,6 +572,13 @@ export const ROUTES = [
         if (box.y + box.height > viewport.height) {
           throw new Error(`form ends at ${Math.round(box.y + box.height)}px, below the ${viewport.height}px screen`);
         }
+      },
+      { expectNoText: /sample (data|figures)/i },
+      async function connectsToShowsLogos({ page }) {
+        const tiles = page.locator('aside [data-logo="image"] img');
+        await tiles.first().waitFor({ state: 'attached', timeout: 5000 });
+        const broken = await tiles.evaluateAll((imgs) => imgs.filter((img) => !(img.complete && img.naturalWidth > 0)).length);
+        if (broken > 0) throw new Error(`${broken} "Connects to" logos did not load`);
       },
       // Carousel: next, previous, dots, arrow keys; each shows its own caption.
       { scroll: 'role=button[name="Next preview"]' },
