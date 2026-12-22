@@ -82,6 +82,8 @@ export interface GmailReviewGroup {
   latestAt: string | null;
   /** 'ignore' when the wording looks like a notice (OTP, KYC, maintenance...). */
   suggestion: 'ignore' | 'check';
+  /** Read fine but held back: found in Spam, or Gmail couldn't verify the sender (older backends omit it). */
+  held?: 'spam' | 'unverified' | null;
 }
 
 export interface GmailReview {

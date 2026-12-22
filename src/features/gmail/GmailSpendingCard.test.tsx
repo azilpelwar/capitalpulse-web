@@ -6,6 +6,7 @@ const getGmailStatus = vi.fn();
 const syncGmail = vi.fn();
 const getGmailReview = vi.fn();
 const ignoreGmailReviewGroup = vi.fn();
+const confirmGmailReviewGroup = vi.fn();
 const disconnectGmail = vi.fn();
 const updateGmailBanks = vi.fn();
 const getGmailReviewPreview = vi.fn();
@@ -18,6 +19,7 @@ vi.mock('@/services/gmail', () => ({
     syncGmail: (...a: unknown[]) => syncGmail(...a),
     getGmailReview: (...a: unknown[]) => getGmailReview(...a),
     ignoreGmailReviewGroup: (...a: unknown[]) => ignoreGmailReviewGroup(...a),
+    confirmGmailReviewGroup: (...a: unknown[]) => confirmGmailReviewGroup(...a),
     disconnectGmail: (...a: unknown[]) => disconnectGmail(...a),
     updateGmailBanks: (...a: unknown[]) => updateGmailBanks(...a),
     getGmailReviewPreview: (...a: unknown[]) => getGmailReviewPreview(...a),
@@ -207,6 +209,34 @@ describe('GmailSpendingCard', () => {
     );
     expect(await screen.findByText(/TD alert emails are read from the next check/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Find TD alerts in Gmail' })).not.toBeInTheDocument();
+  });
+
+  it('holds alerts from Spam until the user says they are real', async () => {
+    getGmailStatus.mockResolvedValue(connected);
+    const group = {
+      sender: 'alerts@bank.example',
+      subjectKey: 'you made a purchase.',
+      bankId: 'rbc',
+      bankName: 'RBC Royal Bank',
+      sample: 'You made a purchase.',
+      count: 1,
+      latestAt: null,
+      latestId: '18cc0000s1',
+      suggestion: 'check' as const,
+      held: 'spam' as const,
+    };
+    getGmailReview.mockResolvedValue({ total: 1, groups: [group] });
+    confirmGmailReviewGroup.mockResolvedValue({ counted: 1, needsMapping: 0, remaining: 0 });
+    renderCard();
+    await openRow();
+    fireEvent.click(await screen.findByRole('button', { name: /2 email\(s\) we couldn't read/ }));
+    expect(await screen.findByText(/Found in Spam: not counted until you confirm/)).toBeInTheDocument();
+    // No mapping offered for a held group: it already reads fine.
+    expect(screen.queryByRole('button', { name: /^Read emails like/ })).not.toBeInTheDocument();
+    getGmailReview.mockResolvedValue({ total: 0, groups: [] });
+    fireEvent.click(screen.getByRole('button', { name: 'These are real: count emails like You made a purchase.' }));
+    await waitFor(() => expect(confirmGmailReviewGroup).toHaveBeenCalledWith({ ...group, held: 'spam' }));
+    expect(await screen.findByText('Counted 1 email(s).')).toBeInTheDocument();
   });
 
   it('warns when a bank alert layout seems to have changed', async () => {

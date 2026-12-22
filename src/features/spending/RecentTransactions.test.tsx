@@ -25,6 +25,21 @@ describe('RecentTransactions', () => {
     expect(screen.queryByTitle('From Plaid')).not.toBeInTheDocument();
   });
 
+  it('offers Not a transaction on email rows only and removes that one purchase', async () => {
+    const { recent } = makeSummary();
+    const rows = [
+      { ...recent[0]!, id: 'g1', merchant: 'Email Shop', source: 'gmail' as const },
+      { ...recent[2]!, id: 'p1', merchant: 'Plaid Shop' },
+    ];
+    const onNotTransaction = vi.fn().mockResolvedValue(undefined);
+    render(<RecentTransactions transactions={rows} currency="CAD" onCategoryChange={vi.fn()} onNotTransaction={onNotTransaction} />);
+    const emailSelect = screen.getByLabelText('Category for Email Shop');
+    const plaidSelect = screen.getByLabelText('Category for Plaid Shop');
+    expect(plaidSelect).not.toHaveTextContent('Not a transaction');
+    fireEvent.change(emailSelect, { target: { value: '__not_transaction__' } });
+    await waitFor(() => expect(onNotTransaction).toHaveBeenCalledWith('g1'));
+  });
+
   it('changes a merchant category through the callback', async () => {
     const { recent } = makeSummary();
     const onCategoryChange = vi.fn().mockResolvedValue(undefined);

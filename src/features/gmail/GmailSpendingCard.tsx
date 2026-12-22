@@ -38,9 +38,11 @@ function backfillText(b: GmailStatus['backfill']): string | null {
   return `Reading past alert emails (up to 2 years): ${b.processed} so far. This runs in the background and can take a few hours.`;
 }
 
-function groupKey(g: Pick<GmailReviewGroup, 'sender' | 'subjectKey'>): string {
-  return `${g.sender}\n${g.subjectKey}`;
+function groupKey(g: Pick<GmailReviewGroup, 'sender' | 'subjectKey' | 'held'>): string {
+  return `${g.sender}\n${g.subjectKey}\n${g.held ?? ''}`;
 }
+
+const HELD_LABEL = { spam: 'Found in Spam', unverified: 'Sender not verified' } as const;
 
 /** Gmail bank-alert connection: one row on the Connections page (shown once connected). */
 export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpendingCardProps) {
@@ -174,6 +176,24 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
       }
     }, "Couldn't update these emails.");
 
+  const confirmGroup = (group: GmailReviewGroup, held: 'spam' | 'unverified') =>
+    run(async () => {
+      const key = groupKey(group);
+      setBusyGroup(key);
+      try {
+        const r = await gmailService.confirmGmailReviewGroup({ ...group, held });
+        setNotice(
+          `Counted ${r.counted} email(s).` +
+            (r.needsMapping > 0 ? ` ${r.needsMapping} couldn't be read: use It's a transaction on them.` : '') +
+            (r.remaining > 0 ? ` ${r.remaining} still to go: choose These are real again.` : ''),
+        );
+        await load();
+        setReview(await gmailService.getGmailReview());
+      } finally {
+        setBusyGroup(null);
+      }
+    }, "Couldn't count these emails.");
+
   const disconnect = () =>
     run(async () => {
       setDisconnecting(true);
@@ -300,8 +320,9 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
           <p className="mb-2 text-xs leading-relaxed text-cp-muted">
             These came from your banks but CapitalPulse couldn't read them. They're grouped by sender and subject.
             Open one in Gmail to check it. If it's a real transaction, choose It's a transaction and pick the amount,
-            date and card once: the group and later emails like it are then read automatically. Always ignore clears
-            the group and skips future emails like it; Dismiss these clears only the ones here now.
+            date and card once: the group and later emails like it are then read automatically. Emails found in Spam,
+            or whose sender Gmail couldn't verify, are never counted until you choose These are real. Always ignore
+            clears the group and skips future emails like it; Dismiss these clears only the ones here now.
           </p>
           {review.groups.length === 0 ? (
             <p className="text-sm text-cp-muted">Nothing to review.</p>
@@ -314,13 +335,29 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
                 return (
                   <li key={key} className="py-2.5">
                     <p className="truncate text-sm text-cp-text">{group.sample || '(no subject)'}</p>
+                    {group.held ? (
+                      <p className="text-xs font-medium text-cp-loss">
+                        {HELD_LABEL[group.held]}: not counted until you confirm. Check it in Gmail first.
+                      </p>
+                    ) : null}
                     <p className="truncate text-xs text-cp-muted">
                       {group.count} email(s) · {group.bankName ?? group.sender}
                       {group.latestAt ? ` · latest ${new Date(group.latestAt).toLocaleDateString()}` : ''}
                       {suggestIgnore ? ' · looks like a notice, not a transaction' : ''}
                     </p>
                     <div className="mt-1.5 flex flex-wrap gap-2">
-                      {group.latestId && !suggestIgnore ? (
+                      {group.held ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          disabled={busy}
+                          onClick={() => void confirmGroup(group, group.held!)}
+                          aria-label={`These are real: count emails like ${group.sample || 'this'}`}
+                        >
+                          These are real
+                        </Button>
+                      ) : group.latestId && !suggestIgnore ? (
                         <Button
                           type="button"
                           size="sm"
