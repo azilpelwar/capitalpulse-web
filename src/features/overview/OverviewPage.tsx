@@ -21,6 +21,9 @@ import { describePortfolioInsight } from '@/features/overview/overviewInsights';
 import { useOverviewHoldings, type OverviewHoldings } from '@/features/overview/useOverviewHoldings';
 import { usePortfolioSparklines } from '@/hooks/usePortfolioSparklines';
 import { InsightList } from '@/design/InsightList';
+import { buildPortfolioFactPack } from '@/features/insights/portfolioFacts';
+import { mergeSmartInsights } from '@/features/insights/smartInsights';
+import { useSmartInsights } from '@/features/insights/useSmartInsights';
 import { convertMixedCurrencyTotals } from '@/utils/currencyTotals';
 import { toDateString } from '@/utils/date';
 import { formatDay } from '@/features/overview/overviewFormat';
@@ -289,9 +292,37 @@ function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps)
   // Sentences are written on every render (not memoised) so they follow "hide amounts".
   // A fund's name rather than its internal code, wherever a sentence names a holding.
   const titles = new Map(model.positions.map((position) => [position.symbol, position.title ?? position.symbol]));
-  const insights = model.facts.map((fact) =>
+  const ruleInsights = model.facts.map((fact) =>
     describePortfolioInsight(fact, currency, (symbol) => titles.get(symbol) ?? symbol),
   );
+  // The same facts, plus the largest holdings and the splits, for the AI wording. Null until holdings are complete.
+  const factPack = useMemo(
+    () =>
+      model.complete
+        ? buildPortfolioFactPack({
+            page: 'overview',
+            currency,
+            ruleFacts: model.facts,
+            entries: model.positions.map((position) => ({
+              key: position.id,
+              title: position.title ?? position.symbol,
+              name: position.name,
+              currency: position.currency,
+              value: position.value,
+              share: position.share,
+              gain: position.pnl,
+              gainPercent: position.pnlPercent,
+              dayChange: position.dayChange,
+              dayPercent: position.dayChangePercent,
+              sector: position.sector ?? null,
+              accounts: position.accounts,
+            })),
+          })
+        : null,
+    [model.complete, model.facts, model.positions, currency],
+  );
+  // AI-written insights first, then the rules they do not cover. Without an answer: the rules, as before.
+  const insights = mergeSmartInsights(ruleInsights, useSmartInsights('overview', factPack), currency);
   const hasCash = (allocation?.cash?.accounts?.length ?? 0) > 0;
   const hasPositions = model.positions.length > 0;
   // One request for every price line on the page; lines are left out when it cannot be had.

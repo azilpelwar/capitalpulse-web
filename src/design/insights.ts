@@ -13,6 +13,8 @@ export interface Insight {
   action?: InsightAction;
   /** Question for the "Ask AI" link. */
   askAi?: string;
+  /** True when a model wrote the words (from facts the app worked out). Shown as a small "AI" mark. */
+  ai?: boolean;
 }
 
 /** Drop insights the user dismissed (by id) or muted (by kind). */
