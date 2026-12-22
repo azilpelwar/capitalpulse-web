@@ -36,6 +36,7 @@ import { MatchesPanel } from '@/features/spending/MatchesPanel';
 import { Logo } from '@/design/Logo';
 import { useInstitutionLogos } from '@/features/connections/useInstitutionLogos';
 import { MoneyInPanel } from '@/features/spending/MoneyInPanel';
+import { useAskAiItems } from '@/features/chat/session/askAi';
 import type { PeriodSelection, RecurringSeries } from '@/features/spending/periodContract';
 import { PurchasesFrame } from '@/features/spending/PurchasesFrame';
 import { SavingsFinder } from '@/features/spending/SavingsFinder';
@@ -53,6 +54,7 @@ import {
   formatRange,
   viewFromPeriod,
   viewFromSummary,
+  PRESET_LABELS,
 } from '@/features/spending/spendingView';
 import { usePurchaseList, type PurchaseFocus } from '@/features/spending/usePurchaseList';
 import { useRecurring, useSpendingMonthly, useSpendingPeriod } from '@/features/spending/useSpendingPeriod';
@@ -125,6 +127,7 @@ function sourceLine(source: SpendingSource, now: number): string {
 const NO_TRANSACTIONS: never[] = [];
 
 type SpendingTab = 'activity' | 'recurring' | 'review';
+const TAB_NAMES: Record<SpendingTab, string> = { activity: 'Activity', recurring: 'Recurring', review: 'To review' };
 
 function scrollToElement(id: string) {
   // After the state change that reveals or filters the target has rendered.
@@ -304,6 +307,16 @@ export default function SpendingPage() {
       label: (key) => displayCategoryLabel(key, custom),
     };
   }, [categoryOrder, viewCustom, recurringCustom]);
+
+  // What Ask AI is told this page shows: names only, the assistant looks the numbers up itself.
+  useAskAiItems([
+    { label: 'Section', value: TAB_NAMES[tab] },
+    {
+      label: 'Period',
+      value: selection.preset === 'custom' ? `${selection.from} to ${selection.to}` : PRESET_LABELS[selection.preset],
+    },
+    category !== null && { label: 'Category', value: visuals.label(category) ?? category },
+  ]);
 
   const list = usePurchaseList({
     transactions: view?.transactions ?? NO_TRANSACTIONS,

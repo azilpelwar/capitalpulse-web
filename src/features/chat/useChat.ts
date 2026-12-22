@@ -22,7 +22,7 @@ import {
   type ChatUiMessage,
   type UserMessage,
 } from '@/features/chat/chatState';
-import type { ConfirmRequest, DisplayCurrency } from '@/features/chat/contract';
+import type { ChatPageContext, ConfirmRequest, DisplayCurrency } from '@/features/chat/contract';
 import { useDisplayCurrency } from '@/hooks/useDisplayCurrency';
 import { isAbortError } from '@/lib/api/errors';
 import {
@@ -62,6 +62,8 @@ export type UseChatOptions = {
   fetchImpl?: typeof fetch;
   /** Optional token getter (tests / DEV mock). When omitted, streamChat uses getFreshAuthHeaders(). */
   getToken?: () => Promise<string | null>;
+  /** Read when a question is sent: what the user has open. Sent with the question and shown on it. */
+  getContext?: () => ChatPageContext | undefined;
 };
 
 export type UseChatResult = {
@@ -141,6 +143,7 @@ export function useChat(options: UseChatOptions = {}): UseChatResult {
   const messagesRef = useRef(messages);
   const fetchImplRef = useRef(options.fetchImpl);
   const getTokenRef = useRef(options.getToken);
+  const getContextRef = useRef(options.getContext);
   const mountedRef = useRef(true);
 
   useEffect(() => {
@@ -154,6 +157,10 @@ export function useChat(options: UseChatOptions = {}): UseChatResult {
   useEffect(() => {
     getTokenRef.current = options.getToken;
   }, [options.getToken]);
+
+  useEffect(() => {
+    getContextRef.current = options.getContext;
+  }, [options.getContext]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -324,6 +331,7 @@ export function useChat(options: UseChatOptions = {}): UseChatResult {
       assistantId: string;
       conversationId?: string;
       seed?: AssistantMessage;
+      context?: ChatPageContext;
     }) => {
       const { text, assistantId, conversationId, seed } = args;
 
@@ -352,10 +360,14 @@ export function useChat(options: UseChatOptions = {}): UseChatResult {
           message: string;
           displayCurrency: DisplayCurrency;
           conversationId?: string;
+          context?: ChatPageContext;
         } = {
           message: text,
           displayCurrency,
         };
+        if (args.context) {
+          body.context = args.context;
+        }
         if (conversationId) {
           body.conversationId = conversationId;
         }
@@ -549,11 +561,13 @@ export function useChat(options: UseChatOptions = {}): UseChatResult {
       setInputError(null);
       setNotice(null);
 
+      const context = getContextRef.current?.();
       const userMessage: UserMessage = {
         id: newId('user'),
         role: 'user',
         text,
         createdAt: Date.now(),
+        ...(context ? { context } : {}),
       };
       const assistantId = newId('assistant');
       const assistant = createAssistantMessage(assistantId, text);
@@ -567,6 +581,7 @@ export function useChat(options: UseChatOptions = {}): UseChatResult {
         text,
         assistantId,
         conversationId: conversationIdRef.current,
+        ...(context ? { context } : {}),
       });
     },
     [inputMessage, isOpeningConversation, runStream],

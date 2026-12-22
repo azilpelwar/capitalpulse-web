@@ -155,10 +155,20 @@ export type ChartPayload = {
   footnotes: string[];
 };
 
+/**
+ * What the user had open when they asked: the page and a few labelled facts
+ * (tab, period, filters, the selected item). Labels only, never amounts.
+ */
+export type ChatPageContext = {
+  page: 'overview' | 'holdings' | 'spending' | 'connections' | 'settings' | 'other';
+  items: { label: string; value: string }[];
+};
+
 export type ChatRequest = {
   conversationId?: string;
   message: string;
   displayCurrency?: DisplayCurrency;
+  context?: ChatPageContext;
 };
 
 export type ConfirmResult = {
@@ -339,6 +349,8 @@ export type HistoryMessage = {
   charts: ChartPayload[];
   toolTrace: HistoryToolTrace[];
   pendingAction?: HistoryPendingAction;
+  /** User messages: what was open when the question was asked. Older servers send none. */
+  context?: ChatPageContext;
   createdAt: string;
 };
 

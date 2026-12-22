@@ -7,7 +7,10 @@ import { ThemeToggle } from '@/design/ThemeToggle';
 import { HideAmountsToggle } from '@/design/HideAmountsToggle';
 import { useHideAmountsShortcut } from '@/hooks/useHideAmountsShortcut';
 import { ProtectedRoute } from '@/app/ProtectedRoute';
-import { navIdFromPathname, navItems } from '@/app/navItems';
+import { navIdFromPathname, navItems, type NavItem } from '@/app/navItems';
+import { useAskAi } from '@/features/chat/session/askAi';
+import { AskAiProvider } from '@/features/chat/session/AskAiProvider';
+import { AskAiDrawer } from '@/features/chat/session/AskAiDrawer';
 
 interface AppLayoutProps {
   /**
@@ -41,7 +44,20 @@ function DefaultUserMenu({ quiet = false }: { quiet?: boolean }) {
  * Mobile (below `md`): the header keeps the brand, hide-amounts, theme and
  * account controls (40px targets); page navigation is the fixed bottom bar.
  */
-export function AppLayout({ userMenu }: AppLayoutProps = {}) {
+export function AppLayout(props: AppLayoutProps = {}) {
+  return (
+    <ProtectedRoute>
+      {/* One chat for the whole shell: it stays while the pages under it change. */}
+      <AskAiProvider>
+        <AppShell {...props} />
+      </AskAiProvider>
+    </ProtectedRoute>
+  );
+}
+
+function AppShell({ userMenu }: AppLayoutProps) {
+  const askAi = useAskAi();
+  const drawerOpen = askAi?.open ?? false;
   const location = useLocation();
   const navigate = useNavigate();
   const currentPage = navIdFromPathname(location.pathname);
@@ -51,8 +67,16 @@ export function AppLayout({ userMenu }: AppLayoutProps = {}) {
     navigate(`/${page}`);
   };
 
+  /** Ask AI opens beside the page; on the full chat page it is already the page. */
+  const handleNav = (item: NavItem) => {
+    if (!item.opensAskAi || !askAi) return handleNavigate(item.id);
+    if (currentPage === item.id) return undefined;
+    return drawerOpen ? askAi.closeDrawer() : askAi.openDrawer();
+  };
+  const isActive = (item: NavItem) => currentPage === item.id || Boolean(item.opensAskAi && drawerOpen);
+  const pageName = navItems.find((item) => item.id === currentPage)?.label ?? 'Back';
+
   return (
-    <ProtectedRoute>
       <div className="App min-h-screen bg-cp-canvas">
         <nav
           aria-label="Main"
@@ -73,13 +97,14 @@ export function AppLayout({ userMenu }: AppLayoutProps = {}) {
 
               <div className="hidden md:flex items-center gap-1">
                 {navItems.map((item) => {
-                  const active = currentPage === item.id;
+                  const active = isActive(item);
                   return (
                     <button
                       key={item.id}
                       type="button"
-                      aria-current={active ? 'page' : undefined}
-                      onClick={() => handleNavigate(item.id)}
+                      aria-current={currentPage === item.id ? 'page' : undefined}
+                      aria-expanded={item.opensAskAi ? drawerOpen : undefined}
+                      onClick={() => handleNav(item)}
                       className={`px-3 py-2 rounded-cp font-medium text-sm transition-colors duration-200 flex items-center gap-2 ${
                         active
                           ? 'bg-cp-accent-soft text-cp-accent'
@@ -91,7 +116,7 @@ export function AppLayout({ userMenu }: AppLayoutProps = {}) {
                         size={18}
                         color={active ? 'var(--cp-accent)' : 'currentColor'}
                       />
-                      <span className="hidden lg:inline">{item.label}</span>
+                      <span className="hidden whitespace-nowrap lg:inline">{item.label}</span>
                     </button>
                   );
                 })}
@@ -124,14 +149,15 @@ export function AppLayout({ userMenu }: AppLayoutProps = {}) {
             style={{ gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }}
           >
             {navItems.map((item) => {
-              const active = currentPage === item.id;
+              const active = isActive(item);
               return (
                 <button
                   key={item.id}
                   type="button"
                   aria-label={item.label}
-                  aria-current={active ? 'page' : undefined}
-                  onClick={() => handleNavigate(item.id)}
+                  aria-current={currentPage === item.id ? 'page' : undefined}
+                  aria-expanded={item.opensAskAi ? drawerOpen : undefined}
+                  onClick={() => handleNav(item)}
                   className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center px-0 py-1.5 rounded-cp transition-colors ${
                     active ? 'text-cp-accent bg-cp-accent-soft' : 'text-cp-muted'
                   }`}
@@ -150,10 +176,18 @@ export function AppLayout({ userMenu }: AppLayoutProps = {}) {
           </div>
         </nav>
 
-        <div className="pb-20 md:pb-0">
+        {/* From 1440px the drawer is docked (420px) and the page gives up that width, which still leaves it 1020px; below that it lies over the page. */}
+        <div className={`pb-20 md:pb-0 ${drawerOpen ? 'min-[1440px]:pr-[420px]' : ''}`}>
           <Outlet />
         </div>
+
+        <AskAiDrawer
+          pageName={pageName}
+          onExpand={() => {
+            askAi?.closeDrawer();
+            handleNavigate('chat');
+          }}
+        />
       </div>
-    </ProtectedRoute>
   );
 }

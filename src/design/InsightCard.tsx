@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { AppIcon, type AppIconName } from '@/design/Icons';
 import { chatPrefillHref } from '@/utils/chatPrefill';
+import { useAskAiActions } from '@/features/chat/session/askAi';
 
 export interface InsightAction {
   label: string;
@@ -17,7 +18,7 @@ export interface InsightCardProps {
   icon?: AppIconName;
   /** Optional primary action ("See concentration"). */
   action?: InsightAction;
-  /** Question to open AI Chat with (prefilled in the composer, not sent). */
+  /** Question to open Ask AI with (typed in the composer, never sent for the user). */
   askAi?: string;
   askAiLabel?: string;
   /** Hide this one insight. The dismiss button shows only when this is given. */
@@ -54,6 +55,7 @@ export function InsightCard({
   variant = 'card',
   className = '',
 }: InsightCardProps) {
+  const askAiActions = useAskAiActions();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -165,7 +167,16 @@ export function InsightCard({
                 </button>
               ))}
             {askAi && (
-              <Link to={chatPrefillHref(askAi)} className={linkClass}>
+              <Link
+                to={chatPrefillHref(askAi)}
+                className={linkClass}
+                onClick={(event) => {
+                  // Inside the app the question opens beside this page, typed but not sent.
+                  if (!askAiActions || event.metaKey || event.ctrlKey || event.shiftKey) return;
+                  event.preventDefault();
+                  askAiActions.openDrawer(askAi);
+                }}
+              >
                 {askAiLabel}
               </Link>
             )}

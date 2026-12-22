@@ -1,4 +1,5 @@
 import { useRef, useState, useEffect, useMemo } from 'react';
+import { useAskAiItems } from '@/features/chat/session/askAi';
 import { useNavigate } from 'react-router-dom';
 import OverviewSummary from '@/features/overview/components/OverviewSummary';
 import NetWorthTrendChart, {
@@ -90,6 +91,8 @@ const OverviewPage = () => {
   const { defaultCurrency, ratesAsOf } = useCurrency();
   const [currencyOverride, setCurrencyOverride] = useState<CurrencyCode | null>(null);
   const overviewCurrency = currencyOverride ?? defaultCurrency;
+  // What Ask AI is told this page shows.
+  useAskAiItems([{ label: 'Shown in', value: overviewCurrency }]);
   const [showEmpty, setShowEmpty] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const holdings = useOverviewHoldings();

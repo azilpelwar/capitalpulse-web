@@ -61,6 +61,7 @@ export function messagesFromHistory(
         role: 'user',
         text: message.text,
         createdAt,
+        ...(message.context ? { context: message.context } : {}),
       });
       continue;
     }

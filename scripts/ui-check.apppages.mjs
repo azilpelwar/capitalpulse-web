@@ -1,5 +1,5 @@
 /**
- * `ui:check` steps for Connections, AI Chat and Settings (kept apart from
+ * `ui:check` steps for Connections, Ask AI (drawer and full chat page) and Settings (kept apart from
  * ui-check.routes.mjs so other pages' steps do not collide with these).
  * See ui-check.routes.mjs for the step vocabulary.
  */
@@ -377,7 +377,7 @@ export const CONNECTIONS_EXTRA_ROUTES = [
   },
 ];
 
-// ------------------------------------------------------------------- AI Chat
+// -------------------------------------------------------------------- Ask AI
 
 const composer = (page) => page.getByRole('textbox', { name: 'Message' });
 
@@ -500,6 +500,110 @@ const chartRoute = (name, scenario, question, expectations) => ({
     chatFitsTheScreen,
   ],
 });
+
+// ------------------------------------------------------------ Ask AI drawer
+
+const askAiDrawer = (page) => page.getByTestId('ask-ai-drawer');
+const DISCLAIMER = 'AI can make mistakes. Not financial advice.';
+
+/** Ask AI in the top bar (bottom bar on a phone) opens the drawer over or beside the page. */
+async function openAskAi({ page, viewport }) {
+  const nav = page.getByRole('navigation', { name: isMobile(viewport) ? 'Pages' : 'Main' });
+  await press(page, viewport, nav.getByRole('button', { name: 'Ask AI' }));
+  await askAiDrawer(page).waitFor({ state: 'visible', timeout: 5000 });
+}
+
+async function drawerFitsBesideThePage({ page, viewport }) {
+  const drawer = askAiDrawer(page);
+  const box = await drawer.boundingBox();
+  const { width, height } = page.viewportSize();
+  if (isMobile(viewport)) {
+    if (box.width < width - 1 || box.height < height - 1) throw new Error('on a phone the drawer should fill the screen');
+  } else {
+    if (Math.abs(box.width - 420) > 1) throw new Error(`the drawer is ${Math.round(box.width)}px wide, not 420`);
+    if (width >= 1440) {
+      // Docked: nothing of the page is under the drawer.
+      const right = await page.evaluate(() => {
+        const edges = [...document.querySelectorAll('main, [data-testid="purchase-chips"], h1')].map((node) => node.getBoundingClientRect().right);
+        return Math.max(0, ...edges);
+      });
+      if (right > box.x + 1) throw new Error(`the page reaches ${Math.round(right)}px, under the docked drawer at ${Math.round(box.x)}px`);
+    }
+  }
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  if (overflow > 1) throw new Error(`the page scrolls sideways by ${overflow}px with the drawer open`);
+  const note = drawer.getByTestId('chat-disclaimer');
+  if ((await note.innerText()).trim() !== DISCLAIMER) throw new Error('the disclaimer wording changed');
+  await assertInView(page, note, 'disclaimer');
+  await assertInView(page, drawer.getByRole('textbox', { name: 'Message' }), 'drawer composer');
+}
+
+async function chipFollowsThePage({ page, viewport }) {
+  const chip = askAiDrawer(page).getByTestId('looking-at');
+  const text = (await chip.innerText()).replace(/\s+/g, ' ');
+  if (!/Looking at Spending · Activity · This month/.test(text)) throw new Error(`the chip says "${text}"`);
+  await press(page, viewport, chip.getByRole('button', { name: 'Don’t use' }));
+  await chip.getByText('Not using what you have open').waitFor({ state: 'visible', timeout: 3000 });
+  await press(page, viewport, chip.getByRole('button', { name: 'Use it' }));
+}
+
+async function questionKeepsItsContext({ page, viewport }) {
+  const drawer = askAiDrawer(page);
+  await drawer.getByRole('textbox', { name: 'Message' }).fill('Where did most of it go?');
+  await press(page, viewport, drawer.getByRole('button', { name: 'Send message' }));
+  await drawer.getByText('Suggested follow-ups').waitFor({ state: 'visible', timeout: 15000 });
+  const asked = (await drawer.getByTestId('asked-on').first().innerText()).replace(/\s+/g, ' ');
+  if (!asked.startsWith('Asked on Spending · Activity · This month')) throw new Error(`the question is labelled "${asked}"`);
+}
+
+/** Moving to another page keeps the conversation and the unsent draft; the chip changes. */
+async function chatSurvivesAPageMove({ page, viewport }) {
+  const drawer = askAiDrawer(page);
+  await drawer.getByRole('textbox', { name: 'Message' }).fill('And compared with');
+  if (isMobile(viewport)) {
+    await press(page, viewport, drawer.getByRole('button', { name: 'Spending' }));
+    await drawer.waitFor({ state: 'hidden', timeout: 3000 });
+    await press(page, viewport, page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: 'Holdings' }));
+    await page.getByRole('heading', { name: 'Holdings', level: 1 }).waitFor({ state: 'visible', timeout: 10000 });
+    await openAskAi({ page, viewport });
+  } else {
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Holdings' }).click();
+    await page.getByRole('heading', { name: 'Holdings', level: 1 }).waitFor({ state: 'visible', timeout: 10000 });
+  }
+  const value = await drawer.getByRole('textbox', { name: 'Message' }).inputValue();
+  if (value !== 'And compared with') throw new Error(`the draft became "${value}"`);
+  await drawer.getByText('Where did most of it go?').first().waitFor({ state: 'visible', timeout: 3000 });
+  const chip = (await drawer.getByTestId('looking-at').innerText()).replace(/\s+/g, ' ');
+  if (!/Looking at Holdings/.test(chip)) throw new Error(`after moving, the chip says "${chip}"`);
+}
+
+/** The expand button goes to the full chat page with the same conversation and draft. */
+async function expandOpensTheFullPage({ page, viewport }) {
+  await press(page, viewport, askAiDrawer(page).getByRole('button', { name: 'Open the full chat page' }));
+  await page.waitForURL(/\/chat/, { timeout: 5000 });
+  await askAiDrawer(page).waitFor({ state: 'hidden', timeout: 3000 });
+  await page.getByText('Where did most of it go?').locator('visible=true').first().waitFor({ state: 'visible', timeout: 5000 });
+  const value = await composer(page).inputValue();
+  if (value !== 'And compared with') throw new Error(`on the full page the draft is "${value}"`);
+  const note = page.getByTestId('chat-disclaimer');
+  if ((await note.innerText()).trim() !== DISCLAIMER) throw new Error('the disclaimer is missing on the full chat page');
+  await assertInView(page, note, 'disclaimer', { bottomBar: isMobile(viewport) ? 52 : 0 });
+}
+
+export const ASK_AI_ROUTE = {
+  name: 'ask-ai',
+  path: '/dev/app/spending?mockChat=text',
+  steps: [
+    openAskAi,
+    drawerFitsBesideThePage,
+    chipFollowsThePage,
+    view('ask-ai-open'),
+    questionKeepsItsContext,
+    view('ask-ai-reply'),
+    chatSurvivesAPageMove,
+    expandOpensTheFullPage,
+  ],
+};
 
 export const CHAT_EXTRA_ROUTES = [
   chartRoute('chat-chart-pie', 'chartPie', 'Show my allocation by sector', [

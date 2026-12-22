@@ -2,6 +2,7 @@
  * M0: NDJSON stream reader for POST /chat.
  * useChat (M4) will consume this; keep event typing minimal until backend publishes contract.ts.
  */
+import type { ChatPageContext } from '@/features/chat/contract';
 import { getFreshAuthHeaders } from '@/lib/api/auth';
 import { getApiUrl } from '@/lib/api/client';
 import { isAbortError } from '@/lib/api/errors';
@@ -17,6 +18,8 @@ export type ChatRequestBody = {
   conversationId?: string;
   message: string;
   displayCurrency?: 'USD' | 'CAD' | 'INR';
+  /** Where the question was asked from. An older server ignores it. */
+  context?: ChatPageContext;
 };
 
 export type StreamChatResult = {

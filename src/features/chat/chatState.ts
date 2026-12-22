@@ -2,6 +2,7 @@ import {
   isKnownStreamErrorCode,
   type ActionType,
   type ChartPayload,
+  type ChatPageContext,
   type StopReason,
   type StreamErrorCode,
   type StreamEvent,
@@ -93,6 +94,8 @@ export type UserMessage = {
   role: 'user';
   text: string;
   createdAt: number;
+  /** What was open when the question was asked ("Asked on Spending · ..."). */
+  context?: ChatPageContext;
 };
 
 export type AssistantMessage = {

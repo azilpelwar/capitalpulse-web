@@ -8,7 +8,9 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { CHAT_DISCLAIMER, describeChatContext } from '@/features/chat/chatContext';
 import type { ChatNotice } from '@/features/chat/chatErrors';
 import type { AssistantMessage, ChatUiMessage } from '@/features/chat/chatState';
 import { ChartCard } from '@/features/chat/charts/ChartCard';
@@ -81,6 +83,10 @@ export interface ChatViewProps {
   /** Mobile drawer toggle. Hidden when omitted (tests). */
   onOpenConversations?: () => void;
   isOpeningConversation?: boolean;
+  /** Inside the Ask AI drawer: the drawer has its own title bar, and the column is narrow. */
+  embedded?: boolean;
+  /** Shown above the composer: what the next question will be asked about ("Looking at ..."). */
+  contextSlot?: ReactNode;
 }
 
 /** "2:14 PM": the time only; the conversation list carries the day. */
@@ -352,6 +358,8 @@ export function ChatView({
   notice,
   decideAction,
   onOpenConversations,
+  embedded = false,
+  contextSlot,
   isOpeningConversation = false,
 }: ChatViewProps) {
   const [theme] = useSystemTheme();
@@ -454,7 +462,9 @@ export function ChatView({
   const starterQuestions = hasNoHoldings ? STARTER_QUESTIONS_NO_HOLDINGS : STARTER_QUESTIONS;
   const latestUserText = lastUserMessageText(messages);
   const followUpMessageId = latestFollowUpMessageId(messages);
-  const compactComposer = useCompactComposer();
+  const narrowScreen = useCompactComposer();
+  // The drawer is as narrow as a phone, whatever the screen.
+  const compactComposer = narrowScreen || embedded;
   const describedByIds = [
     counterId,
     inputError || overLimit ? inputErrorId : null,
@@ -464,32 +474,34 @@ export function ChatView({
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col bg-cp-canvas">
-      <div className="bg-cp-card border-b border-cp-border px-3 sm:px-6 py-3">
-        <div className="flex items-center gap-3 max-w-[820px] mx-auto">
-          {onOpenConversations ? (
-            <button
-              type="button"
-              aria-label="Open conversations"
-              onClick={onOpenConversations}
-              className="md:hidden inline-flex min-h-11 min-w-11 items-center justify-center rounded-cp border border-cp-border text-cp-text focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-300"
-            >
-              <AppIcon name="chat" size={18} color="currentColor" />
-            </button>
-          ) : null}
-          {/* On a phone the conversations button takes this place. */}
-          <span className={onOpenConversations ? 'hidden md:block' : undefined}>
-            <IconWell palette={palette} tone="accent" size={36} radius={9}>
-              <AppIcon name="chat" color={palette.accent} size={18} />
-            </IconWell>
-          </span>
-          <div className="min-w-0">
-            <h1 className="text-[18px] sm:text-[20px] font-medium leading-tight text-cp-text tracking-tight">
-              Portfolio AI Assistant
-            </h1>
-            <p className="truncate text-[13px] text-cp-muted">Answers come from your own CapitalPulse data</p>
+      {embedded ? null : (
+        <div className="bg-cp-card border-b border-cp-border px-3 sm:px-6 py-3">
+          <div className="flex items-center gap-3 max-w-[820px] mx-auto">
+            {onOpenConversations ? (
+              <button
+                type="button"
+                aria-label="Open conversations"
+                onClick={onOpenConversations}
+                className="md:hidden inline-flex min-h-11 min-w-11 items-center justify-center rounded-cp border border-cp-border text-cp-text focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-300"
+              >
+                <AppIcon name="chat" size={18} color="currentColor" />
+              </button>
+            ) : null}
+            {/* On a phone the conversations button takes this place. */}
+            <span className={onOpenConversations ? 'hidden md:block' : undefined}>
+              <IconWell palette={palette} tone="accent" size={36} radius={9}>
+                <AppIcon name="chat" color={palette.accent} size={18} />
+              </IconWell>
+            </span>
+            <div className="min-w-0">
+              <h1 className="text-[18px] sm:text-[20px] font-medium leading-tight text-cp-text tracking-tight">
+                Portfolio AI Assistant
+              </h1>
+              <p className="truncate text-[13px] text-cp-muted">Answers come from your own CapitalPulse data</p>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       <div
         ref={messageListRef}
@@ -511,6 +523,11 @@ export function ChatView({
                       {message.text}
                     </div>
                     <div className="mt-0.5 text-right text-[11px] tabular-nums text-cp-muted">
+                      {message.context ? (
+                        <span data-testid="asked-on" className="[overflow-wrap:anywhere]">
+                          Asked on {describeChatContext(message.context)} ·{' '}
+                        </span>
+                      ) : null}
                       {formatMessageTime(message.createdAt)}
                     </div>
                   </div>
@@ -656,6 +673,7 @@ export function ChatView({
 
       <div className="relative bg-cp-card border-t border-cp-border px-3 sm:px-6 pt-3 sm:pt-4 pb-3 sm:pb-4">
         <div className="max-w-[820px] mx-auto">
+          {contextSlot ? <div className="mb-2">{contextSlot}</div> : null}
           <div className="flex items-end gap-2 sm:gap-3">
             <textarea
               ref={textareaRef}
@@ -731,6 +749,9 @@ export function ChatView({
               </span>
             </span>
           </div>
+          <p className="m-0 mt-1.5 text-center text-xs text-cp-muted" data-testid="chat-disclaimer">
+            {CHAT_DISCLAIMER}
+          </p>
         </div>
       </div>
     </div>

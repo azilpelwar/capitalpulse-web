@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { useAskAiItems } from '@/features/chat/session/askAi';
 import { useSearchParams } from 'react-router-dom';
 import CurrencySwitch from '@/components/ui/CurrencySwitch';
 import { Button } from '@/components/ui/Button';
@@ -26,6 +27,7 @@ import {
   groupRows,
   NO_FILTERS,
   pageOfGroups,
+  QUICK_LOOK_LABELS,
   resolveFilters,
   resolveGroupBy,
   sortRows,
@@ -126,6 +128,18 @@ export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete, onSet
   );
   const groupBy = loading ? url.groupBy : resolveGroupBy(url.groupBy, facets);
   const { view, sort, pageSize } = url;
+
+  // What Ask AI is told this page shows: the names of the filters, never the values on screen.
+  useAskAiItems([
+    groupBy !== 'none' && { label: 'Grouped', value: `By ${groupBy === 'accountType' ? 'account type' : groupBy}` },
+    view !== 'table' && { label: 'View', value: view },
+    filters.q !== '' && { label: 'Search', value: filters.q },
+    filters.account !== null && { label: 'Account', value: filters.account },
+    filters.sector !== null && { label: 'Sector', value: filters.sector },
+    filters.type !== null && { label: 'Type', value: filters.type },
+    filters.currency !== null && { label: 'Currency', value: filters.currency },
+    filters.look !== null && { label: 'Showing', value: QUICK_LOOK_LABELS[filters.look] },
+  ]);
 
   /**
    * Write state to the URL. Anything that changes which rows are listed or

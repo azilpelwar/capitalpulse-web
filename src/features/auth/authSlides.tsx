@@ -40,7 +40,7 @@ export const AUTH_SLIDES: CarouselSlide[] = [
     title: 'Ask your portfolio anything',
     body: 'Answers and charts come from your own holdings. It never places trades.',
     render: () => (
-      <PreviewCard label="AI Chat">
+      <PreviewCard label="Ask AI">
         <ChatPreview followUps />
       </PreviewCard>
     ),

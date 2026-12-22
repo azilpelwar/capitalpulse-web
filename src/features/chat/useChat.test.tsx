@@ -128,6 +128,42 @@ describe('useChat', () => {
     });
   });
 
+  it('sends what the user has open with the question and keeps it on that question', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const inner = createMockFetch('text', { chunking: 'burst' });
+    const fetchImpl: typeof fetch = async (input, init) => {
+      bodies.push(JSON.parse(String(init?.body ?? '{}')));
+      return inner(input, init);
+    };
+    let open: { page: 'spending' | 'holdings'; items: { label: string; value: string }[] } | undefined = {
+      page: 'spending',
+      items: [{ label: 'Category', value: 'Groceries' }],
+    };
+
+    const { result } = renderHook(() => useChat({ fetchImpl, getContext: () => open }), { wrapper });
+    await act(async () => {
+      await result.current.sendMessage('first');
+    });
+    await waitFor(() => expect(result.current.isStreaming).toBe(false));
+    // The user moved to another page, then turned the context off.
+    open = { page: 'holdings', items: [] };
+    await act(async () => {
+      await result.current.sendMessage('second');
+    });
+    await waitFor(() => expect(result.current.isStreaming).toBe(false));
+    open = undefined;
+    await act(async () => {
+      await result.current.sendMessage('third');
+    });
+    await waitFor(() => expect(result.current.isStreaming).toBe(false));
+
+    expect(bodies[0]?.context).toEqual({ page: 'spending', items: [{ label: 'Category', value: 'Groceries' }] });
+    expect(bodies[1]?.context).toEqual({ page: 'holdings', items: [] });
+    expect(bodies[2]).not.toHaveProperty('context');
+    const asked = result.current.messages.filter((message) => message.role === 'user');
+    expect(asked.map((message) => message.context?.page)).toEqual(['spending', 'holdings', undefined]);
+  });
+
   it('sets pendingConversation once when meta seq 0 starts a conversation', async () => {
     const fetchImpl = createMockFetch('text', { chunking: 'burst' });
     const { result } = renderHook(() => useChat({ fetchImpl }), { wrapper });

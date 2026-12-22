@@ -27,7 +27,7 @@ describe('GetStarted', () => {
     expect(screen.getByText('Add holdings yourself')).toBeInTheDocument();
     expect(screen.getByText('Connect an investment account')).toBeInTheDocument();
     expect(screen.getByText('Track spending')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'AI Chat' })).toHaveAttribute('href', '/chat');
+    expect(screen.getByRole('link', { name: 'Ask AI' })).toHaveAttribute('href', '/chat');
   });
 
   it('opens the add-holding form via ?add=1', async () => {

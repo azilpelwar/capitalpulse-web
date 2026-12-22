@@ -286,7 +286,7 @@ function quickLookTest(id: QuickLookId, all: readonly HoldingRow[], facets: Hold
   }
 }
 
-const QUICK_LOOK_LABELS: Record<QuickLookId, string> = {
+export const QUICK_LOOK_LABELS: Record<QuickLookId, string> = {
   down10: `Down more than ${DOWN_THRESHOLD_PERCENT}%`,
   over5: `Over ${LARGE_SHARE_PERCENT}% of total`,
   multi: 'Held in 2+ accounts',
