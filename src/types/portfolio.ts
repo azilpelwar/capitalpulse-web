@@ -1,5 +1,13 @@
 import type { CurrencyAmounts, CurrencyCode } from '@/types/currency';
 
+/** A public page about one security (a quote site). */
+export interface QuoteLink {
+  id: string;
+  /** The site's name, as the button says it. */
+  label: string;
+  url: string;
+}
+
 export interface Holding {
   symbol: string;
   companyName?: string;
@@ -32,6 +40,12 @@ export interface Holding {
   priceKey?: string | null;
   /** The same for one security in every account. */
   securityKey?: string;
+  /**
+   * Public pages for this security, ready to open, the main one first. The
+   * server builds them and leaves out any site that has no page for it; empty
+   * for funds and bonds. Missing on older servers.
+   */
+  quoteLinks?: QuoteLink[];
   broker?: string;
   institutionName?: string;
   /** Account inside the institution ("TFSA"); the API sends it for linked accounts. */

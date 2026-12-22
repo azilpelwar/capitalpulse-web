@@ -10,7 +10,7 @@
  *
  * Everything here is made up.
  */
-import type { Holding, PortfolioResponse } from '@/types/portfolio';
+import type { Holding, PortfolioResponse, QuoteLink } from '@/types/portfolio';
 import type { FixtureRequest } from '@/dev/fixtureFetch';
 import { HOLDINGS } from '@/dev/fixtures/portfolio';
 import { samplePriceKey } from '@/dev/fixtures/sparklines';
@@ -38,6 +38,20 @@ const EXTRA: Record<string, Extra> = {
   SAHYAEN: { day: -2.4 },
 };
 
+/**
+ * What a server sends as `quoteLinks`: ready links, main site first. The
+ * tickers are invented, so the pages they point at do not exist. One Indian
+ * stock has a single site and funds have none, like the real cases.
+ */
+function sampleQuoteLinks(holding: Holding): QuoteLink[] {
+  if (/fund/i.test(holding.assetType ?? '')) return [];
+  const market = holding.currency === 'INR' ? 'NSE' : holding.currency === 'CAD' ? 'TSE' : 'NASDAQ';
+  const ticker = encodeURIComponent(holding.symbol);
+  const chart = { id: 'tradingview', label: 'TradingView', url: `https://www.tradingview.com/symbols/${market === 'NASDAQ' ? '' : `${market === 'TSE' ? 'TSX' : market}-`}${ticker}/` };
+  if (holding.symbol === 'SAHYAEN') return [chart];
+  return [{ id: 'google_finance', label: 'Google Finance', url: `https://www.google.com/finance?q=${market}:${ticker}` }, chart];
+}
+
 function withExtras(holding: Holding): Holding {
   const extra = EXTRA[holding.symbol] ?? {};
   const value = holding.currentValue ?? 0;
@@ -51,6 +65,7 @@ function withExtras(holding: Holding): Holding {
     dayChangePercent: extra.day ?? null,
     // Key of the holding's price line (`sparklines.ts`); funds have none.
     priceKey: samplePriceKey(holding),
+    quoteLinks: sampleQuoteLinks(holding),
   };
 }
 
@@ -81,6 +96,7 @@ const PLAIN: Holding[] = RICH.map((holding) => {
   delete plain.sector;
   delete plain.assetType;
   delete plain.priceKey;
+  delete plain.quoteLinks;
   return plain;
 });
 

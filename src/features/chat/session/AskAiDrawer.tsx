@@ -71,7 +71,12 @@ export function AskAiDrawer({ pageName, onExpand }: AskAiDrawerProps) {
   }, [open, closeDrawer]);
 
   if (!session || !open) return null;
-  const { chat } = session;
+  const { chat, sidePanel } = session;
+  // The close button leaves the place beside the page empty: a panel under the drawer goes too.
+  const closeAll = () => {
+    sidePanel?.dismiss();
+    session.closeDrawer();
+  };
 
   return (
     <aside
@@ -88,9 +93,21 @@ export function AskAiDrawer({ pageName, onExpand }: AskAiDrawerProps) {
           className="flex min-h-10 min-w-0 items-center gap-1.5 rounded-cp border-0 bg-transparent px-2 text-sm font-medium text-cp-accent md:hidden"
         >
           <AppIcon name="arrowLeft" size={18} color="currentColor" />
-          <span className="truncate">{pageName}</span>
+          <span className="truncate">{sidePanel ? sidePanel.label : pageName}</span>
         </button>
-        <h2 className="m-0 hidden min-w-0 flex-1 items-center gap-2 truncate pl-2 text-[15px] font-medium text-cp-text md:flex">
+        {sidePanel && (
+          <button
+            type="button"
+            onClick={session.closeDrawer}
+            aria-label={`Back to ${sidePanel.label}`}
+            title={`Back to ${sidePanel.label}`}
+            data-testid="ask-ai-back"
+            className={`${headerButton} hidden md:flex`}
+          >
+            <AppIcon name="arrowLeft" size={18} color="currentColor" />
+          </button>
+        )}
+        <h2 className={`m-0 hidden min-w-0 flex-1 items-center gap-2 truncate text-[15px] font-medium text-cp-text md:flex ${sidePanel ? '' : 'pl-2'}`}>
           <AppIcon name="spark" size={18} color="var(--cp-accent)" />
           Ask AI
         </h2>
@@ -112,7 +129,7 @@ export function AskAiDrawer({ pageName, onExpand }: AskAiDrawerProps) {
           className={`${headerButton} hidden md:flex`}
           aria-label="Close Ask AI"
           title="Close"
-          onClick={session.closeDrawer}
+          onClick={closeAll}
         >
           <AppIcon name="close" size={18} color="currentColor" />
         </button>
