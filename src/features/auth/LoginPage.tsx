@@ -1,10 +1,16 @@
+import type { ReactNode } from 'react';
 import { SignIn } from '@clerk/clerk-react';
 import { getPalette } from '@/design/tokens';
 import { useSystemTheme } from '@/hooks/useSystemTheme';
 import { getClerkAppearance } from '@/design/clerkAppearance';
 import { AuthLayout } from '@/features/auth/AuthLayout';
 
-const LoginPage = () => {
+interface LoginPageProps {
+  /** Stand-in for Clerk's sign-in widget. Only the DEV preview (`/dev/app/login`) passes this. */
+  authForm?: ReactNode;
+}
+
+const LoginPage = ({ authForm }: LoginPageProps = {}) => {
   const [theme] = useSystemTheme();
   const p = getPalette(theme);
 
@@ -13,11 +19,13 @@ const LoginPage = () => {
       title="Sign in"
       subtitle="Your net worth and spending across every currency, in one place."
     >
-      <SignIn
-        appearance={getClerkAppearance(p)}
-        forceRedirectUrl="/overview"
-        signUpUrl="/signup"
-      />
+      {authForm ?? (
+        <SignIn
+          appearance={getClerkAppearance(p)}
+          forceRedirectUrl="/overview"
+          signUpUrl="/signup"
+        />
+      )}
     </AuthLayout>
   );
 };

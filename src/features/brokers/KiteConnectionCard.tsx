@@ -311,9 +311,10 @@ const KiteConnectionCard = ({
       testId="kite-row"
       name={brokerConfig.provider.replace(/ Trading Platform$/, '')}
       via={brokerConfig.name}
-      logo={{ text: brokerConfig.logo, className: brokerConfig.colors.primary }}
       accounts={userInfo?.userName}
+      accountCount={connectionStatus === 'connected' ? 1 : undefined}
       lastSynced={<SyncedAgo iso={lastSync} />}
+      lastSyncedAt={lastSync}
       status={rowStatus}
       statusLabel={
         requiresReconnection
@@ -323,6 +324,11 @@ const KiteConnectionCard = ({
             : connectionStatus === 'disconnected'
               ? 'Disconnected'
               : undefined
+      }
+      action={
+        (needsUser || connectionStatus === 'disconnected') && !comingSoon
+          ? { label: 'Reconnect', onClick: () => void handleConnect(), loading: isLoading }
+          : undefined
       }
       defaultOpen={needsUser}
     >

@@ -204,10 +204,11 @@ const ExportButtons = ({ analyticsData, currency }: ExportButtonsProps) => {
 
   return (
     <div className="flex flex-col items-end gap-2">
-      <div className="flex gap-3 justify-end flex-wrap">
+      <div className="flex gap-2 justify-end flex-wrap">
         <Button
           variant="secondary"
           size="sm"
+          className="min-h-10 sm:min-h-0"
           onClick={exportToCSV}
           disabled={!!exporting}
           loading={exporting === 'csv'}
@@ -218,6 +219,7 @@ const ExportButtons = ({ analyticsData, currency }: ExportButtonsProps) => {
         <Button
           variant="secondary"
           size="sm"
+          className="min-h-10 sm:min-h-0"
           onClick={exportToPDF}
           disabled={!!exporting}
           loading={exporting === 'pdf'}

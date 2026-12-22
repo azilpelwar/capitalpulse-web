@@ -1,8 +1,7 @@
 export { Hero } from '@/features/marketing/sections/Hero';
+export { ConnectsTo } from '@/features/marketing/sections/ConnectsTo';
+export { WhatItDoes } from '@/features/marketing/sections/WhatItDoes';
 export { ProductTour } from '@/features/marketing/sections/ProductTour';
-export { Problem } from '@/features/marketing/sections/Problem';
-export { NetWorthDemo } from '@/features/marketing/sections/NetWorthDemo';
-export { Features } from '@/features/marketing/sections/Features';
 export { HowItWorks } from '@/features/marketing/sections/HowItWorks';
 export { FamilySection } from '@/features/marketing/sections/FamilySection';
 export { AiSection } from '@/features/marketing/sections/AiSection';

@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { MemoryItem } from '@/features/chat/contract';
 import type { ChatTransportValue } from '@/features/chat/useChatTransport';
 import { mapChatError } from '@/features/chat/chatErrors';
 import { AppIcon } from '@/design/Icons';
 import { Button } from '@/components/ui/Button';
+import { SettingsSection } from '@/features/settings/SettingsSection';
 import { isAbortError } from '@/lib/api/errors';
 import { deleteMemory, listMemories } from '@/services/memories';
 
@@ -26,7 +27,6 @@ export function MemoriesSection({
 }: {
   transport?: ChatTransportValue;
 }) {
-  const headingId = useId();
   const transportRef = useRef(transport);
   const requestRef = useRef(0);
   const [items, setItems] = useState<MemoryItem[]>([]);
@@ -84,28 +84,20 @@ export function MemoriesSection({
   }
 
   return (
-    <section
-      aria-labelledby={headingId}
-      className="bg-cp-card border border-cp-border rounded-cp-md p-6"
+    <SettingsSection
+      id="memory"
+      icon="comment"
+      title="What the assistant remembers"
+      description="Facts you confirmed. Deleting one removes it from future chats."
     >
-      <h2
-        id={headingId}
-        className="text-xl font-medium text-cp-text tracking-tight"
-      >
-        What the assistant remembers
-      </h2>
-      <p className="mt-1 text-sm text-cp-muted">
-        Facts you confirmed. Deleting one removes it from future chats.
-      </p>
-
       {status === 'loading' ? (
-        <p className="mt-6 text-sm text-cp-muted" role="status">
+        <p className="border-t border-cp-border pt-4 text-sm text-cp-muted" role="status">
           Loading memories…
         </p>
       ) : null}
 
       {status === 'error' ? (
-        <div className="mt-6 space-y-3" role="alert">
+        <div className="space-y-3 border-t border-cp-border pt-4" role="alert">
           <p className="text-sm text-cp-text">{error}</p>
           <Button
             variant="secondary"
@@ -121,36 +113,37 @@ export function MemoriesSection({
       ) : null}
 
       {status === 'ready' && items.length === 0 ? (
-        <p className="mt-6 text-sm text-cp-muted">
+        <p className="border-t border-cp-border pt-4 text-sm text-cp-muted">
           Nothing saved yet. When you tell AI Chat something worth keeping, like the currency you
           prefer, it asks before saving it here.
         </p>
       ) : null}
 
       {status === 'ready' && items.length > 0 ? (
-        <ul className="mt-6 divide-y divide-cp-border border border-cp-border rounded-cp">
+        <ul className="divide-y divide-cp-border rounded-cp border border-cp-border">
           {items.map((item) => (
-            <li
-              key={item.id}
-              className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
-            >
+            <li key={item.id} className="flex items-center justify-between gap-4 px-4 py-3">
               <div className="min-w-0">
-                <p className="text-sm text-cp-text">{item.text}</p>
-                <p className="mt-1 text-xs text-cp-muted">
+                <p className="break-words text-sm text-cp-text">{item.text}</p>
+                <p className="mt-0.5 text-xs text-cp-muted">
                   Saved {formatSavedAt(item.createdAt)}
                 </p>
               </div>
-              <Button
-                variant="danger"
-                size="sm"
-                className="shrink-0"
+              <button
+                type="button"
                 disabled={deletingId === item.id}
-                onClick={() => remove(item.id)}
-                icon={<AppIcon name="trash" size={16} color="currentColor" />}
+                onClick={() => void remove(item.id)}
                 aria-label={`Delete memory: ${item.text}`}
+                title="Delete"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-cp border border-cp-border text-cp-muted transition-colors hover:border-cp-loss-border hover:text-cp-loss focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {deletingId === item.id ? 'Deleting…' : 'Delete'}
-              </Button>
+                <AppIcon
+                  name={deletingId === item.id ? 'spinner' : 'trash'}
+                  size={16}
+                  color="currentColor"
+                  className={deletingId === item.id ? 'motion-safe:animate-spin' : ''}
+                />
+              </button>
             </li>
           ))}
         </ul>
@@ -161,6 +154,6 @@ export function MemoriesSection({
           {deleteError}
         </p>
       ) : null}
-    </section>
+    </SettingsSection>
   );
 }

@@ -41,7 +41,7 @@ function FollowUpChips({
   const headingId = useId();
   const chips = followUpsForTools(tools, excludeText);
   return (
-    <div className="mt-3">
+    <div className="mt-2.5">
       <p id={headingId} className="text-xs text-cp-muted mb-2">
         Suggested follow-ups
       </p>
@@ -54,7 +54,7 @@ function FollowUpChips({
             onClick={() => {
               onSend(text);
             }}
-            className="min-h-11 px-3 py-2 text-[13px] text-left bg-cp-canvas border border-cp-border text-cp-muted hover:text-cp-text hover:border-primary-300 rounded-cp motion-safe:transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="min-h-10 px-3.5 py-1.5 text-[13px] text-left bg-cp-card border border-cp-border text-cp-muted hover:text-cp-text hover:border-primary-300 rounded-[20px] motion-safe:transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {text}
           </button>
@@ -81,6 +81,13 @@ export interface ChatViewProps {
   /** Mobile drawer toggle. Hidden when omitted (tests). */
   onOpenConversations?: () => void;
   isOpeningConversation?: boolean;
+}
+
+/** "2:14 PM": the time only; the conversation list carries the day. */
+function formatMessageTime(createdAt: string | number | Date): string {
+  const date = new Date(createdAt);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
 function hasRenderableText(message: AssistantMessage): boolean {
@@ -457,8 +464,8 @@ export function ChatView({
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col bg-cp-canvas">
-      <div className="bg-cp-card border-b border-cp-border px-3 sm:px-6 py-4">
-        <div className="flex items-center gap-3 max-w-4xl mx-auto">
+      <div className="bg-cp-card border-b border-cp-border px-3 sm:px-6 py-3">
+        <div className="flex items-center gap-3 max-w-[820px] mx-auto">
           {onOpenConversations ? (
             <button
               type="button"
@@ -469,12 +476,18 @@ export function ChatView({
               <AppIcon name="chat" size={18} color="currentColor" />
             </button>
           ) : null}
-          <IconWell palette={palette} tone="accent" size={36} radius={9}>
-            <AppIcon name="chat" color={palette.accent} size={18} />
-          </IconWell>
-          <h1 className="text-[22px] sm:text-[24px] font-medium text-cp-text tracking-tight">
-            Portfolio AI Assistant
-          </h1>
+          {/* On a phone the conversations button takes this place. */}
+          <span className={onOpenConversations ? 'hidden md:block' : undefined}>
+            <IconWell palette={palette} tone="accent" size={36} radius={9}>
+              <AppIcon name="chat" color={palette.accent} size={18} />
+            </IconWell>
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-[18px] sm:text-[20px] font-medium leading-tight text-cp-text tracking-tight">
+              Portfolio AI Assistant
+            </h1>
+            <p className="truncate text-[13px] text-cp-muted">Answers come from your own CapitalPulse data</p>
+          </div>
         </div>
       </div>
 
@@ -482,7 +495,7 @@ export function ChatView({
         ref={messageListRef}
         className="relative min-h-0 flex-1 overflow-y-auto px-3 sm:px-6 py-4"
       >
-        <div ref={messageContentRef} className="space-y-4 max-w-4xl mx-auto">
+        <div ref={messageContentRef} className="space-y-5 max-w-[820px] mx-auto">
           {isOpeningConversation ? (
             <OpeningConversationSkeleton />
           ) : (
@@ -490,20 +503,15 @@ export function ChatView({
             if (message.role === 'user') {
               return (
                 <div key={message.id} className="flex justify-end">
-                  <div className="flex gap-3 max-w-3xl flex-row-reverse min-w-0">
-                    <div className="flex-shrink-0 w-7 h-7 sm:w-8 sm:h-8 rounded-[8px] flex items-center justify-center border bg-cp-accent border-cp-accent text-white">
-                      <AppIcon name="user" size={16} color="currentColor" />
+                  <div className="min-w-0 max-w-[85%] rounded-cp-md bg-cp-accent-soft px-4 py-2.5 text-cp-text sm:max-w-[70%]">
+                    <div
+                      className="whitespace-pre-wrap break-words text-[15px] leading-relaxed"
+                      dir="auto"
+                    >
+                      {message.text}
                     </div>
-                    <div className="px-4 py-3 rounded-cp-md bg-cp-accent text-white min-w-0">
-                      <div
-                        className="whitespace-pre-wrap break-words text-[15px] leading-relaxed"
-                        dir="auto"
-                      >
-                        {message.text}
-                      </div>
-                      <div className="text-xs mt-2 tabular-nums text-white/70">
-                        {new Date(message.createdAt).toLocaleTimeString()}
-                      </div>
+                    <div className="mt-0.5 text-right text-[11px] tabular-nums text-cp-muted">
+                      {formatMessageTime(message.createdAt)}
                     </div>
                   </div>
                 </div>
@@ -514,11 +522,15 @@ export function ChatView({
             const attemptKey = `${message.id}:${message.attempt}`;
             return (
               <div key={message.id} className="flex justify-start">
-                <div className="flex gap-3 max-w-3xl min-w-0 flex-1">
-                  <div className="flex-shrink-0 w-7 h-7 sm:w-8 sm:h-8 rounded-[8px] flex items-center justify-center border bg-cp-card border-cp-border text-cp-muted">
-                    <AppIcon name="bot" size={16} color="currentColor" />
+                <div className="flex gap-2 sm:gap-3 min-w-0 flex-1">
+                  <div
+                    aria-hidden="true"
+                    className="hidden sm:flex flex-shrink-0 w-8 h-8 rounded-[8px] items-center justify-center bg-cp-accent-soft text-cp-accent"
+                  >
+                    <AppIcon name="chat" size={16} color="currentColor" />
                   </div>
-                  <div className="px-4 py-3 rounded-cp-md bg-cp-card border border-cp-border text-cp-text min-w-0 flex-1 max-w-full">
+                  <div className="min-w-0 flex-1 max-w-full">
+                  <div className="px-3.5 py-3 sm:px-4 sm:py-4 rounded-cp-md bg-cp-card border border-cp-border text-cp-text min-w-0 max-w-full text-[15px] leading-relaxed">
                     <AssistantBody message={message} isLive={isLive} />
                     {/* Confirm cards sit outside aria-live text wrappers (D9), below body, above tool trace. */}
                     {uniquePendingActions(message).map((segment) => (
@@ -548,6 +560,10 @@ export function ChatView({
                       }
                       onRetry={() => retry(message.id)}
                     />
+                    <div className="mt-2 text-right text-[11px] tabular-nums text-cp-muted">
+                      {formatMessageTime(message.createdAt)}
+                    </div>
+                  </div>
                     {message.id === followUpMessageId ? (
                       <FollowUpChips
                         tools={message.toolTrace.map((row) => row.name)}
@@ -558,9 +574,6 @@ export function ChatView({
                         }}
                       />
                     ) : null}
-                    <div className="text-xs mt-2 tabular-nums text-cp-muted">
-                      {new Date(message.createdAt).toLocaleTimeString()}
-                    </div>
                   </div>
                 </div>
               </div>
@@ -578,7 +591,7 @@ export function ChatView({
       (messages[messages.length - 1] as AssistantMessage).status !==
         'connection_lost' ? (
         <div className="px-3 sm:px-6 pb-2">
-          <div className="max-w-4xl mx-auto flex flex-wrap items-center gap-2 text-sm text-cp-muted">
+          <div className="max-w-[820px] mx-auto flex flex-wrap items-center gap-2 text-sm text-cp-muted">
             <span role="status">{notice.text}</span>
             {notice.action === 'sign_in' ? (
               <Link
@@ -595,7 +608,7 @@ export function ChatView({
       {showStarters ? (
         <div className="px-3 sm:px-6 py-2">
           <div
-            className="max-w-4xl mx-auto"
+            className="max-w-[820px] mx-auto"
             role="group"
             aria-labelledby={startersHeadingId}
           >
@@ -631,7 +644,7 @@ export function ChatView({
                   onClick={() => {
                     void sendMessage(question);
                   }}
-                  className="min-h-11 px-3 py-2 text-[13px] text-left bg-cp-card border border-cp-border text-cp-muted hover:text-cp-text hover:border-primary-300 rounded-cp motion-safe:transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="min-h-10 px-3.5 py-1.5 text-[13px] text-left bg-cp-card border border-cp-border text-cp-muted hover:text-cp-text hover:border-primary-300 rounded-[20px] motion-safe:transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {question}
                 </button>
@@ -641,9 +654,9 @@ export function ChatView({
         </div>
       ) : null}
 
-      <div className="relative bg-cp-card border-t border-cp-border px-3 sm:px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="max-w-4xl mx-auto">
-          <div className="flex gap-3">
+      <div className="relative bg-cp-card border-t border-cp-border px-3 sm:px-6 pt-3 sm:pt-4 pb-3 sm:pb-4">
+        <div className="max-w-[820px] mx-auto">
+          <div className="flex items-end gap-2 sm:gap-3">
             <textarea
               ref={textareaRef}
               value={inputMessage}
@@ -653,12 +666,12 @@ export function ChatView({
               onKeyDown={handleKeyDown}
               placeholder={
                 compactComposer
-                  ? 'Ask about your portfolio…'
-                  : 'Ask me about your portfolio...'
+                  ? 'Ask about your money…'
+                  : 'Ask me about your portfolio, net worth or spending'
               }
               aria-label="Message"
               aria-describedby={describedByIds}
-              className="flex-1 px-4 py-3 bg-cp-canvas border border-cp-border rounded-cp text-cp-text placeholder:text-cp-muted focus:outline-none focus:ring-2 focus:ring-primary-300 focus:border-cp-accent resize-none text-base sm:text-[15px]"
+              className="min-h-[46px] max-h-40 min-w-0 flex-1 px-4 py-[11px] bg-cp-canvas border border-cp-border rounded-cp text-cp-text placeholder:text-cp-muted focus:outline-none focus:ring-2 focus:ring-primary-300 focus:border-cp-accent resize-none text-base sm:text-[15px]"
               rows={1}
               aria-invalid={Boolean(inputError) || overLimit}
             />
@@ -674,7 +687,7 @@ export function ChatView({
                   }, 0);
                 }}
                 aria-label="Stop generating"
-                className="min-h-11"
+                className="h-[46px] shrink-0"
                 icon={<AppIcon name="stop" size={16} color="currentColor" />}
               >
                 Stop
@@ -685,7 +698,7 @@ export function ChatView({
                 onClick={() => sendMessage()}
                 disabled={!inputMessage.trim() || overLimit}
                 aria-label="Send message"
-                className="min-h-11 shrink-0"
+                className="h-[46px] min-w-[46px] shrink-0 max-sm:px-0"
                 icon={<AppIcon name="send" size={16} color="currentColor" />}
               >
                 <span className="hidden sm:inline">Send</span>
@@ -693,21 +706,25 @@ export function ChatView({
             )}
           </div>
           <div className="mt-2 flex items-center justify-between gap-3 text-xs text-cp-muted">
-            <span id={inputErrorId}>
+            <span id={inputErrorId} className="min-w-0">
               {inputError ? (
                 <span className="text-cp-loss">{inputError}</span>
               ) : overLimit ? (
                 <span className="text-cp-loss">
                   Message must be {MAX_MESSAGE_LENGTH} characters or fewer.
                 </span>
-              ) : null}
+              ) : (
+                <span aria-hidden="true" className="hidden sm:inline">
+                  Enter to send · Shift+Enter for a new line
+                </span>
+              )}
             </span>
             <span
               id={counterId}
               className={`tabular-nums ${overLimit ? 'text-cp-loss' : ''}`}
             >
               <span aria-hidden="true">
-                {charCount}/{MAX_MESSAGE_LENGTH}
+                {charCount.toLocaleString('en-US')} / {MAX_MESSAGE_LENGTH.toLocaleString('en-US')}
               </span>
               <span className="sr-only">
                 {charCount} of {MAX_MESSAGE_LENGTH} characters

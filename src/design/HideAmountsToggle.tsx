@@ -2,7 +2,7 @@ import { useAmountsHidden } from '@/contexts/useAmountsHidden';
 import { AppIcon } from '@/design/Icons';
 
 interface HideAmountsToggleProps {
-  /** `header` (default): bordered 36px button. `inline`: bare icon beside a headline amount. */
+  /** `header` (default): bordered button, 36px (40px touch target below `md`). `inline`: bare icon beside a headline amount. */
   variant?: 'header' | 'inline';
   size?: number;
   className?: string;
@@ -17,7 +17,7 @@ export function HideAmountsToggle({ variant = 'header', size = 18, className = '
   const label = hidden ? 'Show amounts' : 'Hide amounts';
   const base =
     variant === 'header'
-      ? 'h-9 w-9 rounded-cp border border-cp-border hover:bg-cp-canvas'
+      ? 'h-10 w-10 md:h-9 md:w-9 rounded-cp border border-cp-border hover:bg-cp-canvas'
       : 'h-8 w-8 rounded-full hover:bg-cp-canvas';
 
   return (

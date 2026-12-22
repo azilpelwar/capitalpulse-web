@@ -566,7 +566,7 @@ describe('ChatView accessibility and empty state', () => {
     // A chart landing in one frame used to look "far from the bottom" and
     // stop following. Only an actual user scroll-up should release stick.
     const heading = screen.getByRole('heading', { name: /portfolio ai assistant/i });
-    const scroller = heading.parentElement?.parentElement?.nextElementSibling;
+    const scroller = heading.parentElement?.parentElement?.parentElement?.nextElementSibling;
     expect(scroller).toBeInstanceOf(HTMLElement);
     scroller!.dispatchEvent(new WheelEvent('wheel', { deltaY: -80 }));
     scrollTo.mockClear();

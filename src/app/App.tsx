@@ -3,6 +3,7 @@ import { AuthProvider } from '@/contexts/AuthContext';
 import { PortfolioProvider } from '@/contexts/PortfolioContext';
 import { CurrencyProvider } from '@/contexts/CurrencyContext';
 import { AppRoutes } from '@/app/routes';
+import { AccountDeletedNotice } from '@/features/settings/AccountDeletedNotice';
 
 function App() {
   return (
@@ -11,6 +12,7 @@ function App() {
         <CurrencyProvider>
           <PortfolioProvider>
             <AppRoutes />
+            <AccountDeletedNotice />
           </PortfolioProvider>
         </CurrencyProvider>
       </AuthProvider>

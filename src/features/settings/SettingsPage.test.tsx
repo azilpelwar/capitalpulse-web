@@ -65,7 +65,27 @@ describe('SettingsPage (launch)', () => {
     expect(screen.queryByRole('button', { name: /change password/i })).not.toBeInTheDocument();
     expect(screen.queryByText('Preferences')).not.toBeInTheDocument();
     expect(screen.queryByText('Notifications')).not.toBeInTheDocument();
-    expect(screen.queryByText('Data & Privacy')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /delete account/i })).not.toBeInTheDocument();
+  });
+
+  // Data and privacy is live now: export and account deletion have endpoints.
+  it('shows data and privacy with download and delete', () => {
+    renderPage();
+    expect(screen.getByRole('heading', { name: 'Data and privacy' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /delete account/i })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('has a nav entry for every section on the page', () => {
+    renderPage();
+    const nav = screen.getByTestId('settings-nav');
+    const targets = Array.from(nav.querySelectorAll('a')).map((a) => a.getAttribute('href'));
+    const sections = Array.from(document.querySelectorAll('[data-settings-section]')).map(
+      (el) => `#${el.id}`,
+    );
+    // Memory and iPhone are mocked out above, so they have no section element here.
+    expect(sections.length).toBeGreaterThan(4);
+    expect(targets).toEqual(expect.arrayContaining(sections));
+    expect(targets).toEqual(expect.arrayContaining(['#memory', '#iphone']));
   });
 });

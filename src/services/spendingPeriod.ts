@@ -1,0 +1,69 @@
+/**
+ * Redesign spending endpoints (date range, recurring charges, cancel plans).
+ * Kept apart from `services/spending.ts` so the summary / kiosk / widget
+ * client stays untouched.
+ *
+ * These endpoints may not be deployed yet: `isEndpointMissing(error)` tells a
+ * 404 apart from a real failure so the page can fall back instead of breaking.
+ */
+import { apiRequest } from '@/lib/api/client';
+import { isApiError } from '@/lib/api/errors';
+import type {
+  CancelPlanResponse,
+  PeriodSelection,
+  RecurringResponse,
+  SpendingPeriod,
+} from '@/features/spending/periodContract';
+
+function required<T>(value: T | undefined, message: string): T {
+  if (value === undefined) throw new Error(message);
+  return value;
+}
+
+/** True when the API answered 404: the endpoint is not deployed on this backend. */
+export function isEndpointMissing(error: unknown): boolean {
+  return isApiError(error) && error.status === 404;
+}
+
+export async function getSpendingPeriod(
+  selection: PeriodSelection,
+  tz: string,
+  signal?: AbortSignal,
+): Promise<SpendingPeriod> {
+  const query =
+    selection.preset === 'custom'
+      ? { preset: 'custom', from: selection.from, to: selection.to, compare: 'previous', tz }
+      : { preset: selection.preset, compare: 'previous', tz };
+  const res = await apiRequest<SpendingPeriod>('/spending/period', {
+    query,
+    signal,
+    fallbackMessage: 'Failed to load spending for this period',
+  });
+  return required(res, 'Failed to load spending for this period');
+}
+
+export async function getRecurring(tz: string, signal?: AbortSignal): Promise<RecurringResponse> {
+  const res = await apiRequest<RecurringResponse>('/spending/recurring', {
+    query: { tz },
+    signal,
+    fallbackMessage: 'Failed to load recurring charges',
+  });
+  return required(res, 'Failed to load recurring charges');
+}
+
+/** Mark or unmark a series "plan to cancel". Nothing is cancelled anywhere; it is a note. */
+export async function setCancelPlan(seriesId: string, planned: boolean, tz: string): Promise<CancelPlanResponse> {
+  const res = await apiRequest<CancelPlanResponse>('/spending/recurring/cancel-plan', {
+    method: 'POST',
+    query: { tz },
+    body: { seriesId, planned },
+    fallbackMessage: 'Failed to save the cancel plan',
+  });
+  return required(res, 'Failed to save the cancel plan');
+}
+
+export const spendingPeriodService = {
+  getSpendingPeriod,
+  getRecurring,
+  setCancelPlan,
+};

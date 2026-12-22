@@ -1,102 +1,60 @@
+import { useId } from 'react';
 import type { LandingChromeProps } from '@/features/marketing/sections/types';
-import {
-  faqs,
-} from '@/features/marketing/landingContent';
+import { faqs } from '@/features/marketing/landingContent';
 
-export function Faq({
-  p,
-  openFaqIndex,
-  setOpenFaqIndex,
-}: LandingChromeProps) {
+type FaqProps = Pick<LandingChromeProps, 'openFaqIndex' | 'setOpenFaqIndex'>;
+
+export function Faq({ openFaqIndex, setOpenFaqIndex }: FaqProps) {
+  const baseId = useId();
   return (
-      <section style={{ maxWidth: 720, margin: '0 auto', padding: '0 32px 96px' }}>
-        <h2
-          style={{
-            fontSize: 30,
-            fontWeight: 500,
-            letterSpacing: '-0.01em',
-            marginBottom: 12,
-            textAlign: 'center',
-          }}
-        >
-          Frequently asked questions
-        </h2>
-        <p
-          style={{
-            fontSize: 15,
-            lineHeight: 1.6,
-            color: p.textSecondary,
-            textAlign: 'center',
-            marginBottom: 36,
-          }}
-        >
-          Security, brokers, currencies, and how CapitalPulse works.
-        </p>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {faqs.map((faq, index) => {
-            const isOpen = openFaqIndex === index;
-            return (
-              <div
-                key={faq.question}
-                style={{
-                  background: p.card,
-                  border: `1px solid ${p.border}`,
-                  borderRadius: 12,
-                  overflow: 'hidden',
-                }}
-              >
+    <section aria-labelledby="faq-title" className="mx-auto w-full max-w-[760px] px-4 pb-20 sm:px-8">
+      <h2 id="faq-title" className="mb-2.5 text-[26px] font-medium tracking-[-0.01em] sm:text-[30px]">
+        Frequently asked questions
+      </h2>
+      <p className="mb-7 mt-0 text-[15px] leading-[1.6] text-cp-muted">
+        Security, brokers, currencies, and how CapitalPulse works.
+      </p>
+      <div className="border-b border-cp-border">
+        {faqs.map((faq, index) => {
+          const isOpen = openFaqIndex === index;
+          const panelId = `${baseId}-panel-${index}`;
+          const buttonId = `${baseId}-button-${index}`;
+          return (
+            <div key={faq.question} className="border-t border-cp-border">
+              <h3 className="m-0">
                 <button
                   type="button"
+                  id={buttonId}
                   onClick={() => setOpenFaqIndex(isOpen ? null : index)}
                   aria-expanded={isOpen}
-                  style={{
-                    width: '100%',
-                    padding: '16px 18px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 16,
-                    background: 'transparent',
-                    border: 'none',
-                    color: p.textPrimary,
-                    fontSize: 15,
-                    fontWeight: 500,
-                    textAlign: 'left',
-                    cursor: 'pointer',
-                    fontFamily: 'inherit',
-                  }}
+                  aria-controls={panelId}
+                  className="flex min-h-14 w-full cursor-pointer items-center justify-between gap-4 border-0 bg-transparent px-0 py-3 text-left text-[15px] font-medium text-cp-text hover:text-cp-accent"
                 >
                   <span>{faq.question}</span>
                   <span
-                    style={{
-                      flexShrink: 0,
-                      color: p.textSecondary,
-                      fontSize: 18,
-                      lineHeight: 1,
-                      transform: isOpen ? 'rotate(45deg)' : 'none',
-                      transition: 'transform 0.2s ease',
-                    }}
                     aria-hidden="true"
+                    className={`shrink-0 text-lg leading-none text-cp-muted transition-transform duration-200 motion-reduce:transition-none ${
+                      isOpen ? 'rotate-45' : ''
+                    }`}
                   >
                     +
                   </span>
                 </button>
-                {isOpen && (
-                  <div
-                    style={{
-                      padding: '0 18px 16px',
-                      fontSize: 14,
-                      lineHeight: 1.65,
-                      color: p.textSecondary,
-                    }}
-                  >
-                    {faq.answer}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
+              </h3>
+              {isOpen && (
+                <div
+                  id={panelId}
+                  role="region"
+                  aria-labelledby={buttonId}
+                  className="pb-4 pr-8 text-sm leading-[1.65] text-cp-muted"
+                >
+                  {faq.answer}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }

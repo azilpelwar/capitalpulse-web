@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AppIcon } from '@/design/Icons';
 import { Button } from '@/components/ui/Button';
@@ -8,6 +8,10 @@ import {
   validateConversationTitle,
 } from '@/services/conversations';
 import type { ConversationListStatus } from '@/features/chat/conversations/useConversations';
+import {
+  formatConversationTime,
+  groupConversations,
+} from '@/features/chat/conversations/groupByTime';
 
 export type ConversationSidebarProps = {
   items: ConversationSummary[];
@@ -29,19 +33,6 @@ export type ConversationSidebarProps = {
   onClose?: () => void;
   className?: string;
 };
-
-function formatUpdated(updatedAt: string): string {
-  const ms = Date.parse(updatedAt);
-  if (!Number.isFinite(ms)) {
-    return '';
-  }
-  return new Date(ms).toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  });
-}
 
 function ConversationListSkeleton() {
   return (
@@ -85,6 +76,27 @@ export function ConversationSidebar({
   const [rowError, setRowError] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [now] = useState(() => Date.now());
+  const groups = useMemo(() => groupConversations(items, now), [items, now]);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  // Drawer only: Tab stays inside while it is open.
+  const trapFocus = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Tab') return;
+    const nodes = dialogRef.current?.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    if (!nodes || nodes.length === 0) return;
+    const first = nodes[0]!;
+    const last = nodes[nodes.length - 1]!;
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
 
   useEffect(() => {
     if (onClose) {
@@ -142,12 +154,12 @@ export function ConversationSidebar({
   };
 
   const shell = (
-    <div className="flex h-full w-72 max-w-full flex-col border-r border-cp-border bg-cp-card">
-      <div className="flex items-center justify-between gap-2 border-b border-cp-border px-3 py-3">
-        <h2 id={headingId} className="text-[15px] font-medium text-cp-text">
-          Conversations
-        </h2>
-        {onClose ? (
+    <div className="flex h-full w-[264px] max-w-[85vw] flex-col border-r border-cp-border bg-cp-card">
+      {onClose ? (
+        <div className="flex items-center justify-between gap-2 border-b border-cp-border py-2 pl-4 pr-2">
+          <h2 id={headingId} className="text-[15px] font-medium text-cp-text">
+            Conversations
+          </h2>
           <button
             ref={closeRef}
             type="button"
@@ -157,10 +169,14 @@ export function ConversationSidebar({
           >
             <AppIcon name="close" size={16} color="currentColor" />
           </button>
-        ) : null}
-      </div>
+        </div>
+      ) : (
+        <h2 id={headingId} className="sr-only">
+          Conversations
+        </h2>
+      )}
 
-      <div className="px-3 py-3">
+      <div className="px-3 pb-2 pt-4">
         <Button
           type="button"
           variant="secondary"
@@ -222,8 +238,11 @@ export function ConversationSidebar({
           <p className="px-2 py-3 text-sm text-cp-muted">No conversations yet.</p>
         ) : null}
 
-        <ul className="space-y-1" aria-labelledby={headingId}>
-          {items.map((item) => {
+        {groups.map((group) => (
+          <section key={group.id} aria-label={group.label} className="pt-2 first:pt-0">
+            <h3 className="px-2.5 pb-1 pt-1 text-xs font-medium text-cp-muted">{group.label}</h3>
+            <ul className="space-y-0.5">
+              {group.items.map((item) => {
             const active = item.id === activeId;
             const editing = editingId === item.id;
             return (
@@ -274,28 +293,31 @@ export function ConversationSidebar({
                   </form>
                 ) : (
                   <div
-                    className={`flex items-start gap-1 rounded-cp px-1 py-1 ${
-                      active ? 'bg-cp-accent-soft' : ''
+                    className={`group flex items-center rounded-cp ${
+                      active ? 'bg-cp-accent-soft' : 'hover:bg-cp-canvas'
                     }`}
                   >
                     <button
                       type="button"
                       onClick={() => onOpen(item.id)}
                       aria-current={active ? 'page' : undefined}
-                      className="min-h-11 min-w-0 flex-1 rounded-cp px-2 py-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-300"
+                      className="min-h-11 min-w-0 flex-1 rounded-cp px-2.5 py-1.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-300"
                     >
-                      <span className="block truncate text-sm text-cp-text" title={item.title}>
+                      <span
+                        className={`block truncate text-[13px] ${active ? 'font-medium text-cp-accent' : 'text-cp-text'}`}
+                        title={item.title}
+                      >
                         {item.title || 'Untitled chat'}
                       </span>
-                      <span className="block text-xs text-cp-muted">
-                        {formatUpdated(item.updatedAt)}
+                      <span className="block text-[11px] tabular-nums text-cp-muted">
+                        {formatConversationTime(item.updatedAt, now)}
                       </span>
                     </button>
                     <button
                       type="button"
                       aria-label={`Rename ${item.title}`}
                       onClick={() => startRename(item)}
-                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-cp text-cp-muted hover:text-cp-text focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-300"
+                      className="inline-flex min-h-11 w-9 shrink-0 items-center justify-center rounded-cp text-cp-muted hover:text-cp-text focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 md:opacity-60 md:hover:opacity-100 md:focus-visible:opacity-100"
                     >
                       <AppIcon name="edit" size={14} color="currentColor" />
                     </button>
@@ -307,7 +329,7 @@ export function ConversationSidebar({
                         setRowError(null);
                         setPendingDeleteId(item.id);
                       }}
-                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-cp text-cp-muted hover:text-cp-text focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-300"
+                      className="inline-flex min-h-11 w-9 shrink-0 items-center justify-center rounded-cp text-cp-muted hover:text-cp-text focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 md:opacity-60 md:hover:opacity-100 md:focus-visible:opacity-100"
                     >
                       <AppIcon name="trash" size={14} color="currentColor" />
                     </button>
@@ -349,8 +371,10 @@ export function ConversationSidebar({
                 ) : null}
               </li>
             );
-          })}
-        </ul>
+              })}
+            </ul>
+          </section>
+        ))}
 
         {hasMore && status !== 'loading' && status !== 'error' ? (
           <Button
@@ -377,9 +401,11 @@ export function ConversationSidebar({
   if (onClose) {
     return (
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={headingId}
+        onKeyDown={trapFocus}
         className={`flex h-full ${className}`}
       >
         {shell}

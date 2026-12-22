@@ -63,7 +63,7 @@ export function ChartCard({ chart: initialChart }: ChartCardProps) {
 
   return (
     <figure
-      className="my-3 w-full min-w-0 max-w-full overflow-hidden"
+      className="my-3 w-full min-w-0 max-w-full overflow-hidden rounded-cp border border-cp-border p-3 sm:p-4"
       aria-labelledby={titleId}
       aria-describedby={summaryId}
       aria-busy={loading}
@@ -137,8 +137,8 @@ export function ChartCard({ chart: initialChart }: ChartCardProps) {
                   }}
                   className={`min-h-11 px-2.5 py-1 text-[12px] rounded-cp border motion-safe:transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-300 ${
                     pressed
-                      ? 'bg-cp-accent text-white border-cp-accent'
-                      : 'bg-cp-canvas text-cp-muted border-cp-border hover:text-cp-text'
+                      ? 'bg-cp-accent-soft text-cp-accent border-transparent font-medium'
+                      : 'bg-transparent text-cp-muted border-cp-border hover:text-cp-text'
                   } ${loading ? 'opacity-70' : ''}`}
                 >
                   {pending ? (

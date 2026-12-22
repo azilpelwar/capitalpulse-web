@@ -1,4 +1,5 @@
-import { darkPalette, lightPalette, withAlpha } from '@/design/tokens';
+import { DATA_COLORS, DATA_COLOR_OTHER, darkPalette, lightPalette, withAlpha } from '@/design/tokens';
+import type { DataSlot } from '@/design/dataColors';
 import { getAppliedTheme } from '@/design/theme';
 import { maskAmount } from '@/design/amountVisibility';
 
@@ -41,6 +42,24 @@ export function getChartColors() {
     gain: readCssVar('--cp-gain', fallback.gain),
     loss: readCssVar('--cp-loss', fallback.loss),
   };
+}
+
+/**
+ * Resolved data colours for canvas charts (lightweight-charts cannot read CSS variables).
+ * SVG / HTML charts should use `dataColorVar(slot)` instead so they follow the theme for free.
+ */
+export function getDataColors(): { series: string[]; other: string } {
+  const theme = getAppliedTheme();
+  return {
+    series: DATA_COLORS[theme].map((fallback, index) => readCssVar(`--cp-data-${index + 1}`, fallback)),
+    other: readCssVar('--cp-data-other', DATA_COLOR_OTHER[theme]),
+  };
+}
+
+/** Resolved colour of one slot, for canvas charts. */
+export function getDataColor(slot: DataSlot): string {
+  const colors = getDataColors();
+  return slot === 'other' ? colors.other : (colors.series[slot - 1] ?? colors.other);
 }
 
 export function getTimeSeriesTheme({ positive = true }: { positive?: boolean } = {}) {

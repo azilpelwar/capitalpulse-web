@@ -24,10 +24,36 @@ Use this guide when updating existing pages or building new ones so the whole pr
 
 ### Color rules
 1. **One primary accent action per screen.** Accent blue is for the main CTA (and the logo square). Do not scatter blue across icons, charts, and badges.
-2. **Gain / loss are the only other saturated colors.** Everything else stays in the canvas → card → border → text stack.
+2. **Gain / loss are the only other saturated colors in chrome.** Everything else stays in the canvas → card → border → text stack. The one exception is data: see **Data colours** below.
 3. **Currency badges (USD / CAD / INR)** use muted chips: canvas fill + border + secondary text. Never flag colors or full-saturation fills.
-4. **No purple, teal gradients, glow, or multi-color icon grids.** The old Tailwind `primary-*` / `accent-*` (cyan) scales are legacy — prefer these tokens when restyling a page.
+4. **No purple, teal gradients, glow, or multi-color icon grids** (category and sector markers use the data colours; feature icons do not). The old Tailwind `primary-*` / `accent-*` (cyan) scales are legacy — prefer these tokens when restyling a page.
 5. Theme transitions: `background` and `color` ease over ~300ms when toggling light/dark.
+
+### Data colours
+
+A fixed set of eight categorical colours exists for **data only**: chart series, legends, and category or sector markers (the tinted icon well beside a category or sector name). Buttons, links, nav and every other piece of chrome stay one-accent.
+
+| Slot | CSS variable | Light | Dark |
+|---|---|---|---|
+| 1 | `--cp-data-1` | `#257de0` | `#338ced` |
+| 2 | `--cp-data-2` | `#f47230` | `#e76624` |
+| 3 | `--cp-data-3` | `#00b894` | `#00a888` |
+| 4 | `--cp-data-4` | `#f2a600` | `#d28e05` |
+| 5 | `--cp-data-5` | `#ee7fac` | `#e24d8b` |
+| 6 | `--cp-data-6` | `#008a17` | `#0aac23` |
+| 7 | `--cp-data-7` | `#6a4ce2` | `#9887ef` |
+| 8 | `--cp-data-8` | `#ec4647` | `#eb6263` |
+| Other | `--cp-data-other` | `#aab0bb` | `#6b7280` |
+
+Tailwind: `bg-cp-data-1` … `bg-cp-data-8`, `bg-cp-data-other` (also `text-` / `border-` / `fill-` / `stroke-`). Code: `createDataColorScale` in `src/design/dataColors.ts`; canvas charts read resolved values with `getDataColors()` from `src/design/charts`.
+
+#### Data colour rules
+1. **Fixed order, by entity, never cycled.** The first entity gets slot 1, the second slot 2, and so on. Do not start again at slot 1 after slot 8.
+2. **A 9th series folds into "Other"**, drawn in the neutral grey `--cp-data-other`. Anything unknown is also "Other".
+3. **Colour follows the entity, not its rank.** Build the scale once from the full, unfiltered list and keep it; filtering or re-sorting must not repaint the survivors.
+4. **Never colour alone.** Every coloured mark has a text label or a legend entry next to it.
+5. **Text never wears a series colour.** Labels, values and legend text stay `--cp-text` / `--cp-text-muted`; only the mark (bar, slice, line, dot, well, well icon) is coloured.
+6. **Data only.** No data colour on buttons, links, nav, toggles, status dots or decorative icons. Gain / loss keep their own tokens and their own meaning.
 
 ### Suggested CSS variables (app shell)
 
@@ -189,7 +215,7 @@ import { IconWell } from '@/design/IconWell';
 Helper: `withAlpha(hex, alpha)` in `src/design/tokens.ts`.
 
 #### Color harmony rules
-1. **One family per screen.** Feature icons share **accent** tint wells. Do not assign blue / green / purple / orange wells per feature.
+1. **One family per screen.** Feature icons share **accent** tint wells. Do not assign blue / green / purple / orange wells per feature. Category and sector markers (`CategoryIcon`, `SectorIcon`) are data, not features: their well takes the entity's data colour.
 2. **Brand mark** is the only solid accent square with a **white** glyph.
 3. **Dots** in lists may be accent (emphasis) or muted/border (quiet). Never multi-color status dots unless gain/loss semantics.
 4. **Checkmarks** in “coverage” lists: accent stroke (or gain if the row is a confirmed success state).
@@ -236,9 +262,10 @@ Shared building blocks: `BrandMark`, `IconWell`, `AppIcon` (Line Awesome via `re
 - Gain/loss colors only for P&L semantics.
 - Sparklines: 2–2.2 stroke, no fill gradient unless necessary.
 - **Time series / net worth:** TradingView `lightweight-charts` via `src/design/charts/TimeSeriesChart.tsx` — theme from `--cp-*`.
-- **Allocation:** custom SVG donut + legend list (`DonutChart`) — no slice labels, no rainbow.
+- **Allocation:** custom SVG donut + legend list (`DonutChart`) — no slice labels.
 - **Ranked values (winners, holdings):** `BarList` HTML bars — hairline track, single fill, no Recharts chrome.
-- Allocation colors: accent → blue steps → slate neutrals only (`ALLOCATION_COLORS`).
+- **Categorical series (sectors, categories, asset classes):** the eight data colours, assigned with `createDataColorScale` (see **Data colours**). `ALLOCATION_COLORS` (accent → blue steps → slate) is the older single-hue set and remains for charts not yet moved over.
+- **Treemap / bars:** `Treemap` and `BarChart` in `src/design/charts` — SVG / HTML, `--cp-*` variables, amounts through the masking formatters.
 
 ---
 
@@ -329,6 +356,7 @@ When updating a page:
 - [ ] Inter 400/500; tabular nums on money  
 - [ ] Radius 10 buttons, 12 cards; hairline borders; no heavy shadow  
 - [ ] Feature icons use accent-tinted wells (same family, not rainbow)  
+- [ ] Data colours appear only in charts, legends and category / sector markers, each with a label  
 - [ ] At least one allowed sizzle touch on marketing/auth (wash, wells, or enter motion)  
 - [ ] Hero metric first on summary views  
 - [ ] Works in light and dark with the same structure  

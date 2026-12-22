@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { CreatedWidgetToken, WidgetTokenInfo } from '@/features/spending/contract';
 import { spendingService } from '@/services/spending';
 import { Button } from '@/components/ui/Button';
+import { SettingsSectionHeader } from '@/features/settings/SettingsSection';
 import { formatAgo, formatShortDate } from '@/features/spending/format';
 import { kioskUrlFor } from '@/features/spending/kioskToken';
 
@@ -87,19 +88,25 @@ export function WidgetLinksPanel({ now }: WidgetLinksPanelProps) {
 
   return (
     <section
-      className="bg-cp-card border border-cp-border rounded-cp-md p-5 md:p-6"
+      id="links"
+      data-settings-section="links"
+      className="scroll-mt-32 rounded-cp-md border border-cp-border bg-cp-card p-5 sm:p-6 lg:scroll-mt-24"
       aria-labelledby="widget-links-title"
     >
-      <h2 id="widget-links-title" className="text-base font-medium text-cp-text tracking-tight">
-        Fridge tablet &amp; phone widget
-      </h2>
-      <p className="mt-1 text-sm text-cp-muted">
-        A read-only link that shows today's and this month's spending without signing in. Anyone
-        with the link can see your totals, merchants and categories, so only open it on your own
-        devices and revoke it if a device is lost.
-      </p>
+      <SettingsSectionHeader
+        icon="brokers"
+        headingId="widget-links-title"
+        title={<>Fridge tablet &amp; phone widget</>}
+        description={
+          <>
+            A read-only link that shows today's and this month's spending without signing in. Anyone with the link
+            can see your totals, merchants and categories, so only open it on your own devices and revoke it if a
+            device is lost.
+          </>
+        }
+      />
 
-      <form onSubmit={(e) => void handleCreate(e)} className="mt-4 flex flex-wrap items-end gap-3">
+      <form onSubmit={(e) => void handleCreate(e)} className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-sm text-cp-muted">
           Link name
           <input
@@ -107,7 +114,7 @@ export function WidgetLinksPanel({ now }: WidgetLinksPanelProps) {
             value={label}
             maxLength={60}
             onChange={(e) => setLabel(e.target.value)}
-            className="rounded-cp border border-cp-border px-3 py-2 text-sm"
+            className="min-h-10 rounded-cp border border-cp-border bg-cp-canvas px-3 py-2 text-sm text-cp-text"
           />
         </label>
         <Button type="submit" variant="secondary" size="sm" loading={creating} disabled={!label.trim()}>
@@ -129,7 +136,7 @@ export function WidgetLinksPanel({ now }: WidgetLinksPanelProps) {
               value={url}
               aria-label="Kiosk link"
               onFocus={(e) => e.currentTarget.select()}
-              className="min-w-0 flex-1 rounded-cp border border-cp-border px-3 py-2 text-xs font-mono"
+              className="min-h-10 min-w-0 flex-1 rounded-cp border border-cp-border bg-cp-canvas px-3 py-2 font-mono text-xs text-cp-text"
             />
             <Button type="button" variant="secondary" size="sm" onClick={() => void handleCopy()}>
               {copied ? 'Copied' : 'Copy'}

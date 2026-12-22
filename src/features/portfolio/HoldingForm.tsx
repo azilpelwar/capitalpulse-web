@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { AppIcon } from '@/design/Icons';
 import { usePalette } from '@/contexts/useTheme';
@@ -161,6 +161,47 @@ const HoldingForm = ({
       hasError ? 'border-cp-loss' : 'border-cp-border hover:border-cp-border-strong'
     }`;
 
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // Modal: the page behind does not scroll, focus starts inside and returns on close.
+  useEffect(() => {
+    if (!isOpen) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const first = panelRef.current?.querySelector<HTMLElement>('input:not([disabled]), select, textarea');
+    (first ?? panelRef.current)?.focus();
+    return () => {
+      document.body.style.overflow = overflow;
+      previous?.focus();
+    };
+  }, [isOpen]);
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      handleClose();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    // Keep Tab inside the dialog.
+    const focusable = Array.from(
+      panelRef.current?.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])',
+      ) ?? [],
+    );
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (!first || !last) return;
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -171,14 +212,24 @@ const HoldingForm = ({
       />
 
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-scale-in">
-        <div className="bg-cp-card rounded-cp-lg border border-cp-border max-w-md w-full max-h-[90vh] overflow-y-auto">
-          <div className="flex items-center justify-between p-6 border-b border-cp-border">
-            <h2 className="text-xl font-medium text-cp-text tracking-tight">
+        <div
+          ref={panelRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="holding-form-title"
+          tabIndex={-1}
+          onKeyDown={handleKeyDown}
+          className="bg-cp-card rounded-cp-lg border border-cp-border max-w-md w-full max-h-[90dvh] overflow-y-auto overscroll-contain focus:outline-none"
+        >
+          <div className="flex items-center justify-between px-6 py-4 border-b border-cp-border">
+            <h2 id="holding-form-title" className="text-xl font-medium text-cp-text tracking-tight">
               {isEdit ? 'Edit Holding' : 'Add New Holding'}
             </h2>
             <button
+              type="button"
+              aria-label="Close"
               onClick={handleClose}
-              className="text-cp-muted hover:text-cp-text transition-colors"
+              className="-mr-2 inline-flex h-10 w-10 items-center justify-center rounded-cp text-cp-muted hover:text-cp-text transition-colors"
             >
               <AppIcon name="close" size={22} color={p.textSecondary} />
             </button>

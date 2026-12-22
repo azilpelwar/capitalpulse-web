@@ -1,34 +1,32 @@
-import type { LandingChromeProps } from '@/features/marketing/sections/types';
 import { Link } from 'react-router-dom';
 import { BrandMark } from '@/design/BrandMark';
+import { TrademarkNote, quietLinkClass, sectionClass } from '@/features/marketing/publicUi';
 
-export function Footer({
-  p,
-}: LandingChromeProps) {
+interface FooterProps {
+  /** Show the trademark note (pages that list institution names or logos). */
+  trademarkNote?: boolean;
+}
+
+/** Quiet footer for the public pages. */
+export function Footer({ trademarkNote = true }: FooterProps) {
   return (
-      <footer
-        style={{
-          maxWidth: 1180,
-          margin: '0 auto',
-          padding: '28px 32px',
-          borderTop: `1px solid ${p.border}`,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: 12,
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <BrandMark accent={p.accent} size={22} iconSize={12} radius={6} />
-          <span style={{ fontSize: 13, fontWeight: 500, color: p.textSecondary }}>CapitalPulse</span>
+    <footer className={`${sectionClass} pb-8`}>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-cp-border pt-5">
+        <div className="flex items-center gap-2">
+          <BrandMark accent="var(--cp-accent)" size={22} iconSize={12} radius={6} />
+          <span className="text-[13px] font-medium text-cp-muted">CapitalPulse</span>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
-          <Link to="/privacy" style={{ fontSize: 13, color: p.textSecondary, textDecoration: 'none' }}>
+        <nav aria-label="Footer" className="flex flex-wrap items-center gap-x-2">
+          <Link to="/privacy" className={`${quietLinkClass} no-underline`}>
             Privacy
           </Link>
-          <span style={{ fontSize: 13, color: p.textSecondary }}>© 2026 CapitalPulse</span>
-        </div>
-      </footer>
+          <Link to="/login" className={`${quietLinkClass} no-underline`}>
+            Sign in
+          </Link>
+          <span className="px-2 text-[13px] text-cp-muted">© 2026 CapitalPulse</span>
+        </nav>
+      </div>
+      {trademarkNote && <TrademarkNote className="mt-3" />}
+    </footer>
   );
 }

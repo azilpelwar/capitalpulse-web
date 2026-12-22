@@ -60,6 +60,12 @@ Do not add `lucide-react` for product UI; Line Awesome via `AppIcon` is the syst
 
 ---
 
+## Redesign building blocks
+
+Data colours, `Logo`, `SectorIcon` / `CategoryIcon`, `Flag`, `Segmented`, `InsightCard` / `InsightList`, `Treemap`, `BarChart`, the `/dev/app` preview and `npm run ui:check` are documented with examples in [`UI_REDESIGN_FOUNDATIONS.md`](UI_REDESIGN_FOUNDATIONS.md).
+
+---
+
 ## App layout locations
 
 | Area | Path |

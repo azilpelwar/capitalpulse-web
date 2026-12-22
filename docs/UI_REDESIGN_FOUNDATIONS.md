@@ -1,0 +1,268 @@
+# UI redesign foundations
+
+Shared pieces for the redesign: data colours, components, charts, the no-sign-in preview and the UI check. Visual rules live in [`design_system.md`](../design_system.md) (see "Data colours"); this page is the how-to.
+
+Ground rules that every page keeps:
+
+- Quiet surfaces, hairlines, no shadows, weights 400 / 500, one accent for actions and chrome.
+- Gain / loss colours only for gain / loss. Status is a 6px dot plus a label.
+- Radius: cards 12 (`rounded-cp-md`), buttons 10 (`rounded-cp`), tags 6 (`rounded-md`).
+- Every money amount goes through a shared masking formatter (`formatCurrency`, `formatChartMoney`, `formatMoney`), including chart axes, tooltips and sentences, so "hide amounts" works.
+- Nothing is tied to a fixed list of holdings, banks, sectors or merchants. Unknown names fall back to a neutral icon and colour.
+
+## Quick start
+
+```bash
+npm run dev          # then open http://localhost:3000/dev/app
+npm run ui:check     # screenshots + layout checks, phone and desktop, light and dark
+```
+
+No Clerk keys and no backend are needed for either.
+
+## Data colours
+
+Eight categorical colours (`--cp-data-1..8`) plus a neutral `--cp-data-other`, for charts, legends and category / sector markers only. Tailwind: `bg-cp-data-1` ... `bg-cp-data-8`, `bg-cp-data-other`.
+
+```ts
+import { createDataColorScale, dataColorVar, foldSeries } from '@/design/dataColors';
+
+// Build ONCE from the full, unfiltered list, in a deterministic order (e.g. largest first).
+const scale = useMemo(() => createDataColorScale(allSectors.map((s) => s.name)), [allSectors]);
+
+scale.slot('Technology');   // 1..8, or 'other' for the 9th onwards and for unknown names
+scale.color('Technology');  // 'var(--cp-data-1)'
+scale.tint('Technology');   // soft fill for a well
+dataColorVar(3);            // 'var(--cp-data-3)'
+
+const { items, other } = foldSeries(series); // first 8 keep a colour, the rest become "Other"
+```
+
+- Keys match without regard to case or spacing.
+- Filtering or re-sorting the visible rows must keep using the same `scale`, so survivors are not repainted.
+- Always print a label or a legend next to a coloured mark. Text itself stays `text-cp-text` / `text-cp-muted`.
+- Canvas charts (lightweight-charts) cannot read CSS variables: use `getDataColors()` / `getDataColor(slot)` from `@/design/charts`.
+
+## Components
+
+| Component | Import | Key props |
+|---|---|---|
+| `Logo` | `@/design/Logo` | `src?`, `name`, `size?: 'xs' \| 'sm' \| 'md' \| 'lg'` (18 / 24 / 32 / 36px), `outlined?` |
+| `SectorIcon`, `CategoryIcon` | `@/design/EntityIcon` | `name`, `slot?: DataSlot`, `size?: 'sm' \| 'md' \| 'lg'` |
+| `Flag` | `@/design/Flag` | `tone?: 'neutral' \| 'gain' \| 'loss' \| 'accent'`, `dot?` |
+| `Segmented` | `@/design/Segmented` | `options`, `value`, `onChange`, `ariaLabel`, `size?: 'sm' \| 'md'`, `fullWidth?` |
+| `InsightCard` | `@/design/InsightCard` | `title`, `sentence`, `icon?`, `action?`, `askAi?`, `onDismiss?`, `onMute?` |
+| `InsightList` | `@/design/InsightList` | `insights`, `max?`, `empty?` |
+| `Treemap` | `@/design/charts` | `items`, `ariaLabel`, `height?`, `changeSteps?`, `onSelect?` |
+| `BarChart` | `@/design/charts` | `data`, `formatValue`, `ariaLabel`, `seriesLabel?`, `compareLabel?`, `color?`, `height?` |
+
+All of them are on show, with invented data, at `/dev/app/components`.
+
+### Logo
+
+```tsx
+import { Logo } from '@/design/Logo';
+
+<Logo src={holding.logoUrl} name={holding.companyName ?? holding.symbol} />
+<Logo name={institution.name} size="sm" outlined />   {/* quiet variant for public pages */}
+```
+
+Shows the image when the URL is https and loads, otherwise the first letter of `name` on a neutral tile. `SecurityAvatar` (`@/components/ui/SecurityAvatar`) is now a thin wrapper around it.
+
+### SectorIcon / CategoryIcon
+
+```tsx
+import { SectorIcon, CategoryIcon } from '@/design/EntityIcon';
+
+<span className="flex items-center gap-2">
+  <SectorIcon name={sector.name} slot={scale.slot(sector.name)} />
+  {sector.name}
+</span>
+<CategoryIcon name={categoryLabel(row.category)} slot={scale.slot(row.category)} size="lg" />
+```
+
+The icon is picked by keyword on the name (`src/design/entityIcons.ts`: technology, financial / bank, energy, consumer, health, industrial, utilities, real estate, materials, communication, funds / ETF, cash; groceries, dining, transport, housing, subscriptions, shopping, travel, health, income, transfer, ...). Anything else gets the neutral "other" icon. To cover a new word, add a rule there; to add an icon, add it to `ICON_MAP` in `src/design/Icons.tsx` (Line Awesome only). The marker is decorative, so the name must be printed beside it.
+
+### Flag
+
+```tsx
+import { Flag } from '@/design/Flag';
+
+<Flag tone="accent">Price went up</Flag>
+<Flag tone="gain">Synced</Flag>
+<Flag dot={false}>Optional</Flag>
+```
+
+### Segmented
+
+```tsx
+import { Segmented } from '@/design/Segmented';
+
+<Segmented
+  ariaLabel="Range"
+  options={[{ value: '1M', label: '1M' }, { value: '1Y', label: '1Y' }]}
+  value={range}
+  onChange={setRange}
+/>
+```
+
+A radio group: Tab lands on the selected segment, arrow keys / Home / End move and select. It never widens the page; on a narrow screen the segments scroll inside the control. `fullWidth` shares the width equally.
+
+### InsightCard / InsightList
+
+```tsx
+import { InsightList } from '@/design/InsightList';
+import type { Insight } from '@/design/insights';
+
+const insights: Insight[] = [
+  {
+    id: 'concentration-2026-12',          // stable id: what "Dismiss" remembers
+    kind: 'concentration',                // rule kind: what "Don't show this kind again" remembers
+    title: 'Top 5 holdings are 41% of the total',
+    sentence: <>The largest one alone is worth {formatCurrency(value, currency)}.</>,
+    icon: 'chart',
+    action: { label: 'See concentration', to: '/portfolio' },
+    askAi: 'Are my top 5 holdings too large a share of my portfolio?',
+  },
+];
+
+<InsightList insights={insights} max={3} />
+```
+
+`InsightList` hides dismissed ids and muted kinds and saves both through `useInsightPreferences()` (`@/hooks/useInsightPreferences`): optimistic, rolled back if the save fails. The client is `src/services/insightPreferences.ts`:
+
+- `GET /insights/preferences` returns `{ dismissed: string[], muted: string[] }`
+- `POST /insights/preferences` with `{ action: 'dismiss' | 'mute' | 'unmute' | 'restore', key }` returns the same shape
+- If the endpoint answers 404 or cannot be reached, the same operations run against `localStorage` (`cp-insight-preferences`), so the cards still work.
+
+Use `InsightCard` directly for a one-off card, and `InsightListView` when you want to supply the dismissed / muted lists yourself. Build the `sentence` with the masking formatters; the page re-renders on "hide amounts" because every app page sits inside `AmountsAware`.
+
+### "Ask AI" prefill
+
+```ts
+import { chatPrefillHref } from '@/utils/chatPrefill';
+
+<Link to={chatPrefillHref('Why did my spending go up this month?')}>Ask AI</Link>
+```
+
+Opens `/chat?q=...`. The chat page puts the question in the composer (it is not sent) and removes `q` from the URL. `InsightCard`'s `askAi` prop does this for you.
+
+### Treemap
+
+```tsx
+import { Treemap, type TreemapItem } from '@/design/charts';
+
+const tiles: TreemapItem[] = holdings.map((h) => ({
+  id: h.symbol,
+  value: valueInBaseCurrency(h),                 // sets the area; never printed
+  label: h.symbol,
+  sublabel: formatCurrency(h.currentValue, h.currency),   // already formatted (masked)
+  tone: { kind: 'change', percent: dayChangePercent(h) }, // or { kind: 'data', slot: scale.slot(sector) }
+  logoUrl: h.logoUrl,
+  tooltip: h.companyName,
+}));
+
+<Treemap ariaLabel="Holdings by value" items={tiles} height={320} />
+```
+
+Tiles are buttons: focusable, and hover / focus / tap opens the tooltip. Labels, sublabels and logos drop out when a tile is too small (the tooltip still has them). The layout is the pure function `squarify(items, width, height, getValue)` in `src/design/charts/treemapLayout.ts`. The Treemap prints only the strings you pass, so format money before handing it over.
+
+### BarChart
+
+```tsx
+import { BarChart, formatChartMoney } from '@/design/charts';
+
+<BarChart
+  ariaLabel="Spending by month"
+  data={months.map((m) => ({ key: m.id, label: m.short, title: m.long, value: m.total, compare: m.lastYear }))}
+  formatValue={(v) => formatChartMoney(v, currency)}   // masks the axis and the tooltip
+  seriesLabel="This year"
+  compareLabel="Last year"
+/>
+```
+
+For daily or monthly amounts (values below zero draw as zero). The net worth trend stays on TradingView Lightweight Charts through `TimeSeriesChart`.
+
+## Mobile
+
+- `AppLayout`: below `md` the header keeps brand, hide-amounts, theme and account (40px targets) and the pages are in the fixed bottom bar (52px targets). Add `shortLabel` to a nav item whose label is too long for a 360px screen.
+- `PageShell`: 16px side padding below `sm`, 24px from `sm` up.
+- Grid and flex children that hold long text or tables need `min-w-0`; wide tables go in an `overflow-x-auto` wrapper (make it `relative` if anything inside is `sr-only`).
+
+## Preview without sign-in
+
+`/dev/app/...` renders the real page components inside the real `AppLayout`, signed in as the invented user "Alex Morgan", with every API call answered from fixtures. It exists only in `npm run dev`; production builds drop it.
+
+| URL | Shows |
+|---|---|
+| `/dev/app` | index of all previews |
+| `/dev/app/overview`, `/portfolio`, `/spending`, `/connections`, `/chat`, `/settings` | the app pages (the same list as the real routes, `src/app/appPages.tsx`) |
+| `/dev/app/home`, `/privacy`, `/login`, `/signup` | public pages, signed out (the Clerk form is a placeholder box) |
+| `/dev/app/components` | the shared components |
+
+Add `?scenario=empty` to see empty states (`/dev/app/overview?scenario=empty`). Links inside the app stay inside the preview.
+
+The real public routes (`/`, `/privacy`, `/login`, `/signup`) need `REACT_APP_CLERK_PUBLISHABLE_KEY`; without it the app stops at start-up, which is why they have previews here.
+
+### Adding fixtures
+
+Everything is in `src/dev/fixtures/`. One list, `src/dev/fixtures/index.ts`, registers a response per endpoint:
+
+```ts
+export const FIXTURES: readonly FixtureRoute[] = [
+  get('/portfolio', portfolioFixture),
+  get('/insights/list', INSIGHTS),                          // fixed JSON
+  get('/holdings/:symbol', ({ params }) => bySymbol(params.symbol)),
+  post('/thing', ({ body, scenario }) => ...),              // from the request
+  post('/thing/fail', () => json({ message: 'No' }, 409)),  // another status
+];
+```
+
+1. Put the sample data in a file in that folder (`portfolio.ts`, `spending.ts`, `connections.ts`, ...), typed with the feature's contract types.
+2. Add one line to `FIXTURES`. The first match wins; `:name` matches one path segment and `*` the rest.
+3. A handler gets `{ method, url, path, params, body, scenario }` and returns plain data (sent as 200 JSON) or a `Response`.
+
+A call with no fixture answers 404 and logs `[fixtures] no fixture for METHOD /path` in the browser console. Sample data must be invented: no real people, accounts, merchants or amounts. Use the helpers in `dates.ts` so dates stay recent.
+
+## UI check
+
+```bash
+npm run ui:check                                  # all routes, phone 390x844 + desktop 1280x800, light + dark
+npm run ui:check -- --only=overview,spending      # some routes
+npm run ui:check -- --viewports=mobile --themes=light
+npm run ui:check -- --widths=360,430              # extra phone widths
+npm run ui:check -- --strict-targets              # small touch targets fail the run
+```
+
+It uses the dev server on `http://localhost:3000` if one is running, otherwise it starts Vite and stops it afterwards. The browser is the installed Chrome (`CHROME_PATH`, default `/usr/bin/google-chrome`); nothing is downloaded and other hosts are answered empty.
+
+For each route, viewport and theme it:
+
+- saves a full-page screenshot to `ui-check-output/` (git-ignored), plus `report.json`
+- fails if the page scrolls sideways, and names the elements sticking out
+- fails on console errors and uncaught exceptions
+- fails if an interaction step fails
+- lists visible buttons and links under 32px on the phone (report only, unless `--strict-targets`). Chart marks carry `data-chart-mark` and are skipped; add `data-ui-check-ignore` to skip something else on purpose.
+
+Look at the phone screenshots yourself before calling a page done.
+
+### Adding routes and interaction steps
+
+Edit `scripts/ui-check.routes.mjs`:
+
+```js
+{
+  name: 'spending',
+  path: '/dev/app/spending',
+  steps: [
+    { tap: 'role=radio[name="Month"]' },            // tap on the phone, click on desktop
+    { expectText: 'Spending by month' },
+    { scroll: 'text=Recent transactions' },
+    { click: 'role=button[name="Dismiss"] >> nth=0' },
+    { expectHidden: 'text=Top 5 holdings' },
+    { screenshot: 'after-dismiss' },
+    async ({ page, viewport, expect }) => { /* anything else, with the Playwright page */ },
+  ],
+},
+```
+
+Steps: `click`, `tap`, `hover`, `fill: [selector, value]`, `press`, `scroll: 'top' | 'bottom' | selector`, `expectText`, `expectNoText`, `expectVisible`, `expectHidden`, `expectUrl`, `wait`, `screenshot`, or a function. Add `only: 'mobile'` or `only: 'desktop'` to a step that applies to one size. Selectors are Playwright selectors (`role=...`, `text=...`, CSS). The sideways-scroll check runs again after the steps and a second screenshot (`-after`) is saved.

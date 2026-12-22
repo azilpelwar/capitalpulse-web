@@ -201,7 +201,8 @@ describe('ConnectionsPage', () => {
     expect(await within(spending).findByText('MBNA')).toBeInTheDocument();
     expect(within(spending).queryByText('Wealthsimple')).not.toBeInTheDocument();
     // One compact row per link; accounts and actions open on click.
-    expect(within(spending).getByText('2 accounts')).toBeInTheDocument();
+    // The accounts cell is now the count followed by the account names.
+    expect(within(spending).getByTitle(/MBNA Mastercard/).textContent).toMatch(/^2 /);
     expect(within(spending).queryByText('MBNA Mastercard (credit card)')).not.toBeInTheDocument();
     const mbna = within(spending).getByRole('button', { name: 'MBNA' });
     expect(mbna).toHaveAttribute('aria-expanded', 'false');

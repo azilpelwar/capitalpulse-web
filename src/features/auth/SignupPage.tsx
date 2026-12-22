@@ -1,10 +1,16 @@
+import type { ReactNode } from 'react';
 import { SignUp } from '@clerk/clerk-react';
 import { getPalette } from '@/design/tokens';
 import { useSystemTheme } from '@/hooks/useSystemTheme';
 import { getClerkAppearance } from '@/design/clerkAppearance';
 import { AuthLayout } from '@/features/auth/AuthLayout';
 
-const SignupPage = () => {
+interface SignupPageProps {
+  /** Stand-in for Clerk's sign-up widget. Only the DEV preview (`/dev/app/signup`) passes this. */
+  authForm?: ReactNode;
+}
+
+const SignupPage = ({ authForm }: SignupPageProps = {}) => {
   const [theme] = useSystemTheme();
   const p = getPalette(theme);
 
@@ -12,25 +18,19 @@ const SignupPage = () => {
     <AuthLayout
       title="Create account"
       subtitle="Start tracking your household portfolio in one place."
-      highlightsMarginBottom={20}
       footer={
-        <p
-          style={{
-            textAlign: 'center',
-            fontSize: 13,
-            lineHeight: 1.55,
-            color: p.textSecondary,
-          }}
-        >
+        <p className="m-0 text-center text-[13px] leading-[1.55] text-cp-muted">
           By signing up, you agree to our Terms of Service.
         </p>
       }
     >
-      <SignUp
-        appearance={getClerkAppearance(p)}
-        forceRedirectUrl="/overview"
-        signInUrl="/login"
-      />
+      {authForm ?? (
+        <SignUp
+          appearance={getClerkAppearance(p)}
+          forceRedirectUrl="/overview"
+          signInUrl="/login"
+        />
+      )}
     </AuthLayout>
   );
 };

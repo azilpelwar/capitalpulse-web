@@ -137,6 +137,8 @@ export function CasCard({ refreshTrigger = 0, onChanged }: CasCardProps) {
       via="CAS statements (CDSL, NSDL, CAMS)"
       icon="globe"
       accounts={id ? `${holdings} holding${holdings === 1 ? '' : 's'}` : undefined}
+      accountCount={id ? covered.length : undefined}
+      countInSummary={Boolean(id)}
       lastSynced={status.lastStatementDate ? `Statement ${fmtDate(status.lastStatementDate)}` : undefined}
       status={!id ? 'not-connected' : attention ? 'attention' : 'connected'}
       statusLabel={!id ? 'Set up' : pending.length ? 'Confirm accounts' : undefined}
