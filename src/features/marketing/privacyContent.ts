@@ -65,7 +65,7 @@ export const privacySummary: PrivacySummaryItem[] = [
   },
   {
     title: 'Delete it when you want',
-    text: 'Disconnect an account on the Connections page, or delete your whole account in Settings. No need to write to us.',
+    text: 'Disconnect an account on the Connections page, or delete your whole account in Settings.',
     icon: 'trash',
     sources: [
       'You can disconnect an account at any time on the Connections page',

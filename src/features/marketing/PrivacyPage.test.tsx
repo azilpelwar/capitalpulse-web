@@ -102,6 +102,13 @@ describe('The short version', () => {
     }
   });
 
+  it('says how to delete without the "no need to write to us" aside', () => {
+    const { container } = renderPage();
+    expect(container.textContent ?? '').not.toMatch(/no need to write to us/i);
+    const remove = privacySummary.find((item) => item.icon === 'trash');
+    expect(remove?.text).toMatch(/delete your whole account in Settings\.$/);
+  });
+
   it('is shown on the page', () => {
     renderPage();
     expect(screen.getByText('The short version')).toBeTruthy();

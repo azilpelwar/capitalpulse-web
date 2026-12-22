@@ -37,7 +37,6 @@ export function CoverageAnalytics() {
             </div>
           ))}
         </dl>
-        <p className="m-0 mt-2 text-[11px] text-cp-muted">Sample figures</p>
       </div>
     </section>
   );

@@ -65,6 +65,14 @@ import { Logo } from '@/design/Logo';
 <Logo src={holding.logoUrl} name={holding.companyName ?? holding.symbol} />
 <Logo name={institution.name} size="sm" outlined />   {/* quiet variant for public pages */}
 ```
+`src` may be an https URL or an inline image (`data:image/...`); anything else shows the initial.
+
+The public "Connects to" row (`ConnectsToList` in `features/marketing/publicUi.tsx`) takes its logos from the unauthenticated `GET /public/institutions` (`services/publicInstitutions.ts`, kept in memory for the session) and falls back to the built-in names while loading, on any error and for an empty list.
+
+### Scroll position on route changes
+
+`ScrollManager` (`@/app/ScrollManager`) is rendered once inside each router (`App.tsx`, `DevApp.tsx`). A new page starts at the top (or at its `#section`), back / forward returns to where the page was left, and a query-only or hash-only change on the same page is left alone. Pages do not need their own scroll-to-top code.
+
 
 Shows the image when the URL is https and loads, otherwise the first letter of `name` on a neutral tile. `SecurityAvatar` (`@/components/ui/SecurityAvatar`) is now a thin wrapper around it.
 

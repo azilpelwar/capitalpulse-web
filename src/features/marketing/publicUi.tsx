@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { BrandMark } from '@/design/BrandMark';
 import { Logo } from '@/design/Logo';
+import { usePublicInstitutions } from '@/features/marketing/usePublicInstitutions';
 import {
   LOGO_PROVIDER,
   TRADEMARK_NOTE,
@@ -61,14 +62,42 @@ export function PublicHeader({ children }: { children?: ReactNode }) {
   );
 }
 
-/** "Connects to" names with the quiet outlined initial tile. `compact` shows tiles only (names stay for screen readers). */
+/** Most institutions the "Connects to" row shows: one line on desktop, a neat wrap on phones. */
+export const CONNECTS_TO_MAX = 6;
+
+/**
+ * "Connects to" row: institution logos from the public API in a quiet style
+ * (grey and dimmed until hovered), each next to its name. Until the list
+ * loads, and whenever it cannot, the built-in names show with their initial.
+ * `compact` shows tiles only (names stay for screen readers).
+ */
 export function ConnectsToList({ compact = false }: { compact?: boolean }) {
+  const loaded = usePublicInstitutions();
+  const items: { name: string; logoUrl: string | null }[] =
+    loaded?.slice(0, CONNECTS_TO_MAX) ?? connectsTo.map((name) => ({ name, logoUrl: null }));
   return (
-    <ul className={`m-0 flex list-none flex-wrap items-center p-0 ${compact ? 'gap-2' : 'gap-x-6 gap-y-3'}`}>
-      {connectsTo.map((name) => (
-        <li key={name} title={name} className="inline-flex items-center gap-2 text-[13px] font-medium text-cp-muted">
-          <Logo name={name} size={compact ? 'sm' : 'md'} outlined />
-          <span className={compact ? 'sr-only' : ''}>{name}</span>
+    <ul
+      className={`m-0 min-w-0 list-none items-center p-0 ${
+        compact
+          ? 'flex flex-wrap gap-2'
+          : // Phones: two tidy columns. Wider: one line; a name that does not fit drops out of sight, never half-cut.
+            'grid grid-cols-2 gap-x-4 gap-y-3 sm:flex sm:flex-wrap sm:gap-x-6 lg:h-8 lg:overflow-hidden'
+      }`}
+    >
+      {items.map(({ name, logoUrl }) => (
+        <li
+          key={name}
+          title={name}
+          className="group flex min-w-0 items-center gap-2 text-[13px] font-medium text-cp-muted"
+        >
+          <Logo
+            src={logoUrl}
+            name={name}
+            size={compact ? 'sm' : 'md'}
+            outlined
+            className="opacity-70 grayscale transition-[filter,opacity] duration-200 group-hover:opacity-100 group-hover:grayscale-0 motion-reduce:transition-none"
+          />
+          <span className={compact ? 'sr-only' : 'min-w-0 truncate sm:max-w-[11rem]'}>{name}</span>
         </li>
       ))}
     </ul>
