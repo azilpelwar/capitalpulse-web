@@ -32,6 +32,8 @@ export interface ProfileGroup {
   /** e.g. "Visa ••9876" */
   label: string;
   rows: StatementRow[];
+  /** The file has no card number, so the user is asked for the last 4. */
+  needsLast4?: boolean;
 }
 
 export interface BankProfile {
@@ -49,6 +51,16 @@ const cell = (row: string[], i: number) => (i >= 0 ? (row[i] ?? '').trim() : '')
 function last4Of(value: string): string | null {
   const digits = value.replace(/\D/g, '');
   return digits.length >= 4 ? digits.slice(-4) : null;
+}
+
+/**
+ * Last 4 digits of a card in a download's file name ("June2026_4321.csv").
+ * Null unless exactly one 4-digit group could be one (years are ignored).
+ */
+export function last4FromFileName(name: string): string | null {
+  const groups = (name.match(/(?<!\d)\d{4}(?!\d)/g) ?? []).filter((g) => !/^(19|20)\d\d$/.test(g));
+  const unique = [...new Set(groups)];
+  return unique.length === 1 ? unique[0]! : null;
 }
 
 function rowFrom(date: string | null, description: string, signed: number | null, negativeIsSpend: boolean): StatementRow | null {

@@ -205,4 +205,66 @@ describe('StatementImportModal', () => {
     expect(JSON.stringify(suggestCsvMapping.mock.calls)).not.toMatch(/EXAMPLE|45\.10|2026/);
     expect(await screen.findByTestId('mapping-note')).toHaveTextContent('Columns suggested');
   });
+
+  const pdfDone = (over: Record<string, unknown>) =>
+    getStatementPdfJob.mockResolvedValue({
+      status: 'done',
+      error: null,
+      statement: {
+        bankName: 'Example Bank',
+        accountType: 'credit_card',
+        last4: '5555',
+        currency: 'CAD',
+        rows: [{ date: '2026-11-03', description: 'EXAMPLE', amount: 9.99, direction: 'debit' }],
+        ...over,
+      },
+    });
+
+  it('warns when a PDF does not add up, and never defaults to an unrelated account', async () => {
+    listSpendingAccounts.mockResolvedValue([
+      { id: 'ba_other', institution: 'MBNA', name: null, accountType: 'credit_card', last4: '1111', currency: 'CAD', source: 'plaid' },
+    ]);
+    uploadStatementPdf.mockResolvedValue('job-1');
+    pdfDone({ check: { status: 'mismatch', difference: 12 } });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(<StatementImportModal open onClose={vi.fn()} onImported={vi.fn()} initialBank="other" />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    fireEvent.change(screen.getByTestId('pdf-input'), { target: { files: [file('s.pdf', '%PDF-1.7', 'application/pdf')] } });
+    await waitFor(() => expect(uploadStatementPdf).toHaveBeenCalled());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3100);
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('off by C$12.00');
+    expect(screen.getByTestId('account-select')).toHaveValue('new');
+    expect(screen.getByPlaceholderText('RBC')).toHaveValue('Example Bank');
+  });
+
+  it('asks for the last 4 a card file leaves out, then shows how the accounts match up', async () => {
+    listSpendingAccounts.mockResolvedValueOnce([]).mockResolvedValue([
+      {
+        id: 'ba_1', institution: 'MBNA', name: null, accountType: 'credit_card', last4: '4321', currency: 'CAD', source: 'statement',
+        statement: {
+          from: '2026-01-02', to: '2026-04-20', refunds: { count: 2, amount: 45.5 }, paired: 3,
+          unpaired: { count: 1, amount: 700 }, emptyMonths: ['2026-03'],
+        },
+      },
+    ]);
+    importStatement.mockResolvedValue({ imported: 1, skipped: 0, duplicatesFlagged: 0, accountId: 'ba_1' });
+    render(<StatementImportModal open onClose={vi.fn()} onImported={vi.fn()} initialBank="mbna" />);
+    const csv = 'Posted Date,Payee,Address,Amount\n01/02/2026,EXAMPLE SHOP,,-10.00\n';
+    fireEvent.change(screen.getByTestId('csv-input'), { target: { files: [file('January2026_4321.csv', csv, 'text/csv')] } });
+    expect(await screen.findByTestId('group-last4-0')).toHaveValue('4321');
+    fireEvent.change(screen.getByTestId('group-last4-0'), { target: { value: '43' } });
+    fireEvent.click(screen.getByRole('button', { name: /Import 1 transaction/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('all 4');
+    fireEvent.change(screen.getByTestId('group-last4-0'), { target: { value: '4321' } });
+    fireEvent.click(screen.getByRole('button', { name: /Import 1 transaction/ }));
+    const review = await screen.findByTestId('statement-review');
+    expect(importStatement.mock.calls[0]?.[0]).toMatchObject({ bankName: 'MBNA', last4: '4321' });
+    expect(review).toHaveTextContent('2 refund(s), C$45.50. 3 card payment(s) or transfer(s) matched.');
+    expect(review).toHaveTextContent('1 transfer(s) out, C$700.00, have no match.');
+    expect(review).toHaveTextContent('No transactions in Mar 2026.');
+  });
 });
