@@ -15,6 +15,9 @@ const BY_TOOL: Record<string, string> = {
   propose_remove_from_watchlist: 'What is still on my watchlist?',
   propose_save_memory: 'What else do you remember about me?',
   propose_forget_memory: 'What do you still remember about me?',
+  search_knowledge: 'What is not supported yet?',
+  get_supported_institutions: 'What if my bank fails to connect?',
+  get_connection_status: 'What updates by itself, and what do I need to sync?',
   render_chart: 'Show this in another currency',
 };
 
