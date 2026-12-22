@@ -39,6 +39,11 @@ vi.mock('@/services/spendingPeriod', () => ({
   },
 }));
 
+const getInstitutions = vi.fn();
+vi.mock('@/services/institutions', () => ({
+  institutionsService: { getInstitutions: (...a: unknown[]) => getInstitutions(...a) },
+}));
+
 const getPreferences = vi.fn();
 const updatePreference = vi.fn();
 vi.mock('@/services/insightPreferences', async (importOriginal) => {
@@ -53,6 +58,8 @@ vi.mock('@/services/insightPreferences', async (importOriginal) => {
 });
 
 import SpendingPage from '@/features/spending/SpendingPage';
+import { TEST_INSTITUTIONS } from '@/features/connections/testCatalog';
+import { resetCatalogCache } from '@/features/connections/useCatalog';
 import { resetInsightPreferencesStore } from '@/hooks/useInsightPreferences';
 
 const notFound = () => Object.assign(new Error('Not found'), { status: 404 });
@@ -69,6 +76,8 @@ describe('SpendingPage with the period and recurring endpoints', () => {
   beforeEach(() => {
     chartMock.reset();
     resetInsightPreferencesStore();
+    resetCatalogCache();
+    getInstitutions.mockResolvedValue([]);
     getSpendingSummary.mockResolvedValue(makeSummary());
     getSpendingPeriod.mockResolvedValue(makePeriod());
     getRecurring.mockResolvedValue(makeRecurring());
@@ -398,5 +407,83 @@ describe('SpendingPage with the period and recurring endpoints', () => {
   it('uses the dismissed flag id that the duplicate flag carries', () => {
     // Ids go to POST /insights/preferences as they are: letters, digits and _ - . :
     for (const flag of [DUPLICATE_FLAG, PRICE_FLAG, RENEWAL_FLAG]) expect(flag.id).toMatch(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/);
+  });
+
+  it('shows the bank logo by card, on the data sources and on purchase rows, and the initial without one', async () => {
+    const bank = TEST_INSTITUTIONS[0];
+    if (!bank?.logoUrl) throw new Error('the test catalog needs a bank with a logo');
+    const base = makePeriod();
+    getInstitutions.mockResolvedValue(TEST_INSTITUTIONS);
+    getSpendingSummary.mockResolvedValue(
+      makeSummary({ sources: [{ source: 'plaid', institution: bank.name, lastSyncAt: '2026-12-14T14:00:00.000Z', status: 'ok' }] }),
+    );
+    // As the backend labels a card: the institution and the last four digits.
+    getSpendingPeriod.mockResolvedValue(
+      makePeriod({
+        transactions: base.transactions.map((tx) =>
+          tx.cardId === 'ba_1' ? { ...tx, cardLabel: `${bank.name} ••1111` } : { ...tx, cardLabel: 'Unlisted Lender ••2222' },
+        ),
+      }),
+    );
+    renderPage();
+    const cards = await screen.findByRole('list', { name: 'Spending by card' });
+    await waitFor(() => expect(cards.querySelector('[data-logo="image"] img')).toHaveAttribute('src', bank.logoUrl));
+    expect(cards.querySelectorAll('[data-logo="image"]')).toHaveLength(1);
+    expect(cards.querySelector('[data-logo="initial"]')).toHaveTextContent('U');
+    expect(screen.getByRole('list', { name: 'Data sources' }).querySelector('[data-logo="image"] img')).toHaveAttribute('src', bank.logoUrl);
+    const rows = screen.getAllByTestId('purchase-card');
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.some((row) => row.querySelector('[data-logo="image"]'))).toBe(true);
+    expect(rows.some((row) => row.querySelector('[data-logo="initial"]'))).toBe(true);
+  });
+
+  it('keeps the initials when the catalog cannot be loaded', async () => {
+    getInstitutions.mockRejectedValue(new Error('offline'));
+    renderPage();
+    const cards = await screen.findByRole('list', { name: 'Spending by card' });
+    expect(cards.querySelectorAll('[data-logo="initial"]').length).toBeGreaterThan(0);
+    expect(cards.querySelector('[data-logo="image"]')).toBeNull();
+  });
+
+  it('writes the count under a long purchase list without a full stop', async () => {
+    const base = makePeriod();
+    const first = base.transactions[0];
+    if (!first) throw new Error('the fixture needs a purchase');
+    const transactions = Array.from({ length: 45 }, (_, i) => ({ ...first, id: `bt_many_${i}` }));
+    getSpendingPeriod.mockResolvedValue(makePeriod({ transactions }));
+    renderPage();
+    const count = await screen.findByTestId('purchases-shown');
+    expect(count.textContent).toMatch(/^Showing \d+ of 45$/);
+  });
+
+  it('asks the server again after "Not a subscription" and lists what the server hid', async () => {
+    const full = makeRecurring();
+    const cloud = full.recurring.find((s) => s.id === CLOUD_ID);
+    if (!cloud) throw new Error('the fixture needs the cloud series');
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Review Example Cloud Storage' }));
+    const callsBefore = getRecurring.mock.calls.length;
+    // The server now leaves the series out and returns it in `hidden`.
+    getRecurring.mockResolvedValue(
+      makeRecurring({
+        recurring: full.recurring.filter((s) => s.id !== CLOUD_ID),
+        upcoming: full.upcoming.filter((u) => u.seriesId !== CLOUD_ID),
+        flags: full.flags.filter((f) => f.seriesId !== CLOUD_ID),
+        hidden: [cloud],
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Not a subscription: hide Example Cloud Storage' }));
+    await waitFor(() => expect(getRecurring.mock.calls.length).toBeGreaterThan(callsBefore));
+    await waitFor(() => expect(screen.queryByTestId(`series-${CLOUD_ID}`)).not.toBeInTheDocument());
+    const hidden = await screen.findByTestId('hidden-series');
+    expect(hidden).toHaveTextContent('1 hidden as not a subscription');
+    expect(hidden).toHaveTextContent('Example Cloud Storage');
+
+    const callsAfterHide = getRecurring.mock.calls.length;
+    getRecurring.mockResolvedValue(full);
+    fireEvent.click(within(hidden).getByRole('button', { name: 'Show Example Cloud Storage again' }));
+    await waitFor(() => expect(getRecurring.mock.calls.length).toBeGreaterThan(callsAfterHide));
+    expect(await screen.findByTestId(`series-${CLOUD_ID}`)).toBeInTheDocument();
+    expect(screen.queryByTestId('hidden-series')).not.toBeInTheDocument();
   });
 });

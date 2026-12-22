@@ -21,6 +21,8 @@ import { CategoryBreakdown } from '@/features/spending/CategoryBreakdown';
 import type { CategoryVisuals } from '@/features/spending/categoryVisualsContext';
 import { DailySpendChart } from '@/features/spending/DailySpendChart';
 import { DateRangeControl } from '@/features/spending/DateRangeControl';
+import { Logo } from '@/design/Logo';
+import { useInstitutionLogos } from '@/features/connections/useInstitutionLogos';
 import { MoneyInPanel } from '@/features/spending/MoneyInPanel';
 import type { PeriodSelection, RecurringSeries } from '@/features/spending/periodContract';
 import { PurchasesFrame } from '@/features/spending/PurchasesFrame';
@@ -131,6 +133,8 @@ export default function SpendingPage() {
   const [focus, setFocus] = useState<PurchaseFocus | null>(null);
   const [openSeriesId, setOpenSeriesId] = useState<string | null>(null);
   const preferences = useInsightPreferences();
+  // Bank and card issuer logos, from the connections catalog; the initial shows until (or unless) it loads.
+  const institutionLogo = useInstitutionLogos();
   /** Categories in the order first seen, so a category keeps its colour when the range changes. */
   const [categoryOrder, setCategoryOrder] = useState<string[]>([]);
   // Insight sentences are built here as text: build them again when "hide amounts" flips.
@@ -393,6 +397,7 @@ export default function SpendingPage() {
                         s.status === 'ok' ? 'bg-cp-gain' : 'bg-cp-loss'
                       }`}
                     />
+                    <Logo src={institutionLogo(s.institution)} name={s.institution} size="xs" />
                     {sourceLine(s, now)}
                   </li>
                 ))}
@@ -465,9 +470,12 @@ export default function SpendingPage() {
                 hiddenSeries={shownRecurring.hidden}
                 onHideSeries={(series) => {
                   setOpenSeriesId(null);
-                  void preferences.dismiss(notSubscriptionKey(series.id));
+                  // The server leaves a marked series out of its lists and totals: pick up its view.
+                  void preferences.dismiss(notSubscriptionKey(series.id)).then(() => recurring.refetch());
                 }}
-                onRestoreSeries={(series) => void preferences.restore(notSubscriptionKey(series.id))}
+                onRestoreSeries={(series) =>
+                  void preferences.restore(notSubscriptionKey(series.id)).then(() => recurring.refetch())
+                }
                 hideError={preferences.error}
                 openSeriesId={openSeriesId}
                 onToggleSeries={setOpenSeriesId}
@@ -502,7 +510,7 @@ export default function SpendingPage() {
                 ) : null}
                 {view.byCard.length > 0 ? (
                   <SectionCard title="By card and account">
-                    <CardSplit cards={view.byCard} currency={view.currency} />
+                    <CardSplit cards={view.byCard} currency={view.currency} institutionLogo={institutionLogo} />
                   </SectionCard>
                 ) : null}
               </div>
@@ -520,6 +528,7 @@ export default function SpendingPage() {
               onClearFocus={() => setFocus(null)}
               rangeLabel={view.period ? formatRange(view.period.from, view.period.to) : null}
               partialNote={partialNote}
+              institutionLogo={institutionLogo}
             >
               <div className="-mt-2 mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-cp-muted">
                 <p>Changing a category applies to every purchase from that merchant, now and later.</p>

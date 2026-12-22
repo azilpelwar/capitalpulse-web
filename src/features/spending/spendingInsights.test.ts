@@ -238,4 +238,28 @@ describe('withoutHiddenSeries', () => {
     expect(data.recurring).toHaveLength(2);
     expect(data.savings.yearly).toBe(135);
   });
+
+  it('lists the series the server already left out, without touching its lists or totals', () => {
+    const cloud = makeRecurring().recurring.find((s) => s.id === CLOUD_ID);
+    const full = makeRecurring();
+    const data = makeRecurring({
+      recurring: full.recurring.filter((s) => s.id !== CLOUD_ID),
+      upcoming: full.upcoming.filter((u) => u.seriesId !== CLOUD_ID),
+      flags: full.flags.filter((f) => f.seriesId !== CLOUD_ID),
+      hidden: cloud ? [cloud] : [],
+    });
+    const result = withoutHiddenSeries(data, [notSubscriptionKey(CLOUD_ID)]);
+    expect(result.data).toBe(data);
+    expect(result.hidden.map((s) => s.id)).toEqual([CLOUD_ID]);
+    // Brought back by the user, before the next response: no longer offered as hidden.
+    expect(withoutHiddenSeries(data, []).hidden).toEqual([]);
+  });
+
+  it('counts a series once when it is both in the list and in hidden', () => {
+    const full = makeRecurring();
+    const cloud = full.recurring.find((s) => s.id === CLOUD_ID);
+    const result = withoutHiddenSeries({ ...full, hidden: cloud ? [cloud] : [] }, [notSubscriptionKey(CLOUD_ID)]);
+    expect(result.hidden.map((s) => s.id)).toEqual([CLOUD_ID]);
+    expect(result.data.recurring.map((s) => s.id)).toEqual([STREAM_ID]);
+  });
 });
