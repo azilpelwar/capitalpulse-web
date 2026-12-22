@@ -12,7 +12,7 @@ export const STARTER_QUESTIONS = [
  */
 export const STARTER_QUESTIONS_NO_HOLDINGS = [
   'What is a TFSA?',
-  'How does CapitalPulse convert currencies?',
+  'How do I connect my bank or broker?',
   "What's the difference between NRE and NRO accounts?",
   'What can you help me with?',
 ] as const;

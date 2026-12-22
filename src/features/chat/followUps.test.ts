@@ -20,6 +20,13 @@ describe('followUpsForTools', () => {
     ]);
   });
 
+  it('leads with an app-help question after an app-help answer', () => {
+    expect(followUpsForTools(['get_connection_status', 'search_knowledge']).slice(0, 2)).toEqual([
+      'What updates by itself, and what do I need to sync?',
+      'What is not supported yet?',
+    ]);
+  });
+
   it('does not repeat a prompt that two tools share', () => {
     const chips = followUpsForTools([
       'get_net_worth_history',

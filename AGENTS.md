@@ -67,7 +67,8 @@ docs/           Config, data formats, design-system guide, agent-build-log.md, m
 3. UI follows `design_system.md` (one accent, CSS variables, dark + light). No new hard-coded colours.
 4. Chat contract changes stay in sync with the backend's `src/agent/contract.ts` (`src/features/chat/contract.ts`).
 5. Marketing copy only claims what is live. If a feature isn't wired end to end, mark it `comingSoon` / "In progress".
-6. PR description states what changed, how it was tested, and screenshots for visible UI.
+6. If a screen, button name, step or limit changes, update the matching help article in the backend's `kb/` (its `docs/CHAT_HELP.md` explains how). The chat repeats those articles to users; the backend's `yarn kb:check-ui` finds names that no longer exist.
+7. PR description states what changed, how it was tested, and screenshots for visible UI.
 
 ## Guardrails (hard rules)
 
