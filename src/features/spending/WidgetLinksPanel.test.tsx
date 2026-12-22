@@ -35,6 +35,21 @@ describe('WidgetLinksPanel', () => {
     expect(screen.getByText(/never used/)).toBeInTheDocument();
   });
 
+  it('says when display links are switched off and does not offer a new link', async () => {
+    listWidgetTokens.mockResolvedValue({ enabled: false, tokens: existing });
+    render(<WidgetLinksPanel now={FIXED_NOW} />);
+    expect(await screen.findByRole('status')).toHaveTextContent(/switched off/);
+    expect(screen.getByRole('button', { name: 'Create link' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Revoke Phone' })).toBeEnabled();
+  });
+
+  it('shows no switched-off note when the server does not say', async () => {
+    render(<WidgetLinksPanel now={FIXED_NOW} />);
+    await screen.findByText('Phone');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create link' })).toBeEnabled();
+  });
+
   it('creates a link and shows the kiosk URL once with a copy button', async () => {
     createWidgetToken.mockResolvedValue({ id: 'w3', token: 'tok_example', label: 'Kitchen', createdAt: '2026-12-14T15:00:00Z' });
     const writeText = vi.fn().mockResolvedValue(undefined);

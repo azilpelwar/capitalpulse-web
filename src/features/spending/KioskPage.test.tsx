@@ -155,7 +155,7 @@ describe('KioskPage', () => {
 
     act(() => setVisible());
 
-    expect(await screen.findByTestId('kiosk-error')).toHaveTextContent("Can't refresh right now");
+    expect(await screen.findByTestId('kiosk-error')).toHaveTextContent("CapitalPulse has a problem. Showing data from 10 min ago.");
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(screen.getByTestId('kiosk-today')).toHaveTextContent('$43');
     expect(screen.queryByText(/oops/)).not.toBeInTheDocument();
@@ -183,6 +183,26 @@ describe('KioskPage', () => {
     fetchMock.mockImplementation(async () => new Response('{}', { status: 401 }));
     render(<KioskPage />);
     expect(await screen.findByText('This display link no longer works')).toBeInTheDocument();
+  });
+
+  it.each([
+    [404, 'Display links are switched off'],
+    [500, 'CapitalPulse has a problem'],
+    [429, 'CapitalPulse has a problem'],
+  ])('does not blame the Wi-Fi when the server answers %i', async (status, title) => {
+    setUrl('/kiosk#t=tok_example');
+    fetchMock.mockImplementation(async () => new Response('{}', { status }));
+    render(<KioskPage />);
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(screen.queryByText(/Check this device's Wi-Fi/)).not.toBeInTheDocument();
+  });
+
+  it('points at the Wi-Fi only when there was no answer at all', async () => {
+    setUrl('/kiosk#t=tok_example');
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    render(<KioskPage />);
+    expect(await screen.findByText("Can't reach CapitalPulse")).toBeInTheDocument();
+    expect(screen.getByText(/Check this device's Wi-Fi/)).toBeInTheDocument();
   });
 
   it('asks for a link when there is no token', () => {
