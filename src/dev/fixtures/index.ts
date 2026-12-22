@@ -29,6 +29,7 @@ import { insightPreferencesGetFixture, insightPreferencesPostFixture } from '@/d
 import { overviewAnalyticsFixture, overviewPortfolioFixture } from '@/dev/fixtures/overview';
 import { analyticsFixture, exchangeRatesFixture } from '@/dev/fixtures/portfolio';
 import { spendingSummaryFixture, widgetTokensFixture } from '@/dev/fixtures/spending';
+import { cancelPlanFixture, spendingPeriodFixture, spendingRecurringFixture } from '@/dev/fixtures/spendingPeriod';
 
 export const FIXTURES: readonly FixtureRoute[] = [
   // Overview redesign: today's move per holding and history `current` (first match wins)
@@ -52,6 +53,9 @@ export const FIXTURES: readonly FixtureRoute[] = [
   get('/spending/widget-tokens', widgetTokensFixture),
   get('/spending/capture-tokens', captureTokensFixture),
   get('/spending/capture/review', captureReviewFixture),
+  get('/spending/period', spendingPeriodFixture),
+  get('/spending/recurring', spendingRecurringFixture),
+  post('/spending/recurring/cancel-plan', cancelPlanFixture),
 
   // Connections
   get('/connections/catalog', catalogFixture),

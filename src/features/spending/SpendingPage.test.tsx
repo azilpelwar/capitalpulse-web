@@ -25,6 +25,16 @@ vi.mock('react-plaid-link', () => ({
   usePlaidLink: () => ({ open: vi.fn(), ready: false, exit: vi.fn(), error: null, submit: vi.fn() }),
 }));
 
+// This file covers a backend without the redesign endpoints (they answer 404): the page
+// draws this month from the summary. The period view is covered in SpendingPage.period.test.tsx.
+vi.mock('@/services/spendingPeriod', () => {
+  const notDeployed = () => Promise.reject(Object.assign(new Error('Not found'), { status: 404 }));
+  return {
+    isEndpointMissing: (error: unknown) => (error as { status?: number } | null)?.status === 404,
+    spendingPeriodService: { getSpendingPeriod: notDeployed, getRecurring: notDeployed, setCancelPlan: notDeployed },
+  };
+});
+
 import SpendingPage from '@/features/spending/SpendingPage';
 
 function renderPage() {
@@ -51,7 +61,13 @@ describe('SpendingPage', () => {
     expect(screen.getByTestId('month-delta')).toHaveTextContent('$235 more than this point last month');
     expect(screen.getByTestId('category-row-groceries')).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Spending by card' })).toHaveTextContent('Example Visa');
-    expect(screen.getAllByTestId('daily-bar')).toHaveLength(30);
+    // The daily chart is the shared BarChart now (one mark per day of the summary's 30 days).
+    expect(screen.getByTestId('daily-chart').querySelectorAll('[data-bar]')).toHaveLength(30);
+    // Nothing that needs the missing endpoints is offered.
+    expect(screen.queryByTestId('date-range')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('savings-finder')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('worth-a-look')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByText('Example Grocer')).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Data sources' })).toHaveTextContent('Example Bank (Plaid)');
     expect(screen.getByTestId('other-currencies')).toHaveTextContent('USD');

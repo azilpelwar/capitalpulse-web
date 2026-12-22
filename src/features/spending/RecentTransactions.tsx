@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { SpendingCategory, SpendingTransaction } from '@/features/spending/contract';
 import { CATEGORY_META, SPENDING_CATEGORIES, isSpendingCategory } from '@/features/spending/categories';
 import { formatMoney, formatShortDate } from '@/features/spending/format';
+import { PurchasesEmptyText, TxCategoryIcon, TxDayHeading } from '@/features/spending/PurchaseRowParts';
 
 const SOURCE_LABEL = { plaid: 'Plaid', gmail: 'Email', statement: 'Statement', shortcut: 'Phone' } as const;
 const SOURCE_TITLE = {
@@ -23,7 +24,11 @@ export function RecentTransactions({ transactions, currency, onCategoryChange }:
   const [error, setError] = useState<string | null>(null);
 
   if (transactions.length === 0) {
-    return <p className="text-sm text-cp-muted">No recent card purchases.</p>;
+    return (
+      <p className="text-sm text-cp-muted">
+        <PurchasesEmptyText />
+      </p>
+    );
   }
 
   const handleChange = async (merchant: string, value: string) => {
@@ -47,11 +52,17 @@ export function RecentTransactions({ transactions, currency, onCategoryChange }:
         </p>
       ) : null}
       <ul className="divide-y divide-cp-border" aria-label="Recent purchases">
-        {transactions.map((tx) => {
+        {transactions.map((tx, index) => {
           const refund = tx.amount < 0;
+          // Phone: name and amount share the first line, the category picker sits under the name.
           return (
-            <li key={tx.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-              <div className="min-w-0 flex-1">
+            <li
+              key={tx.id}
+              className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 [&>form]:order-4 [&>select]:order-3 [&>select]:ml-11 [&>select]:min-h-10 [&>select]:max-w-[calc(100%-2.75rem)] sm:[&>select]:order-none sm:[&>select]:ml-0"
+            >
+              <TxDayHeading date={tx.date} previousDate={transactions[index - 1]?.date} />
+              <TxCategoryIcon category={tx.category} />
+              <div className="min-w-0 flex-1 basis-[40%] sm:basis-0">
                 <div className="text-sm text-cp-text truncate">
                   {tx.merchant}
                   {tx.pending ? (
@@ -89,7 +100,7 @@ export function RecentTransactions({ transactions, currency, onCategoryChange }:
                 ))}
               </select>
               <div
-                className={`min-w-[6rem] whitespace-nowrap text-right text-sm font-medium tabular-nums ${
+                className={`order-2 min-w-[5rem] whitespace-nowrap text-right text-sm font-medium tabular-nums sm:order-none sm:min-w-[6rem] ${
                   refund ? 'text-cp-gain' : 'text-cp-text'
                 }`}
               >

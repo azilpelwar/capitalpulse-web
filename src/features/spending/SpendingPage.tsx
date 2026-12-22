@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageShell } from '@/design/PageShell';
 import { Alert } from '@/components/ui/Alert';
@@ -6,14 +6,37 @@ import { Button } from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { AppIcon } from '@/design/Icons';
-import type { SpendingCategory, SpendingMoneyIn, SpendingSource, SpendingSummary } from '@/features/spending/contract';
-import { CardBreakdown, CategoryBars, DailyBarChart } from '@/features/spending/SpendingCharts';
+import type { SpendingCategory, SpendingSource } from '@/features/spending/contract';
 import { RecentTransactions } from '@/features/spending/RecentTransactions';
-import { formatAgo, formatMonthDelta, formatMoney, formatShortDate } from '@/features/spending/format';
+import { browserTimeZone, formatAgo, formatMoney } from '@/features/spending/format';
 import { hasSpendingData } from '@/features/spending/freshness';
+import { createDataColorScale } from '@/design/dataColors';
+import { useAmountsHidden } from '@/contexts/useAmountsHidden';
+import { CategoryBreakdown } from '@/features/spending/CategoryBreakdown';
+import type { CategoryVisuals } from '@/features/spending/categoryVisualsContext';
+import { DailySpendChart } from '@/features/spending/DailySpendChart';
+import { DateRangeControl } from '@/features/spending/DateRangeControl';
+import { MoneyInPanel } from '@/features/spending/MoneyInPanel';
+import type { PeriodSelection, RecurringSeries } from '@/features/spending/periodContract';
+import { PurchasesFrame } from '@/features/spending/PurchasesFrame';
+import { SavingsFinder } from '@/features/spending/SavingsFinder';
+import { SpendingHeadline } from '@/features/spending/SpendingHeadline';
+import { flagsToInsights, type FlagActions } from '@/features/spending/spendingInsights';
+import {
+  DEFAULT_SELECTION,
+  displayCategoryLabel,
+  formatRange,
+  viewFromPeriod,
+  viewFromSummary,
+} from '@/features/spending/spendingView';
+import { CardSplit, TopMerchants } from '@/features/spending/TopMerchants';
+import { usePurchaseList, type PurchaseFocus } from '@/features/spending/usePurchaseList';
+import { useRecurring, useSpendingPeriod } from '@/features/spending/useSpendingPeriod';
+import { SectionCard } from '@/features/spending/SectionCard';
+import { WorthALook } from '@/features/spending/WorthALook';
+import { spendingPeriodService } from '@/services/spendingPeriod';
 import { useSpendingSummary } from '@/features/spending/useSpendingSummary';
 import { spendingService } from '@/services/spending';
-import { HideAmountsToggle } from '@/design/HideAmountsToggle';
 import { formatCurrencyCode } from '@/utils/labels';
 
 function sourceLine(source: SpendingSource, now: number): string {
@@ -22,103 +45,48 @@ function sourceLine(source: SpendingSource, now: number): string {
   return `${source.institution} (Plaid): synced ${formatAgo(source.lastSyncAt, now)}`;
 }
 
-function Panel({ title, children, className = '' }: { title: string; children: ReactNode; className?: string }) {
-  return (
-    <section className={`min-w-0 bg-cp-card border border-cp-border rounded-cp-md p-5 md:p-6 ${className}`}>
-      <h2 className="text-base font-medium text-cp-text tracking-tight mb-4">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
-/** Deposits and other money in. Shown apart from spend; never subtracted from it. */
-function MoneyIn({ moneyIn, currency }: { moneyIn: SpendingMoneyIn; currency: string }) {
-  return (
-    <div data-testid="money-in">
-      <p className="text-2xl font-medium text-cp-text tabular-nums">{formatMoney(moneyIn.month.total, currency)}</p>
-      <p className="mb-3 text-xs text-cp-muted">
-        {moneyIn.month.count} deposit(s) this month. Transfers between your own accounts and card payments are left
-        out, and none of this is subtracted from spending.
-        {moneyIn.otherCurrencies.length > 0
-          ? ` Also: ${moneyIn.otherCurrencies
-              .map((o) => `${formatMoney(o.monthTotal, o.currency)} ${formatCurrencyCode(o.currency)}`)
-              .join(', ')}.`
-          : ''}
-      </p>
-      {moneyIn.recent.length > 0 ? (
-        <ul className="divide-y divide-cp-border" aria-label="Money in">
-          {moneyIn.recent.map((r) => (
-            <li key={r.id} className="flex items-center gap-3 py-2 text-sm">
-              <span className="w-16 shrink-0 text-xs text-cp-muted">{formatShortDate(r.date)}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-cp-text">{r.description || 'Deposit'}</span>
-                <span className="block truncate text-xs text-cp-muted">{r.accountLabel}</span>
-              </span>
-              <span className="tabular-nums text-cp-gain">{formatMoney(r.amount, r.currency)}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
-  );
-}
-
-function Totals({ summary }: { summary: SpendingSummary }) {
-  const { currency } = summary;
-  const delta = formatMonthDelta(summary.month.total, summary.month.previousMonthToDateTotal, currency);
-  return (
-    <section
-      className="bg-cp-card border border-cp-border rounded-cp-md p-5 md:p-6 grid gap-6 md:grid-cols-[2fr_1fr_1fr]"
-      aria-label="Spending totals"
-    >
-      <div>
-        <div className="text-[13px] font-medium text-cp-muted">{summary.month.label} so far</div>
-        <div className="mt-1 flex items-center gap-2">
-          <div className="text-[40px] md:text-[48px] font-medium text-cp-text tracking-tight tabular-nums" data-testid="month-total">
-            {formatMoney(summary.month.total, currency)}
-          </div>
-          <HideAmountsToggle variant="inline" size={20} />
-        </div>
-        {delta ? (
-          <div
-            className={`text-sm tabular-nums ${delta.direction === 'more' ? 'text-cp-loss' : 'text-cp-muted'}`}
-            data-testid="month-delta"
-          >
-            {delta.text}
-          </div>
-        ) : null}
-      </div>
-      <div>
-        <div className="text-[13px] font-medium text-cp-muted">Today</div>
-        <div className="mt-1 text-2xl font-medium text-cp-text tabular-nums" data-testid="today-total">
-          {formatMoney(summary.today.total, currency)}
-        </div>
-        <div className="text-xs text-cp-muted">
-          {summary.today.count} {summary.today.count === 1 ? 'purchase' : 'purchases'}
-        </div>
-      </div>
-      <div>
-        <div className="text-[13px] font-medium text-cp-muted">Last 7 days</div>
-        <div className="mt-1 text-2xl font-medium text-cp-text tabular-nums" data-testid="week-total">
-          {formatMoney(summary.week.total, currency)}
-        </div>
-        <div className="text-xs text-cp-muted">
-          {summary.week.count} {summary.week.count === 1 ? 'purchase' : 'purchases'}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 /**
- * Spending dashboard: where the money is going this month, by category and account.
+ * Spending dashboard: where the money went in the chosen period against the one before it,
+ * by category, merchant and account, plus recurring charges and the things worth a look.
  * Data comes from Plaid transactions on cards and chequing/savings accounts, refreshed a few times a day.
+ *
+ * `GET /spending/period` and `GET /spending/recurring` may not be deployed: without the first the
+ * page draws this month from `GET /spending/summary`; without the second the recurring and
+ * insight sections are left out.
  */
+const NO_TRANSACTIONS: never[] = [];
+
+function scrollToElement(id: string) {
+  // After the state change that reveals or filters the target has rendered.
+  window.setTimeout(() => {
+    const element = document.getElementById(id);
+    if (!element || typeof element.scrollIntoView !== 'function') return;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    element.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  }, 0);
+}
+
 export default function SpendingPage() {
-  const { summary, loading, error, refetch } = useSpendingSummary();
+  const { summary, loading, error, refetch: refetchSummary } = useSpendingSummary();
+  const [selection, setSelection] = useState<PeriodSelection>(DEFAULT_SELECTION);
+  const period = useSpendingPeriod(selection);
+  const recurring = useRecurring();
+  /** Category picked in the breakdown: filters the chart and the purchase list. */
+  const [category, setCategory] = useState<string | null>(null);
+  const [focus, setFocus] = useState<PurchaseFocus | null>(null);
+  const [openSeriesId, setOpenSeriesId] = useState<string | null>(null);
+  /** Categories in the order first seen, so a category keeps its colour when the range changes. */
+  const [categoryOrder, setCategoryOrder] = useState<string[]>([]);
+  // Insight sentences are built here as text: build them again when "hide amounts" flips.
+  useAmountsHidden();
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
   const [now] = useState(() => Date.now());
+
+  /** Reload everything on the page. */
+  const refetch = async () => {
+    await Promise.all([refetchSummary(), period.refetch(), recurring.refetch()]);
+  };
 
   const handleSync = async () => {
     setSyncing(true);
@@ -161,10 +129,103 @@ export default function SpendingPage() {
     </>
   );
 
+  const view = useMemo(() => {
+    if (!summary) return null;
+    if (period.data) return viewFromPeriod(period.data, summary);
+    // First load of the period: wait for it rather than flash the fallback.
+    if (period.loading) return null;
+    return viewFromSummary(summary);
+  }, [summary, period.data, period.loading]);
+
+  const unseen = (view?.byCategory ?? []).map((c) => c.category).filter((key) => !categoryOrder.includes(key));
+  if (unseen.length > 0) setCategoryOrder([...categoryOrder, ...unseen]);
+
+  const viewCustom = view?.customCategories;
+  const recurringCustom = recurring.data?.customCategories;
+  const visuals = useMemo<CategoryVisuals>(() => {
+    const scale = createDataColorScale(categoryOrder);
+    const custom = [...(viewCustom ?? []), ...(recurringCustom ?? [])];
+    return {
+      slot: (key) => scale.slot(key),
+      label: (key) => displayCategoryLabel(key, custom),
+    };
+  }, [categoryOrder, viewCustom, recurringCustom]);
+
+  const list = usePurchaseList({
+    transactions: view?.transactions ?? NO_TRANSACTIONS,
+    category,
+    focus,
+    categoryLabel: visuals.label,
+  });
+
+  const flagActions: FlagActions = {
+    showSeries: (seriesId) => {
+      setOpenSeriesId(seriesId);
+      scrollToElement(`series-${seriesId}`);
+    },
+    showTransactions: (ids, label) => {
+      setCategory(null);
+      setFocus({ kind: 'transactions', ids, label });
+      // Charges outside the range on screen: widen it so they can be listed.
+      const onScreen = view?.transactions.some((tx) => ids.includes(tx.id)) ?? false;
+      if (!onScreen && !period.missing && selection.preset !== 'last_90_days') {
+        setSelection({ preset: 'last_90_days' });
+      }
+      scrollToElement('spending-purchases');
+    },
+    showMerchant: (merchantKey, label) => {
+      setCategory(null);
+      setFocus({ kind: 'merchant', merchantKey, label });
+      scrollToElement('spending-purchases');
+    },
+    showCategory: (key, range) => {
+      setFocus(null);
+      setCategory(key);
+      if (range && !period.missing) setSelection({ preset: 'custom', from: range.from, to: range.to });
+      scrollToElement('spending-purchases');
+    },
+  };
+
+  const seriesById = new Map((recurring.data?.recurring ?? []).map((s) => [s.id, s]));
+  const insights = recurring.data
+    ? flagsToInsights(recurring.data.flags, { actions: flagActions, seriesById, categoryLabel: visuals.label })
+    : [];
+
+  const handleCancelPlan = async (series: RecurringSeries, planned: boolean) => {
+    const res = await spendingPeriodService.setCancelPlan(series.id, planned, browserTimeZone());
+    recurring.update((current) => {
+      const next = current.recurring.map((s) => (s.id === res.seriesId ? { ...s, plannedCancel: res.plannedCancel } : s));
+      return {
+        ...current,
+        recurring: next,
+        upcoming: current.upcoming.map((u) =>
+          u.seriesId === res.seriesId ? { ...u, plannedCancel: res.plannedCancel !== null } : u,
+        ),
+        savings: {
+          ...current.savings,
+          plannedCancelYearly: next
+            .filter((s) => s.plannedCancel !== null && s.status === 'active' && s.currency === current.savings.currency)
+            .reduce((sum, s) => sum + s.yearlyCost, 0),
+        },
+      };
+    });
+    // The flags and the savings summary depend on the plan; pick up the server's view quietly.
+    void recurring.refetch();
+  };
+
+  const filterCategories = view
+    ? [...new Set([...view.byCategory.filter((c) => c.count > 0).map((c) => c.category), ...(category ? [category] : [])])]
+    : [];
+  const partialNote = !view?.transactionsPartial
+    ? null
+    : view.mode === 'legacy'
+      ? 'These are your most recent purchases; search and filters cover these only.'
+      : 'This range has more purchases than can be listed, so the newest are here. The totals above cover all of them.';
+
   return (
     <PageShell
       title="Spending"
-      description="Where your money is going this month, across your cards and bank accounts. Transfers and card payments aren't counted. Data can be a few hours behind your bank."
+      description="Where your money is going, across your cards and bank accounts. Transfers and card payments aren't counted. Data can be a few hours behind your bank."
       actions={actions}
     >
       <div className="space-y-6">
@@ -192,7 +253,7 @@ export default function SpendingPage() {
           </Alert>
         ) : null}
 
-        {loading && !summary ? (
+        {(loading && !summary) || (summary && hasSpendingData(summary) && !view) ? (
           <div className="flex justify-center py-16">
             <LoadingSpinner />
           </div>
@@ -206,16 +267,19 @@ export default function SpendingPage() {
               description="Link a bank account or credit card on Connections to see today's, this week's and this month's spending by category."
             />
             <div className="pb-8 text-center">
-              <Link to="/connections?add=1" className="text-sm font-medium text-cp-accent hover:opacity-80">
+              <Link
+                to="/connections?add=1"
+                className="inline-flex min-h-10 items-center text-sm font-medium text-cp-accent hover:opacity-80"
+              >
                 Add an account
               </Link>
             </div>
           </div>
         ) : null}
 
-        {summary && hasSpendingData(summary) ? (
+        {summary && hasSpendingData(summary) && view ? (
           <>
-            {summary.sources.length > 0 ? (
+            {summary.sources.length > 0 || summary.lastTransactionAt ? (
               <ul className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-cp-muted" aria-label="Data sources">
                 {summary.sources.map((s) => (
                   <li key={`${s.source}-${s.institution}`} className="flex items-center gap-1.5">
@@ -228,48 +292,147 @@ export default function SpendingPage() {
                     {sourceLine(s, now)}
                   </li>
                 ))}
+                {summary.lastTransactionAt ? (
+                  <li data-testid="last-purchase">Last purchase {formatAgo(summary.lastTransactionAt, now)}</li>
+                ) : null}
               </ul>
             ) : null}
 
-            <Totals summary={summary} />
+            {!period.missing ? (
+              <DateRangeControl
+                selection={selection}
+                onChange={setSelection}
+                period={view.period}
+                previous={view.previous}
+                loading={period.loading}
+              />
+            ) : null}
+
+            {period.error ? (
+              <Alert
+                muted
+                withIcon
+                action={
+                  <button
+                    type="button"
+                    onClick={() => void period.refetch()}
+                    className="text-sm text-cp-accent hover:opacity-80 font-medium mt-1"
+                  >
+                    Try again
+                  </button>
+                }
+              >
+                {period.error}
+                {view.mode === 'legacy' ? ' Showing this month in the meantime.' : ''}
+              </Alert>
+            ) : null}
+
+            <SpendingHeadline view={view} />
+
+            {insights.length > 0 ? <WorthALook insights={insights} /> : null}
 
             <div className="grid gap-6 lg:grid-cols-2">
-              <Panel title="By category">
-                <CategoryBars items={summary.byCategory} currency={summary.currency} />
-              </Panel>
-              <Panel title="By account">
-                <CardBreakdown cards={summary.byCard} currency={summary.currency} />
-              </Panel>
+              <SectionCard
+                title="By category"
+                note={view.byCategory.length > 0 ? 'Pick one to filter the chart and the purchases' : undefined}
+              >
+                <CategoryBreakdown
+                  items={view.byCategory}
+                  currency={view.currency}
+                  visuals={visuals}
+                  compareLabel={view.compareLabel}
+                  selected={category}
+                  onSelect={setCategory}
+                />
+              </SectionCard>
+              <SectionCard title={view.mode === 'legacy' ? 'Last 30 days' : 'Day by day'}>
+                <DailySpendChart
+                  key={`${view.daily[0]?.date ?? ''}:${view.daily.length}`}
+                  view={view}
+                  visuals={visuals}
+                  category={category}
+                />
+              </SectionCard>
             </div>
 
-            <Panel title="Last 30 days">
-              <DailyBarChart days={summary.daily} currency={summary.currency} />
-            </Panel>
+            {recurring.data ? (
+              <SavingsFinder
+                data={recurring.data}
+                openSeriesId={openSeriesId}
+                onToggleSeries={setOpenSeriesId}
+                onCancelPlan={handleCancelPlan}
+                onShowMerchant={(series) => flagActions.showMerchant(series.merchantKey, series.merchant)}
+              />
+            ) : recurring.error ? (
+              <p className="text-sm text-cp-muted" role="status" data-testid="recurring-error">
+                {recurring.error}{' '}
+                <button
+                  type="button"
+                  onClick={() => void recurring.refetch()}
+                  className="font-medium text-cp-accent hover:opacity-80"
+                >
+                  Try again
+                </button>
+              </p>
+            ) : null}
 
-            <Panel title="Recent purchases">
+            {view.byMerchant.length > 0 || view.byCard.length > 0 ? (
+              <div className="grid gap-6 lg:grid-cols-2">
+                {view.byMerchant.length > 0 ? (
+                  <SectionCard title="Where it goes most" note="Pick a merchant to see its purchases">
+                    <TopMerchants
+                      merchants={view.byMerchant}
+                      currency={view.currency}
+                      visuals={visuals}
+                      compareLabel={view.compareLabel}
+                      onSelect={(merchant) => flagActions.showMerchant(merchant.merchantKey, merchant.merchant)}
+                    />
+                  </SectionCard>
+                ) : null}
+                {view.byCard.length > 0 ? (
+                  <SectionCard title="By card and account">
+                    <CardSplit cards={view.byCard} currency={view.currency} />
+                  </SectionCard>
+                ) : null}
+              </div>
+            ) : null}
+
+            <PurchasesFrame
+              list={list}
+              currency={view.currency}
+              total={view.transactions.length}
+              visuals={visuals}
+              categories={filterCategories}
+              category={category}
+              onCategoryChange={setCategory}
+              focus={focus}
+              onClearFocus={() => setFocus(null)}
+              rangeLabel={view.period ? formatRange(view.period.from, view.period.to) : null}
+              partialNote={partialNote}
+            >
               <p className="-mt-2 mb-3 text-xs text-cp-muted">
                 Changing a category applies to every purchase from that merchant.
               </p>
               <RecentTransactions
-                transactions={summary.recent}
+                transactions={list.rows}
                 currency={summary.currency}
                 onCategoryChange={handleCategoryChange}
               />
-            </Panel>
+            </PurchasesFrame>
 
-            {summary.moneyIn && (summary.moneyIn.month.count > 0 || summary.moneyIn.recent.length > 0) ? (
-              <Panel title="Money in this month">
-                <MoneyIn moneyIn={summary.moneyIn} currency={summary.currency} />
-              </Panel>
+            {view.moneyIn ? (
+              <SectionCard title={view.mode === 'legacy' ? 'Money in this month' : 'Money in'}>
+                <MoneyInPanel moneyIn={view.moneyIn} currency={view.currency} />
+              </SectionCard>
             ) : null}
 
-            {summary.otherCurrencies.length > 0 ? (
+            {view.otherCurrencies.length > 0 ? (
               <p className="text-xs text-cp-muted" data-testid="other-currencies">
                 Not included above:{' '}
-                {summary.otherCurrencies
-                  .map((o) => `${formatMoney(o.monthTotal, o.currency)} ${formatCurrencyCode(o.currency)}`)
+                {view.otherCurrencies
+                  .map((o) => `${formatMoney(o.spend, o.currency)} ${formatCurrencyCode(o.currency)}`)
                   .join(', ')}{' '}
-                this month in other currencies.
+                {view.mode === 'legacy' ? 'this month' : 'in this period'} in other currencies.
               </p>
             ) : null}
           </>

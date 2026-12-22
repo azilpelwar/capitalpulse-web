@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest';
+import { makePeriod } from '@/features/spending/periodTestFixtures';
+import {
+  bucketDaily,
+  cardTotals,
+  categoryDaily,
+  daysBetween,
+  defaultChartUnit,
+  displayCategoryLabel,
+  formatDayHeading,
+  formatRange,
+  viewFromPeriod,
+  viewFromSummary,
+} from '@/features/spending/spendingView';
+import { makeSummary } from '@/features/spending/testFixtures';
+
+describe('viewFromPeriod', () => {
+  it('carries the totals, the comparison and per-card spend from the purchases', () => {
+    const view = viewFromPeriod(makePeriod());
+    expect(view.mode).toBe('period');
+    expect(view.headlineLabel).toBe('Spent so far in December');
+    expect(view.spend).toBe(162.19);
+    expect(view.previousSpend).toBe(67.99);
+    expect(view.compareLabel).toBe('November');
+    expect(view.byCard).toEqual([
+      { cardId: 'ba_1', label: 'Example Bank ••1111', detail: '', total: 102.19, count: 3 },
+      { cardId: 'ba_2', label: 'Sample Card ••2222', detail: '', total: 60, count: 2 },
+    ]);
+    expect(view.moneyIn?.total).toBe(3000);
+    expect(view.transactionsPartial).toBe(false);
+  });
+
+  it('has no comparison when the history does not reach the previous period', () => {
+    const view = viewFromPeriod(
+      makePeriod({
+        previous: { from: '2026-11-01', to: '2026-11-14', days: 14, coverage: 'none' },
+        previousTotals: null,
+        previousDaily: null,
+      }),
+    );
+    expect(view.previousSpend).toBeNull();
+    expect(view.previousDaily).toBeNull();
+  });
+
+  it('does not split by card from a cut purchase list', () => {
+    const cut = makePeriod({ transactionsTruncated: true, preset: 'last_90_days' });
+    expect(viewFromPeriod(cut, makeSummary()).byCard).toEqual([]);
+    // "This month" can use the summary's month-to-date split instead.
+    const month = makePeriod({ transactionsTruncated: true });
+    expect(viewFromPeriod(month, makeSummary()).byCard.map((c) => c.label)).toEqual([
+      'Example Visa ••0000',
+      'Sample Mastercard ••1111',
+    ]);
+  });
+
+  it('names custom ranges by their dates', () => {
+    const view = viewFromPeriod(makePeriod({ preset: 'custom' }));
+    expect(view.headlineLabel).toBe('Spent, Dec 1 – Dec 14, 2026');
+    expect(view.compareLabel).toBe('Nov 1 – Nov 14');
+  });
+});
+
+describe('viewFromSummary', () => {
+  it('draws the older summary: this month, no per-category comparison, latest purchases only', () => {
+    const view = viewFromSummary(makeSummary());
+    expect(view.mode).toBe('legacy');
+    expect(view.headlineLabel).toBe('December 2026 so far');
+    expect(view.spend).toBe(1234.56);
+    expect(view.previousSpend).toBe(1000);
+    expect(view.byCategory[0]).toEqual({ category: 'groceries', total: 500, count: 10, previousTotal: null });
+    expect(view.byMerchant).toEqual([]);
+    expect(view.transactions).toHaveLength(6);
+    expect(view.transactions[0]?.merchantKey).toBe('EXAMPLE GROCER');
+    expect(view.transactionsPartial).toBe(true);
+    expect(view.today).toEqual({ total: 42.5, count: 2 });
+    expect(view.otherCurrencies).toEqual([{ currency: 'USD', spend: 45 }]);
+  });
+});
+
+describe('bucketDaily', () => {
+  const daily = Array.from({ length: 16 }, (_, i) => ({
+    date: new Date(Date.UTC(2026, 10, 24 + i)).toISOString().slice(0, 10),
+    total: i + 1,
+  }));
+  const previous = daily.map((d) => ({ date: d.date, total: 1 }));
+
+  it('keeps days as they are, with the comparison by position', () => {
+    const bars = bucketDaily(daily, previous, 'day');
+    expect(bars).toHaveLength(16);
+    expect(bars[0]).toMatchObject({ key: '2026-11-24', label: '24', value: 1, compare: 1 });
+  });
+
+  it('groups by week from the first day', () => {
+    const bars = bucketDaily(daily, previous, 'week');
+    expect(bars.map((b) => b.value)).toEqual([28, 77, 31]);
+    expect(bars.map((b) => b.compare)).toEqual([7, 7, 2]);
+    expect(bars[0]?.title).toBe('Nov 24 – Nov 30, 2026');
+  });
+
+  it('groups by calendar month', () => {
+    const bars = bucketDaily(daily, null, 'month');
+    expect(bars.map((b) => [b.label, b.value, b.compare])).toEqual([
+      ['Nov', 28, null],
+      ['Dec', 108, null],
+    ]);
+  });
+
+  it('picks a sensible bar size for the range length', () => {
+    expect(defaultChartUnit(21)).toBe('day');
+    expect(defaultChartUnit(90)).toBe('week');
+    expect(defaultChartUnit(355)).toBe('month');
+  });
+});
+
+describe('helpers', () => {
+  it('sums one category per day from the purchases', () => {
+    const period = makePeriod();
+    const days = categoryDaily(period.daily, period.transactions, 'groceries');
+    expect(days.find((d) => d.date === '2026-12-05')?.total).toBe(60);
+    expect(days.filter((d) => d.total !== 0)).toHaveLength(1);
+  });
+
+  it('totals per card, largest first', () => {
+    expect(cardTotals(makePeriod().transactions).map((c) => c.total)).toEqual([102.19, 60]);
+  });
+
+  it('labels built-in, custom and unknown categories', () => {
+    expect(displayCategoryLabel('bills')).toBe('Bills & utilities');
+    expect(displayCategoryLabel('c_pet_care', [{ key: 'c_pet_care', label: 'Pets' }])).toBe('Pets');
+    // A key this build has never seen is shown in plain words, not as "Other".
+    expect(displayCategoryLabel('c_car_parking')).toBe('Car parking');
+    expect(displayCategoryLabel('childcare')).toBe('Childcare');
+    expect(displayCategoryLabel(null)).toBe('Other');
+  });
+
+  it('formats ranges and day headings', () => {
+    expect(formatRange('2026-12-01', '2026-12-21')).toBe('Dec 1 – Dec 21, 2026');
+    expect(formatRange('2025-12-20', '2026-01-03')).toBe('Dec 20, 2025 – Jan 3, 2026');
+    expect(formatDayHeading('2026-12-14', '2026-12-14')).toBe('Today');
+    expect(formatDayHeading('2026-12-13', '2026-12-14')).toBe('Yesterday');
+    expect(formatDayHeading('2026-12-11', '2026-12-14')).toBe('Fri, Dec 11');
+    expect(daysBetween('2026-12-01', '2026-12-21')).toBe(21);
+    expect(daysBetween('2026-12-21', '2026-12-01')).toBe(0);
+  });
+});

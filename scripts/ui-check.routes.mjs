@@ -37,6 +37,120 @@ export const IGNORED_CONSOLE = [
 const HIDE = 'role=button[name="Hide amounts"] >> visible=true';
 const SHOW = 'role=button[name="Show amounts"] >> visible=true';
 
+// ---- Spending (redesign/spending): begin ----
+const isoDay = (daysAgo) => new Date(Date.now() - daysAgo * 86400000).toISOString().slice(0, 10);
+
+const SPENDING_STEPS = [
+  // Hide amounts masks the headline, the insight sentences and the chart axis; then restore.
+  { tap: HIDE },
+  { expectText: '••••' },
+  async function noAmountLeftOnScreen({ page }) {
+    const text = await page.locator('main, body').first().innerText();
+    const leak = text.match(/\$\s?\d[\d,]*(\.\d\d)?/);
+    if (leak) throw new Error(`amount still visible with hide amounts on: "${leak[0]}"`);
+  },
+  { screenshot: 'amounts-hidden' },
+  { tap: SHOW },
+
+  // Date range: a preset, then a custom range, then back.
+  { tap: '[data-preset="last_month"]' },
+  { expectText: 'Spent in ' },
+  { tap: '[data-preset="custom"]' },
+  { expectVisible: 'role=form[name="Custom date range"]' },
+  { screenshot: 'custom-range' },
+  async function pickCustomRange({ page }) {
+    await page.locator('input[type="date"]').nth(0).fill(isoDay(40));
+    await page.locator('input[type="date"]').nth(1).fill(isoDay(10));
+  },
+  { tap: 'role=button[name="Apply"]' },
+  { expectText: 'Spent, ' },
+  { expectHidden: 'role=form[name="Custom date range"]' },
+  { tap: '[data-preset="custom"]' },
+  { tap: 'role=button[name="Cancel"]' },
+  { expectHidden: 'role=form[name="Custom date range"]' },
+  { tap: '[data-preset="this_month"]' },
+  { expectText: 'Spent so far in ' },
+
+  // Insights: menu opens and closes, dismiss, undo.
+  { scroll: '[data-testid="worth-a-look"]' },
+  { tap: '[data-testid="worth-a-look"] >> role=button[name="More options"] >> nth=0' },
+  { expectVisible: 'role=menuitem[name="Don\'t show this kind again"]' },
+  { press: 'Escape' },
+  { expectHidden: 'role=menuitem' },
+  { tap: '[data-testid="worth-a-look"] >> role=button[name="Dismiss"] >> nth=0' },
+  { expectText: '1 hidden' },
+  { tap: 'role=button[name="Undo"]' },
+  { expectNoText: '1 hidden' },
+  { tap: 'role=button[name=/^Show all \\d+$/]' },
+  { tap: 'role=button[name="Show fewer"] >> nth=0' },
+
+  // Category: pick one (filters chart and list), then clear it from the list's chip.
+  { scroll: '[data-testid="category-share-bar"]' },
+  { tap: 'role=list[name="Spending by category"] >> role=button >> nth=1' },
+  { expectText: 'Showing ' },
+  { expectVisible: '[aria-label="Active filters"]' },
+  { screenshot: 'category-picked' },
+
+  // Chart: values on tap / hover, and the bar size switch.
+  { scroll: '[data-testid="daily-chart"]' },
+  { tap: '[data-testid="daily-chart"] >> [data-bar] >> nth=2' },
+  { expectVisible: 'role=tooltip >> visible=true' },
+  { screenshot: 'chart-tooltip' },
+  { tap: 'role=radio[name="Weeks"]' },
+  { expectVisible: 'role=radio[name="Weeks"][checked]' },
+  { tap: 'role=radio[name="Days"]' },
+  { scroll: '[aria-label="Active filters"]' },
+  { tap: '[aria-label="Active filters"] >> role=button >> nth=0' },
+  { expectHidden: '[aria-label="Active filters"]' },
+
+  // Recurring: review expands, plan to cancel and undo.
+  { scroll: '[data-testid="savings-finder"]' },
+  { tap: 'role=button[name="Review Lumen Streaming"]' },
+  { expectVisible: '[data-testid="series-review"]' },
+  { screenshot: 'series-review' },
+  { tap: 'role=button[name="Close Lumen Streaming"]' },
+  { expectHidden: '[data-testid="series-review"]' },
+  { tap: 'role=button[name="Plan to cancel Lumen Streaming"]' },
+  { expectVisible: 'role=button[name="Undo cancel plan Lumen Streaming"]' },
+  { expectVisible: '[data-testid="planned-cancel-total"]' },
+  { screenshot: 'planned-cancel' },
+  { tap: 'role=button[name="Undo cancel plan Lumen Streaming"]' },
+  { expectVisible: 'role=button[name="Plan to cancel Lumen Streaming"]' },
+
+  // Insight action: filters the purchases to the two charges and scrolls there.
+  { scroll: '[data-testid="worth-a-look"]' },
+  { tap: 'role=button[name="See the charges"] >> nth=0' },
+  { wait: 600 },
+  { expectText: '2 of ' },
+  { screenshot: 'insight-filter' },
+  { tap: '[aria-label="Active filters"] >> role=button >> nth=0' },
+
+  // Merchant row filters the list; search narrows it; last control on the page is reachable.
+  { scroll: 'role=list[name="Top merchants"]' },
+  { tap: 'role=list[name="Top merchants"] >> role=button >> nth=0' },
+  { wait: 600 },
+  { expectVisible: '[aria-label="Active filters"]' },
+  { tap: '[aria-label="Active filters"] >> role=button >> nth=0' },
+  { fill: ['role=searchbox[name="Search purchases"]', 'transit'] },
+  { expectText: 'Metro Transit' },
+  { expectNoText: 'Greenfield Market PENDING' },
+  { fill: ['role=searchbox[name="Search purchases"]', ''] },
+  { scroll: 'bottom' },
+  async function lastControlIsReachable({ page }) {
+    const more = page.getByRole('button', { name: 'Show more' });
+    if ((await more.count()) > 0) await more.first().click();
+    const rows = page.getByRole('list', { name: 'Money in' }).locator('li').last();
+    await rows.scrollIntoViewIfNeeded();
+    const box = await rows.boundingBox();
+    const nav = await page.locator('nav').last().boundingBox();
+    const viewport = page.viewportSize();
+    if (box && nav && viewport && nav.y > viewport.height / 2 && box.y + box.height > nav.y + 1) {
+      throw new Error('the last row is under the bottom navigation');
+    }
+  },
+];
+// ---- Spending (redesign/spending): end ----
+
 export const ROUTES = [
   // Overview: routes and steps live in scripts/ui-check.overview.mjs
   ...OVERVIEW_ROUTES,
@@ -150,6 +264,7 @@ export const ROUTES = [
       { expectText: /Showing \d+ of 14 holdings/ },
     ],
   },
+  // ---- Spending (redesign/spending): begin ----
   {
     // Deep link from another page: known values filter, unknown ones are ignored.
     name: 'portfolio-deeplink',
@@ -187,8 +302,27 @@ export const ROUTES = [
   {
     name: 'spending',
     path: '/dev/app/spending',
-    steps: [{ scroll: 'bottom' }],
+    waitFor: '[data-testid="purchases"]',
+    steps: SPENDING_STEPS,
   },
+  // A backend without /spending/period and /spending/recurring: the page falls back to the summary.
+  {
+    name: 'spending-legacy',
+    path: '/dev/app/spending?scenario=legacy',
+    waitFor: '[data-testid="purchases"]',
+    steps: [
+      { expectHidden: '[data-testid="date-range"]' },
+      { expectHidden: '[data-testid="savings-finder"]' },
+      { expectHidden: '[data-testid="worth-a-look"]' },
+      { expectVisible: '[data-testid="today-total"]' },
+      { scroll: '[data-bar]' },
+      { tap: '[data-bar] >> nth=5' },
+      { expectVisible: 'role=tooltip >> visible=true' },
+      { scroll: 'bottom' },
+    ],
+  },
+  { name: 'spending-empty', path: '/dev/app/spending?scenario=empty', waitFor: '[data-testid="spending-empty"]' },
+  // ---- Spending (redesign/spending): end ----
   {
     name: 'connections',
     path: '/dev/app/connections',
