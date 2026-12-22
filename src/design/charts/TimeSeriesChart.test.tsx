@@ -16,10 +16,15 @@ const addSeries = vi.fn((_def: unknown, opts: unknown) => {
   };
 });
 
+const subscribeCrosshairMove = vi.fn();
+const subscribeClick = vi.fn();
+
 const createChart = vi.fn((_el: unknown, opts: unknown) => {
   void _el;
   void opts;
   return {
+    subscribeCrosshairMove,
+    subscribeClick,
     addSeries,
     applyOptions: chartApplyOptions,
     timeScale: () => ({ fitContent }),
@@ -257,5 +262,30 @@ describe('TimeSeriesChart backward-compatible defaults', () => {
     );
     const el = container.querySelector('[role="img"]');
     expect(el).toHaveAttribute('aria-label', 'Net worth summary');
+  });
+  it('does not subscribe to the crosshair unless onHover is given', () => {
+    render(<TimeSeriesChart data={[{ time: '2026-10-01', value: 1 }]} />);
+    expect(subscribeCrosshairMove).not.toHaveBeenCalled();
+    expect(subscribeClick).not.toHaveBeenCalled();
+  });
+
+  it('reports the hovered or tapped point through onHover, and null when the pointer leaves', () => {
+    const onHover = vi.fn();
+    render(<TimeSeriesChart data={[{ time: '2026-10-01', value: 120 }]} onHover={onHover} />);
+
+    expect(subscribeCrosshairMove).toHaveBeenCalledTimes(1);
+    expect(subscribeClick).toHaveBeenCalledTimes(1);
+    const series = addSeries.mock.results[0]!.value;
+    const move = subscribeCrosshairMove.mock.calls[0]![0] as (param: unknown) => void;
+    const tap = subscribeClick.mock.calls[0]![0] as (param: unknown) => void;
+
+    move({ time: '2026-10-01', seriesData: new Map([[series, { time: '2026-10-01', value: 120 }]]) });
+    expect(onHover).toHaveBeenLastCalledWith({ time: '2026-10-01', value: 120 });
+
+    move({ time: undefined, seriesData: new Map() });
+    expect(onHover).toHaveBeenLastCalledWith(null);
+
+    tap({ time: { year: 2026, month: 10, day: 1 }, seriesData: new Map([[series, { value: 120 }]]) });
+    expect(onHover).toHaveBeenLastCalledWith({ time: '2026-10-01', value: 120 });
   });
 });

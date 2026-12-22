@@ -7,6 +7,7 @@ import {
   LineSeries,
   type BarPrice,
   type IChartApi,
+  type MouseEventParams,
 } from 'lightweight-charts';
 import type { NetWorthPoint } from '@/types/analytics';
 import {
@@ -42,6 +43,23 @@ interface TimeSeriesChartProps {
    * and non-empty. Default undefined — Overview unchanged.
    */
   secondaryData?: NetWorthPoint[];
+  /**
+   * Called with the point under the crosshair (mouse move, or a tap / click on
+   * touch screens), and with null when the pointer leaves. Lets the caller print
+   * the hovered date and value outside the canvas. Default undefined.
+   */
+  onHover?: (point: NetWorthPoint | null) => void;
+}
+
+/** Lightweight Charts hands the time back as given (string), a unix time, or a business day. */
+function timeKey(time: unknown): string | null {
+  if (typeof time === 'string') return time;
+  if (typeof time === 'number') return new Date(time * 1000).toISOString().slice(0, 10);
+  if (time && typeof time === 'object' && 'year' in time && 'month' in time && 'day' in time) {
+    const t = time as { year: number; month: number; day: number };
+    return `${t.year}-${String(t.month).padStart(2, '0')}-${String(t.day).padStart(2, '0')}`;
+  }
+  return null;
 }
 
 export function TimeSeriesChart({
@@ -55,9 +73,16 @@ export function TimeSeriesChart({
   pointMarkers = false,
   ariaLabel,
   secondaryData,
+  onHover,
 }: TimeSeriesChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
+  // A ref, so a new callback identity does not rebuild the chart.
+  const onHoverRef = useRef(onHover);
+  useEffect(() => {
+    onHoverRef.current = onHover;
+  }, [onHover]);
+  const hoverEnabled = onHover != null;
 
   useEffect(() => {
     const el = containerRef.current;
@@ -161,6 +186,23 @@ export function TimeSeriesChart({
 
     chartRef.current = chart;
 
+    const reportHover = (param: MouseEventParams) => {
+      const notify = onHoverRef.current;
+      if (!notify) return;
+      const time = timeKey(param.time);
+      const point = param.seriesData.get(series);
+      if (time == null || !point || !('value' in point) || typeof point.value !== 'number') {
+        notify(null);
+        return;
+      }
+      notify({ time, value: point.value });
+    };
+    if (hoverEnabled) {
+      chart.subscribeCrosshairMove(reportHover);
+      // Touch screens: a tap reports the nearest point (no hover there).
+      chart.subscribeClick(reportHover);
+    }
+
     const ro = new ResizeObserver(() => {
       if (!containerRef.current || !chartRef.current) return;
       chartRef.current.applyOptions({ width: containerRef.current.clientWidth });
@@ -218,6 +260,7 @@ export function TimeSeriesChart({
     indianAxis,
     pointMarkers,
     secondaryData,
+    hoverEnabled,
   ]);
 
   if (!data.length) {

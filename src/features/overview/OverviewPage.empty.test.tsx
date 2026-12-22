@@ -9,19 +9,20 @@ const fetchAllAnalytics = vi.fn();
 vi.mock('@/services/analytics', () => ({
   fetchAllAnalytics: (...args: unknown[]) => fetchAllAnalytics(...args),
 }));
-vi.mock('@/features/overview/components/SummaryStatsCards', () => ({
+vi.mock('@/services/portfolio', () => ({
+  portfolioService: { getPortfolio: () => Promise.resolve({ success: true, data: [] }) },
+}));
+vi.mock('@/features/overview/components/OverviewSummary', () => ({
   default: () => <div data-testid="summary-stats" />,
 }));
+vi.mock('@/design/InsightList', () => ({ InsightList: () => null }));
 vi.mock('@/features/overview/components/NetWorthTrendChart', () => ({
   default: () => <div data-testid="net-worth-trend" />,
   NET_WORTH_CHART_HEIGHT: 280,
 }));
-vi.mock('@/features/overview/components/AllocationCharts', () => ({ default: () => null }));
-vi.mock('@/features/overview/components/PerformanceCharts', () => ({ default: () => null }));
-vi.mock('@/features/overview/components/TopHoldingsChart', () => ({ default: () => null }));
 vi.mock('@/features/overview/components/ExportButtons', () => ({ default: () => null }));
 vi.mock('@/contexts/useCurrency', () => ({
-  useCurrency: () => ({ defaultCurrency: 'INR' }),
+  useCurrency: () => ({ defaultCurrency: 'INR', convertAmount: (amount: number) => amount }),
 }));
 vi.mock('@/components/ui/CurrencySwitch', () => ({
   default: () => <div data-testid="currency-switch" />,
