@@ -6,7 +6,12 @@ import { Button } from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { AppIcon } from '@/design/Icons';
-import type { SpendingCategory, SpendingSource } from '@/features/spending/contract';
+import type {
+  CategoryKey,
+  CustomCategory,
+  SpendingSource,
+} from '@/features/spending/contract';
+import { ApiError } from '@/lib/api/errors';
 import { RecentTransactions } from '@/features/spending/RecentTransactions';
 import { browserTimeZone, formatAgo, formatMoney } from '@/features/spending/format';
 import { hasSpendingData } from '@/features/spending/freshness';
@@ -38,6 +43,50 @@ import { spendingPeriodService } from '@/services/spendingPeriod';
 import { useSpendingSummary } from '@/features/spending/useSpendingSummary';
 import { spendingService } from '@/services/spending';
 import { formatCurrencyCode } from '@/utils/labels';
+
+/** User-facing text for a failed "New category". */
+function createCategoryError(error: unknown, label: string): string {
+  if (error instanceof ApiError && error.status === 409) return `"${label}" already exists.`;
+  if (error instanceof ApiError && error.status === 400) {
+    return 'Use 1 to 40 characters with at least one letter or digit (limit 50 categories).';
+  }
+  return `Couldn't add "${label}". Try again.`;
+}
+
+/** The user's own categories with a Remove button each. */
+function CustomCategoryList({
+  categories,
+  onRemove,
+}: {
+  categories: readonly CustomCategory[];
+  onRemove: (category: CustomCategory) => Promise<void>;
+}) {
+  const [removing, setRemoving] = useState<string | null>(null);
+  if (categories.length === 0) return null;
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-cp-muted" data-testid="custom-categories">
+      <span>Your categories:</span>
+      {categories.map((c) => (
+        <span key={c.key} className="inline-flex items-center gap-1 rounded border border-cp-border px-2 py-0.5 text-cp-text">
+          {c.label}
+          <button
+            type="button"
+            aria-label={`Remove category ${c.label}`}
+            title="Remove. Its purchases go back to automatic categories."
+            disabled={removing !== null}
+            onClick={() => {
+              setRemoving(c.key);
+              void onRemove(c).finally(() => setRemoving(null));
+            }}
+            className="text-cp-muted hover:text-cp-loss disabled:opacity-50"
+          >
+            ×
+          </button>
+        </span>
+      ))}
+    </div>
+  );
+}
 
 function sourceLine(source: SpendingSource, now: number): string {
   if (source.status === 'login_required') return `${source.institution} (Plaid): reconnect needed`;
@@ -102,9 +151,51 @@ export default function SpendingPage() {
     }
   };
 
-  const handleCategoryChange = async (merchant: string, category: SpendingCategory) => {
+  const [categoryMessage, setCategoryMessage] = useState<string | null>(null);
+  const [recategorizing, setRecategorizing] = useState(false);
+
+  const handleCategoryChange = async (merchant: string, category: CategoryKey) => {
     await spendingService.setMerchantCategory(merchant, category);
     await refetch();
+  };
+
+  const handleCreateCategory = async (label: string): Promise<CustomCategory> => {
+    try {
+      return await spendingService.createCategory(label);
+    } catch (error) {
+      throw new Error(createCategoryError(error, label));
+    }
+  };
+
+  const handleRemoveCategory = async (category: CustomCategory) => {
+    setCategoryMessage(null);
+    try {
+      const res = await spendingService.deleteCategory(category.key);
+      setCategoryMessage(
+        `Removed ${category.label}. ${res.moved} ${res.moved === 1 ? 'purchase went' : 'purchases went'} back to automatic categories.`,
+      );
+      await refetch();
+    } catch {
+      setCategoryMessage(`Couldn't remove ${category.label}. Try again.`);
+    }
+  };
+
+  const handleRecategorize = async () => {
+    setRecategorizing(true);
+    setCategoryMessage(null);
+    try {
+      const res = await spendingService.recategorize();
+      setCategoryMessage(
+        res.updated === 0
+          ? 'Categories are up to date.'
+          : `Updated ${res.updated} ${res.updated === 1 ? 'purchase' : 'purchases'}.`,
+      );
+      await refetch();
+    } catch {
+      setCategoryMessage("Couldn't re-run categories. Try again.");
+    } finally {
+      setRecategorizing(false);
+    }
   };
 
   const actions = (
@@ -156,6 +247,7 @@ export default function SpendingPage() {
     category,
     focus,
     categoryLabel: visuals.label,
+    selectableCategories: summary?.customCategories,
   });
 
   const flagActions: FlagActions = {
@@ -410,13 +502,33 @@ export default function SpendingPage() {
               rangeLabel={view.period ? formatRange(view.period.from, view.period.to) : null}
               partialNote={partialNote}
             >
-              <p className="-mt-2 mb-3 text-xs text-cp-muted">
-                Changing a category applies to every purchase from that merchant.
-              </p>
+              <div className="-mt-2 mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-cp-muted">
+                <p>Changing a category applies to every purchase from that merchant, now and later.</p>
+                <button
+                  type="button"
+                  onClick={() => void handleRecategorize()}
+                  disabled={recategorizing}
+                  title="Re-check purchases you haven't categorized yourself against the latest rules"
+                  className="inline-flex min-h-10 items-center font-medium text-cp-accent hover:opacity-80 disabled:opacity-50 md:min-h-0"
+                >
+                  {recategorizing ? 'Re-running…' : 'Re-run auto categories'}
+                </button>
+              </div>
+              {categoryMessage ? (
+                <p className="mb-3 text-xs text-cp-muted" role="status">
+                  {categoryMessage}
+                </p>
+              ) : null}
               <RecentTransactions
                 transactions={list.rows}
                 currency={summary.currency}
                 onCategoryChange={handleCategoryChange}
+                customCategories={summary.customCategories}
+                onCreateCategory={handleCreateCategory}
+              />
+              <CustomCategoryList
+                categories={summary.customCategories ?? []}
+                onRemove={handleRemoveCategory}
               />
             </PurchasesFrame>
 

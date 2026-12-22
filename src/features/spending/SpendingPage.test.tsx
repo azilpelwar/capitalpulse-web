@@ -7,6 +7,9 @@ const getSpendingSummary = vi.fn();
 const setMerchantCategory = vi.fn();
 const syncSpendingTransactions = vi.fn();
 const listWidgetTokens = vi.fn().mockResolvedValue({ tokens: [] });
+const createCategory = vi.fn();
+const deleteCategory = vi.fn();
+const recategorize = vi.fn();
 
 vi.mock('@/services/spending', () => ({
   spendingService: {
@@ -14,6 +17,9 @@ vi.mock('@/services/spending', () => ({
     setMerchantCategory: (...a: unknown[]) => setMerchantCategory(...a),
     syncSpendingTransactions: (...a: unknown[]) => syncSpendingTransactions(...a),
     listWidgetTokens: (...a: unknown[]) => listWidgetTokens(...a),
+    createCategory: (...a: unknown[]) => createCategory(...a),
+    deleteCategory: (...a: unknown[]) => deleteCategory(...a),
+    recategorize: (...a: unknown[]) => recategorize(...a),
     createWidgetToken: vi.fn(),
     revokeWidgetToken: vi.fn(),
     createSpendingLinkToken: vi.fn(),
@@ -36,6 +42,7 @@ vi.mock('@/services/spendingPeriod', () => {
 });
 
 import SpendingPage from '@/features/spending/SpendingPage';
+import { ApiError } from '@/lib/api/errors';
 
 function renderPage() {
   return render(
@@ -121,6 +128,55 @@ describe('SpendingPage', () => {
       target: { value: 'groceries' },
     });
     await waitFor(() => expect(setMerchantCategory).toHaveBeenCalledWith('Sample Cafe', 'groceries'));
+    await waitFor(() => expect(getSpendingSummary).toHaveBeenCalledTimes(2));
+  });
+
+  it('adds a custom category from the dropdown and labels it in the chart', async () => {
+    const custom = { key: 'c_car_wash', label: 'Car wash' };
+    const base = makeSummary();
+    getSpendingSummary.mockResolvedValueOnce(base).mockResolvedValue({
+      ...base,
+      customCategories: [custom],
+      byCategory: [{ category: 'c_car_wash', total: 12, count: 1 }, ...base.byCategory],
+    });
+    createCategory.mockResolvedValue(custom);
+    setMerchantCategory.mockResolvedValue({ updated: 1 });
+    renderPage();
+
+    fireEvent.change(await screen.findByLabelText('Category for Sample Cafe'), { target: { value: '__new__' } });
+    fireEvent.change(screen.getByLabelText('New category name'), { target: { value: 'Car wash' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add and use' }));
+    await waitFor(() => expect(createCategory).toHaveBeenCalledWith('Car wash'));
+    await waitFor(() => expect(setMerchantCategory).toHaveBeenCalledWith('Sample Cafe', 'c_car_wash'));
+    expect(await screen.findByTestId('category-row-c_car_wash')).toHaveTextContent('Car wash');
+    expect(screen.getByTestId('custom-categories')).toHaveTextContent('Car wash');
+  });
+
+  it('says when a new category name already exists', async () => {
+    getSpendingSummary.mockResolvedValue(makeSummary());
+    createCategory.mockRejectedValue(new ApiError('x', { status: 409 }));
+    renderPage();
+    fireEvent.change(await screen.findByLabelText('Category for Sample Cafe'), { target: { value: '__new__' } });
+    fireEvent.change(screen.getByLabelText('New category name'), { target: { value: 'Dining' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add and use' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('"Dining" already exists.');
+  });
+
+  it('removes a custom category and refetches', async () => {
+    getSpendingSummary.mockResolvedValue({ ...makeSummary(), customCategories: [{ key: 'c_kids', label: 'Kids' }] });
+    deleteCategory.mockResolvedValue({ deleted: true, moved: 2 });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove category Kids' }));
+    await waitFor(() => expect(deleteCategory).toHaveBeenCalledWith('c_kids'));
+    expect(await screen.findByText(/Removed Kids\. 2 purchases went back/)).toBeInTheDocument();
+  });
+
+  it('re-runs automatic categories', async () => {
+    getSpendingSummary.mockResolvedValue(makeSummary());
+    recategorize.mockResolvedValue({ updated: 4 });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Re-run auto categories' }));
+    expect(await screen.findByText('Updated 4 purchases.')).toBeInTheDocument();
     await waitFor(() => expect(getSpendingSummary).toHaveBeenCalledTimes(2));
   });
 

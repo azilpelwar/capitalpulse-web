@@ -5,8 +5,9 @@ import { ConnectionRow } from '@/features/connections/ConnectionTable';
 import { friendlyError } from './friendlyError';
 import { gmailService } from '@/services/gmail';
 import { BankPicker } from './BankPicker';
+import { MapEmailPanel } from './MapEmailPanel';
 import type { GmailReview, GmailReviewGroup, GmailSelection, GmailStatus } from './contract';
-import { selectionIsEmpty } from './contract';
+import { gmailMessageUrl, selectionIsEmpty } from './contract';
 
 interface GmailSpendingCardProps {
   /** Bumped by the page to reload (after Refresh or a new connection). */
@@ -50,6 +51,7 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
   const [saving, setSaving] = useState(false);
   const [review, setReview] = useState<GmailReview | null>(null);
   const [busyGroup, setBusyGroup] = useState<string | null>(null);
+  const [mappingGroup, setMappingGroup] = useState<string | null>(null);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const [deleteData, setDeleteData] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
@@ -139,6 +141,17 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
       setReview(await gmailService.getGmailReview());
     }, "Couldn't load emails to review.");
 
+  const onMapped = async (group: GmailReviewGroup, r: { parsed: number; remaining: number }) => {
+    const key = groupKey(group);
+    setMappingGroup(null);
+    setReview((rv) => (rv ? { total: Math.max(0, rv.total - r.parsed), groups: rv.groups.filter((g) => groupKey(g) !== key) } : rv));
+    setNotice(
+      `Read ${r.parsed} email(s) as transactions. Later emails like these are read automatically.` +
+        (r.remaining > 0 ? ` ${r.remaining} more will be read on the next check.` : ''),
+    );
+    await load();
+  };
+
   const clearGroup = (group: GmailReviewGroup, remember: boolean) =>
     run(async () => {
       const key = groupKey(group);
@@ -199,6 +212,17 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
         </div>
       ) : null}
 
+      {(status.drift ?? []).length > 0 ? (
+        <div className="mb-4 rounded-cp border border-cp-border bg-cp-canvas p-3" role="note" aria-label="Alert format changed">
+          {(status.drift ?? []).map((d) => (
+            <p key={d.sender} className="text-sm text-cp-loss">
+              {d.bankName ?? d.sender} alerts may have changed format: {d.unmatchedRecent} recent email(s) couldn't be
+              read. Open the review list and choose "It's a transaction" on one to teach CapitalPulse the new layout.
+            </p>
+          ))}
+        </div>
+      ) : null}
+
       <dl className="space-y-1 text-sm">
         <div className="flex gap-2">
           <dt className="text-cp-muted">Banks:</dt>
@@ -237,9 +261,10 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
             </button>
           </div>
           <p className="mb-2 text-xs leading-relaxed text-cp-muted">
-            These came from your banks but aren't transactions CapitalPulse can read. They're grouped by sender and
-            subject. Payments, transfers and deposits are read automatically, so most groups here are notices.
-            Ignore a group to clear it and skip future emails like it.
+            These came from your banks but CapitalPulse couldn't read them. They're grouped by sender and subject.
+            Open one in Gmail to check it. If it's a real transaction, choose It's a transaction and pick the amount,
+            date and card once: the group and later emails like it are then read automatically. Always ignore clears
+            the group and skips future emails like it; Dismiss these clears only the ones here now.
           </p>
           {review.groups.length === 0 ? (
             <p className="text-sm text-cp-muted">Nothing to review.</p>
@@ -258,6 +283,17 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
                       {suggestIgnore ? ' · looks like a notice, not a transaction' : ''}
                     </p>
                     <div className="mt-1.5 flex flex-wrap gap-2">
+                      {group.latestId && !suggestIgnore ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => setMappingGroup(mappingGroup === key ? null : key)}
+                          aria-label={`Read emails like ${group.sample || 'this'}`}
+                        >
+                          It's a transaction
+                        </Button>
+                      ) : null}
                       <Button
                         type="button"
                         size="sm"
@@ -278,7 +314,25 @@ export function GmailSpendingCard({ refreshTrigger, onReconnect }: GmailSpending
                       >
                         Dismiss these
                       </Button>
+                      {group.latestId ? (
+                        <a
+                          href={gmailMessageUrl(group.latestId, status.email)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="self-center text-xs text-cp-accent underline underline-offset-2"
+                          aria-label={`Open the newest ${group.sample || 'email'} in Gmail`}
+                        >
+                          Open in Gmail
+                        </a>
+                      ) : null}
                     </div>
+                    {mappingGroup === key && group.latestId ? (
+                      <MapEmailPanel
+                        messageId={group.latestId}
+                        onClose={() => setMappingGroup(null)}
+                        onSaved={(r) => void onMapped(group, r)}
+                      />
+                    ) : null}
                   </li>
                 );
               })}

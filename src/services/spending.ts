@@ -5,10 +5,13 @@
 import { apiRequest } from '@/lib/api/client';
 import {
   WIDGET_TOKEN_HEADER,
+  type CategoryKey,
+  type CreateCategoryResponse,
   type CreatedWidgetToken,
+  type DeleteCategoryResponse,
+  type RecategorizeResponse,
   type MerchantCategoryResponse,
   type RevokeWidgetTokenResponse,
-  type SpendingCategory,
   type SpendingLinkTokenResponse,
   type SpendingSummary,
   type SpendingSyncResponse,
@@ -35,7 +38,7 @@ export async function getSpendingSummary(
 
 export async function setMerchantCategory(
   merchant: string,
-  category: SpendingCategory,
+  category: CategoryKey,
 ): Promise<MerchantCategoryResponse> {
   const res = await apiRequest<MerchantCategoryResponse>('/spending/merchant-category', {
     method: 'PUT',
@@ -43,6 +46,34 @@ export async function setMerchantCategory(
     fallbackMessage: 'Failed to update category',
   });
   return required(res, 'Failed to update category');
+}
+
+/** Add a custom category. Rejects with the server's message on 400 / 409. */
+export async function createCategory(label: string): Promise<CreateCategoryResponse> {
+  const res = await apiRequest<CreateCategoryResponse>('/spending/categories', {
+    method: 'POST',
+    body: { label },
+    fallbackMessage: 'Failed to add category',
+  });
+  return required(res, 'Failed to add category');
+}
+
+/** Remove a custom category; its purchases go back to automatic categories. */
+export async function deleteCategory(key: string): Promise<DeleteCategoryResponse> {
+  const res = await apiRequest<DeleteCategoryResponse>(`/spending/categories/${encodeURIComponent(key)}`, {
+    method: 'DELETE',
+    fallbackMessage: 'Failed to remove category',
+  });
+  return required(res, 'Failed to remove category');
+}
+
+/** Re-run automatic categories on purchases you haven't set yourself. */
+export async function recategorize(): Promise<RecategorizeResponse> {
+  const res = await apiRequest<RecategorizeResponse>('/spending/recategorize', {
+    method: 'POST',
+    fallbackMessage: 'Failed to re-run categories',
+  });
+  return required(res, 'Failed to re-run categories');
 }
 
 export async function createWidgetToken(label: string): Promise<CreatedWidgetToken> {
@@ -116,6 +147,9 @@ export async function getWidgetSummary(
 export const spendingService = {
   getSpendingSummary,
   setMerchantCategory,
+  createCategory,
+  deleteCategory,
+  recategorize,
   createWidgetToken,
   listWidgetTokens,
   revokeWidgetToken,
