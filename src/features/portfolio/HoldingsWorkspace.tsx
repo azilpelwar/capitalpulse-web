@@ -8,7 +8,7 @@ import { SectorIcon } from '@/design/EntityIcon';
 import { AppIcon } from '@/design/Icons';
 import { InsightListView } from '@/design/InsightList';
 import { Pagination } from '@/design/Pagination';
-import { clampPage, pageAfterResize, pageCountOf, pageRange } from '@/design/pagination';
+import { clampPage, pageAfterResize, pageCountOf, pageRange } from '@/design/paginationMath';
 import { visibleInsights } from '@/design/insights';
 import { useDisplayCurrency } from '@/hooks/useDisplayCurrency';
 import { useElementWidth } from '@/hooks/useElementWidth';
