@@ -197,6 +197,12 @@ export interface RecurringResponse {
   upcoming: UpcomingCharge[];
   flags: InsightFlag[];
   savings: SavingsSummary;
+  /**
+   * Series the user marked "Not a subscription", already left out of
+   * `recurring`, `upcoming`, `flags` and `savings` by the server. Absent from
+   * a backend that does not filter them (the page then filters them itself).
+   */
+  hidden?: RecurringSeries[];
   muted: string[];
   customCategories: CustomCategoryLabel[];
 }

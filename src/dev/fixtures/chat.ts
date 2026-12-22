@@ -29,6 +29,19 @@ const memoryMock = createMemoryMockFetch('list');
 /** Hours ago for the sample conversations, so the list shows Today, Earlier this week and Older. */
 const SAMPLE_AGES_HOURS = [0.5, 30, 12 * 24, 40 * 24];
 
+/**
+ * The age of one sample. The newest one must stay inside today, so just after
+ * midnight it is at most half the time since midnight.
+ */
+function sampleAgeHours(index: number): number {
+  const age = SAMPLE_AGES_HOURS[Math.min(index, SAMPLE_AGES_HOURS.length - 1)]!;
+  if (index > 0) return age;
+  const midnight = new Date();
+  midnight.setHours(0, 0, 0, 0);
+  const hoursSinceMidnight = (Date.now() - midnight.getTime()) / (60 * 60 * 1000);
+  return Math.min(age, hoursSinceMidnight / 2);
+}
+
 /** /chat, /chat/confirm, /chart, /conversations... */
 export const chatFixture: FixtureHandler = async ({ input, init, method, path, scenario }) => {
   const response = await chatMockFor(scenario)(input, init);
@@ -38,7 +51,7 @@ export const chatFixture: FixtureHandler = async ({ input, init, method, path, s
     const stale = Date.now() - 24 * 60 * 60 * 1000 * 30;
     const items = (body.items ?? []).map((item, index) =>
       Date.parse(item.updatedAt) < stale
-        ? { ...item, updatedAt: isoTimeAgo(SAMPLE_AGES_HOURS[Math.min(index, SAMPLE_AGES_HOURS.length - 1)]!) }
+        ? { ...item, updatedAt: isoTimeAgo(sampleAgeHours(index)) }
         : item,
     );
     return json({ ...body, items });

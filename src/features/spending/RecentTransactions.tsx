@@ -7,7 +7,7 @@ import {
   isKnownCategory,
 } from '@/features/spending/categories';
 import { formatMoney, formatShortDate } from '@/features/spending/format';
-import { PurchasesEmptyText, TxCategoryIcon, TxDayHeading } from '@/features/spending/PurchaseRowParts';
+import { PurchasesEmptyText, TxCardLabel, TxCategoryIcon, TxDayHeading } from '@/features/spending/PurchaseRowParts';
 
 const SOURCE_LABEL = { plaid: 'Plaid', gmail: 'Email', statement: 'Statement', shortcut: 'Phone' } as const;
 const SOURCE_TITLE = {
@@ -123,7 +123,7 @@ export function RecentTransactions({
                   ) : null}
                 </div>
                 <div className="text-xs text-cp-muted">
-                  {formatShortDate(tx.date)} · {tx.cardLabel}
+                  {formatShortDate(tx.date)} · <TxCardLabel label={tx.cardLabel} />
                   {tx.source !== 'plaid' ? (
                     <span
                       className="ml-2 rounded border border-cp-border px-1 py-px text-[10px] uppercase tracking-[0.06em]"

@@ -1,6 +1,7 @@
 import { AppIcon } from '@/design/Icons';
 import type { HoldingsSummaryData } from '@/features/portfolio/holdingsModel';
-import { percent, signedMoney, wholeMoney, signedPercent, toneClass } from '@/features/portfolio/holdingsFormat';
+import { costUnknownNote, percent, signedMoney, wholeMoney, signedPercent, toneClass } from '@/features/portfolio/holdingsFormat';
+import { COST_UNKNOWN, COST_UNKNOWN_HINT } from '@/features/portfolio/holdingsRowText';
 
 interface HoldingsSummaryProps {
   summary: HoldingsSummaryData;
@@ -31,6 +32,7 @@ export function HoldingsSummary({ summary, totalCount, currency, isLoading = fal
 
   const filtered = summary.count !== totalCount;
   const day = summary.dayChangeBase;
+  const allUnknown = summary.count > 0 && summary.costUnknown >= summary.count;
 
   return (
     <section aria-label="Summary of the holdings shown" className={`grid grid-cols-2 gap-3 ${day === null ? 'lg:grid-cols-[1.4fr_1fr_1fr]' : 'lg:grid-cols-[1.4fr_1fr_1fr_1fr]'}`}>
@@ -61,20 +63,44 @@ export function HoldingsSummary({ summary, totalCount, currency, isLoading = fal
 
       <div className={tile}>
         <div className={label}>{filtered ? 'Gain on these' : 'Gain'}</div>
-        <div className={`mt-1 truncate text-lg font-medium tabular-nums ${toneClass(summary.gainBase)}`}>
-          {signedMoney(summary.gainBase, currency)}
+        {allUnknown ? (
+          <div className="mt-1 truncate text-lg font-medium text-cp-muted" title={COST_UNKNOWN_HINT}>
+            {COST_UNKNOWN}
+          </div>
+        ) : (
+          <div className={`mt-1 truncate text-lg font-medium tabular-nums ${toneClass(summary.gainBase)}`}>
+            {signedMoney(summary.gainBase, currency)}
+          </div>
+        )}
+        <div className={`${sub} !whitespace-normal`} data-testid="holdings-gain-note">
+          {allUnknown
+            ? 'No cost on record for these holdings'
+            : [
+                summary.gainPercent !== null ? `${signedPercent(summary.gainPercent)} over cost` : null,
+                summary.costUnknown > 0 ? costUnknownNote(summary.costUnknown) : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
         </div>
-        <div className={sub}>{signedPercent(summary.gainPercent)} over cost</div>
       </div>
 
       <div className={`${tile} ${day === null ? '' : 'col-span-2 lg:col-span-1'}`} data-testid="holdings-biggest">
         <div className={label}>Biggest position</div>
-        <div className="mt-1 truncate text-lg font-medium text-cp-text tabular-nums">
-          {summary.biggest ? `${summary.biggest.symbol} ${percent(summary.biggest.share)}` : 'None'}
+        <div className="mt-1 flex min-w-0 items-baseline gap-1.5 text-lg font-medium text-cp-text tabular-nums">
+          {summary.biggest ? (
+            <>
+              <span className="min-w-0 truncate" title={summary.biggest.title}>
+                {summary.biggest.title}
+              </span>
+              <span className="shrink-0">{percent(summary.biggest.share)}</span>
+            </>
+          ) : (
+            'None'
+          )}
         </div>
         <div className={sub}>
-          {summary.count > 1
-            ? `Top ${Math.min(5, summary.count)} make up ${percent(summary.topFiveShare)} of everything`
+          {summary.topCount > 1
+            ? `Top ${summary.topCount} make up ${percent(summary.topFiveShare)} of everything`
             : 'Share of everything you hold'}
         </div>
       </div>

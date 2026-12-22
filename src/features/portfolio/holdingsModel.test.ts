@@ -168,8 +168,15 @@ describe('sort and groups', () => {
   it('summarises the rows on screen', () => {
     const summary = summarize(rows);
     expect(summary).toMatchObject({ count: 4, valueBase: 8500, accounts: 4, up: 1, down: 1, flat: 0 });
-    expect(summary.biggest).toEqual({ symbol: 'AAA', share: rows[0]?.share });
+    // AAA sits in two accounts: its share is both together, as on the Overview.
+    expect(summary.biggest?.symbol).toBe('AAA');
+    expect(summary.biggest?.share).toBeCloseTo((5000 / 8500) * 100);
+    expect(summary.topCount).toBe(3);
     expect(summary.topFiveShare).toBeCloseTo(100);
+    // A filtered view keeps shares "of everything".
+    const filtered = summarize(rows.filter((row) => row.symbol !== 'AAA'));
+    expect(filtered.topCount).toBe(2);
+    expect(filtered.topFiveShare).toBeCloseTo((3500 / 8500) * 100);
     expect(summarize([])).toMatchObject({ count: 0, valueBase: 0, biggest: null, dayChangeBase: null });
   });
 });

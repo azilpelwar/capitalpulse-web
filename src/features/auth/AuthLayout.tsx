@@ -41,10 +41,7 @@ export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProp
         </div>
 
         <aside aria-label="What you get inside" className="mx-auto w-full min-w-0 max-w-[520px] lg:max-w-none">
-          <div className="mb-3 flex items-baseline justify-between gap-3">
-            <Eyebrow>What you get inside</Eyebrow>
-            <span className="text-[11px] text-cp-muted">Sample data</span>
-          </div>
+          <Eyebrow className="mb-3">What you get inside</Eyebrow>
           <PreviewCarousel slides={AUTH_SLIDES} label="Product previews" />
           <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-cp-border pt-4">
             <span className="text-xs text-cp-muted">Connects to</span>

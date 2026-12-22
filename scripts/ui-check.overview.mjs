@@ -3,7 +3,7 @@
  * Imported by scripts/ui-check.routes.mjs. Nothing here names a holding: the
  * steps read what is on screen.
  *
- *   npm run ui:check -- --only=overview,overview-sectors,overview-holdings-error,overview-stale,overview-empty --widths=360,430
+ *   npm run ui:check -- --only=overview,overview-many,overview-sectors,overview-holdings-error,overview-stale,overview-empty --widths=360,430
  */
 const HIDE = 'role=button[name="Hide amounts"] >> visible=true';
 const SHOW = 'role=button[name="Show amounts"] >> visible=true';
@@ -116,6 +116,229 @@ async function insightMute({ page, viewport, expect }) {
   );
 }
 
+const act = (viewport, locator) => (viewport.mobile ? locator.tap() : locator.click());
+
+/** A menu that is open sits inside the screen and its rows are touch sized on a phone. */
+async function menuFitsScreen(page, viewport, what) {
+  const menu = await page.getByRole('menu').boundingBox();
+  if (!menu || menu.x < 0 || menu.x + menu.width > viewport.width + 0.5) {
+    throw new Error(`the ${what} menu leaves the screen: ${JSON.stringify(menu)}`);
+  }
+  if (!viewport.mobile) return;
+  for (const item of await page.getByRole('menuitem').all()) {
+    const box = await item.boundingBox();
+    if (!box || box.height < MIN_TOUCH - 0.5) throw new Error(`a ${what} menu row is ${Math.round(box?.height ?? 0)}px tall`);
+  }
+}
+
+/**
+ * Header actions: one row, one primary button, everything else an icon button
+ * with a name. Nothing is lost: both exports and Refresh are reachable at every
+ * width (in one "More actions" menu on a narrow phone), by touch and by keyboard.
+ */
+async function headerActions({ page, viewport, expect }) {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const header = page.locator('header').filter({ has: page.getByRole('heading', { level: 1, name: 'Overview' }) });
+  const controls = header.locator('select, button');
+  const boxes = [];
+  for (const control of await controls.all()) {
+    const box = await control.boundingBox();
+    if (box) boxes.push(box);
+  }
+  if (boxes.length < 3) throw new Error(`expected at least 3 header controls, found ${boxes.length}`);
+  const centres = boxes.map((box) => box.y + box.height / 2);
+  if (Math.max(...centres) - Math.min(...centres) > 6) {
+    throw new Error(`the header actions wrap onto ${new Set(centres.map((c) => Math.round(c / 20))).size} rows at ${viewport.width}px`);
+  }
+  for (const box of boxes) {
+    if (box.height < MIN_TOUCH - 0.5 || box.width < MIN_TOUCH - 0.5) {
+      throw new Error(`a header control is ${Math.round(box.width)}x${Math.round(box.height)}`);
+    }
+  }
+  // Exactly one button with words on it: the primary action.
+  const worded = await header.locator('button').evaluateAll((nodes) => nodes.filter((node) => node.textContent.trim()).map((node) => node.textContent.trim()));
+  if (worded.join('|') !== 'Add holding') throw new Error(`buttons with text in the header: ${worded.join(', ') || 'none'}`);
+
+  const overflow = header.getByRole('button', { name: 'More actions' });
+  const narrow = (await overflow.count()) > 0;
+  const menuButton = narrow ? overflow : header.getByRole('button', { name: 'Export', exact: true });
+  await act(viewport, menuButton);
+  await expect.visible('role=menuitem[name="Export CSV"]');
+  await expect.visible('role=menuitem[name="Export PDF"]');
+  if (narrow) await expect.visible('role=menuitem[name="Refresh"]');
+  else await expect.visible('role=button[name="Refresh"]');
+  await menuFitsScreen(page, viewport, 'header');
+  await page.keyboard.press('Escape');
+  await expect.hidden('role=menu');
+
+  // Keyboard: open with ArrowDown, move, close with Escape, focus returns to the button.
+  await menuButton.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect.visible('role=menu');
+  const focused = () => page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
+  if ((await focused()) !== 'Export CSV') throw new Error(`the first menu row is not focused: "${await focused()}"`);
+  await page.keyboard.press('ArrowDown');
+  if ((await focused()) !== 'Export PDF') throw new Error(`ArrowDown did not move: "${await focused()}"`);
+  await page.keyboard.press('Escape');
+  await expect.hidden('role=menu');
+  const back = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
+  if (back !== (narrow ? 'More actions' : 'Export')) throw new Error(`focus went to "${back}" after Escape`);
+
+  // Refresh reloads the page data and the dashboard comes back.
+  if (narrow) {
+    await act(viewport, menuButton);
+    await act(viewport, page.getByRole('menuitem', { name: 'Refresh' }));
+  } else {
+    await act(viewport, header.getByRole('button', { name: 'Refresh' }));
+  }
+  await expect.visible('[data-testid="overview-headline"]');
+}
+
+/**
+ * Insight cards (the shared InsightCard): the sentence and the links use the
+ * full width of the card, under a title row that holds the icon and controls.
+ * Exported for the other pages' checks.
+ */
+export async function insightCardsUseFullWidth({ page }) {
+  const problems = await page.evaluate(() => {
+    const found = [];
+    for (const card of document.querySelectorAll('article[aria-labelledby]')) {
+      const sentence = card.querySelector('p');
+      const title = card.querySelector('h3');
+      if (!sentence || !title) continue;
+      const style = getComputedStyle(card);
+      const inner = card.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const width = sentence.getBoundingClientRect().width;
+      if (width < inner - 1) found.push(`"${title.textContent.trim().slice(0, 30)}": sentence ${Math.round(width)}px of ${Math.round(inner)}px`);
+      if (sentence.getBoundingClientRect().top < title.getBoundingClientRect().bottom - 1) {
+        found.push(`"${title.textContent.trim().slice(0, 30)}": the sentence is beside the title, not under it`);
+      }
+      for (const button of card.querySelectorAll('button[aria-label]')) {
+        const box = button.getBoundingClientRect();
+        if (Math.abs(box.top + box.height / 2 - (title.getBoundingClientRect().top + 14)) > 16) {
+          found.push(`"${title.textContent.trim().slice(0, 30)}": ${button.getAttribute('aria-label')} is not on the title row`);
+        }
+      }
+    }
+    return found;
+  });
+  if (problems.length > 0) throw new Error(`insight cards do not use the full width: ${problems.join('; ')}`);
+}
+
+/** No raw machine key (snake case, or an all lower-case name) is printed as a group label. */
+async function noRawKeysInLabels({ page }) {
+  const raw = await page.evaluate(() => {
+    const found = [];
+    const cards = [...document.querySelectorAll('section[aria-label="Where the money sits"] li, section[aria-label="Where the gain comes from"] li')];
+    for (const row of cards) {
+      const label = row.querySelector('span.truncate')?.textContent?.trim() ?? '';
+      if (/_/.test(label) || /^[a-z]/.test(label)) found.push(label);
+    }
+    return found;
+  });
+  if (raw.length > 0) throw new Error(`raw keys shown as labels: ${raw.join(', ')}`);
+}
+
+/**
+ * Holdings map with many holdings: plenty of boxes, none of them a "+N more"
+ * box, no box that swallows the map, a summary line whose numbers add up with
+ * the Holdings tile, and a link to the full list.
+ */
+async function mapWithManyHoldings({ page, viewport }) {
+  const card = page.getByRole('region', { name: 'Holdings map' });
+  await card.scrollIntoViewIfNeeded();
+  await card.locator('[data-tile]').first().waitFor({ state: 'visible' });
+  const facts = await card.evaluate((node) => {
+    const map = node.querySelector('[role="group"]').getBoundingClientRect();
+    const tiles = [...node.querySelectorAll('[data-tile]')].map((tile) => {
+      const box = tile.getBoundingClientRect();
+      return { id: tile.getAttribute('data-tile'), area: box.width * box.height, label: tile.textContent.trim(), clipped: [...tile.querySelectorAll('span.truncate')].some((s) => s.scrollWidth > s.clientWidth + 1 && tile.offsetWidth < 96) };
+    });
+    return { mapArea: map.width * map.height, tiles, summary: node.querySelector('[data-testid="map-summary"]')?.textContent ?? '' };
+  });
+  const least = viewport.mobile ? 12 : 24;
+  if (facts.tiles.length < least) throw new Error(`the map draws only ${facts.tiles.length} boxes at ${viewport.width}px`);
+  if (facts.tiles.some((tile) => /more$/.test(tile.label) || tile.id === '__more__')) throw new Error('the map still has a "+N more" box');
+  const largest = Math.max(...facts.tiles.map((tile) => tile.area));
+  if (largest > facts.mapArea * 0.35) throw new Error(`one box is ${Math.round((largest / facts.mapArea) * 100)}% of the map`);
+  const clipped = facts.tiles.filter((tile) => tile.clipped);
+  if (clipped.length > 0) throw new Error(`small boxes with a clipped label: ${clipped.map((tile) => tile.id).join(', ')}`);
+
+  const match = facts.summary.match(/The (\d+) largest of (\d+) securities are drawn\. The other (\d+) (?:is|are) ([\d.<]+%) of your investments.*held as (\d+) holdings.*See all (\d+) holdings/);
+  if (!match) throw new Error(`the map summary does not read as expected: "${facts.summary}"`);
+  const [, drawn, securities, others, , holdings, linked] = match.map(Number);
+  if (drawn !== facts.tiles.length) throw new Error(`the summary says ${drawn} boxes, the map has ${facts.tiles.length}`);
+  if (drawn + others !== securities) throw new Error(`${drawn} + ${others} is not ${securities}`);
+  if (holdings !== linked) throw new Error(`the summary says ${holdings} holdings, the link ${linked}`);
+  const tile = (await page.getByRole('region', { name: 'Holdings', exact: true }).locator('p').first().textContent())?.trim();
+  if (Number(tile) !== holdings) throw new Error(`the Holdings tile says ${tile}, the map ${holdings}`);
+  const note = (await page.getByRole('region', { name: 'Holdings', exact: true }).textContent()) ?? '';
+  if (!note.includes(`${securities} securities`)) throw new Error(`the Holdings tile does not say ${securities} securities: "${note}"`);
+}
+
+/** A small box has no label; its tooltip names it. */
+async function smallTileHasTooltip({ page, viewport, expect, shot }) {
+  const tiles = page.getByRole('region', { name: 'Holdings map' }).locator('[data-tile]');
+  const count = await tiles.count();
+  const tile = tiles.nth(count - 1);
+  await tile.scrollIntoViewIfNeeded();
+  if (viewport.mobile) await tile.tap();
+  else await tile.hover();
+  await expect.visible('role=tooltip >> visible=true');
+  const tip = page.locator('[role="tooltip"]:visible').last();
+  const text = (await tip.textContent())?.trim() ?? '';
+  if (text.length < 3) throw new Error('the tooltip of a small box is empty');
+  const box = await tip.boundingBox();
+  if (!box || box.x < 0 || box.x + box.width > viewport.width + 0.5) throw new Error(`the tooltip leaves the screen: ${JSON.stringify(box)}`);
+  await shot('map-small-tile');
+}
+
+/**
+ * The numbers Overview and Holdings both print are the same: holdings count,
+ * top 5 share, and how many holdings are down more than 10%.
+ */
+async function pagesAgree({ page }) {
+  const read = async (patterns) => {
+    const text = await page.locator('#root').innerText();
+    return Object.fromEntries(Object.entries(patterns).map(([key, pattern]) => [key, text.match(pattern)?.[1] ?? null]));
+  };
+  const overviewUrl = new URL(page.url());
+  overviewUrl.pathname = '/dev/app/overview';
+  overviewUrl.search = '?scenario=many';
+  await page.goto(overviewUrl.href);
+  await page.locator('[data-testid="overview-headline"]').waitFor({ state: 'visible' });
+  await page.getByRole('region', { name: 'Holdings map' }).locator('[data-tile]').first().waitFor({ state: 'visible' });
+  await page.getByText(/down more than 10%/).first().waitFor({ state: 'visible' });
+  const overview = await read({
+    holdings: /(\d+) holdings · \d+ currenc/,
+    top: /top \d+: ([\d.]+)%/,
+    down: /(\d+) holdings? (?:is|are) down more than 10%/,
+  });
+  const holdingsUrl = new URL(overviewUrl.href);
+  holdingsUrl.pathname = '/dev/app/portfolio';
+  await page.goto(holdingsUrl.href);
+  await page.locator('[data-testid="holdings-biggest"]').waitFor({ state: 'visible' });
+  await page.getByText(/more than 10% below cost/).first().waitFor({ state: 'visible' });
+  const holdings = await read({
+    holdings: /All (\d+) holdings in/,
+    top: /Top \d+ make up ([\d.]+)% of everything/,
+    down: /(\d+) holdings are more than 10% below cost/,
+  });
+  for (const key of ['holdings', 'top', 'down']) {
+    if (overview[key] == null || overview[key] !== holdings[key]) {
+      throw new Error(`Overview and Holdings disagree on ${key}: ${overview[key]} against ${holdings[key]}`);
+    }
+  }
+}
+
+/** The map's link opens the full list. */
+async function mapLinkOpensHoldings({ page, viewport, expect }) {
+  const link = page.getByRole('region', { name: 'Holdings map' }).getByRole('link', { name: /See all \d+ holdings/ });
+  await link.scrollIntoViewIfNeeded();
+  await act(viewport, link);
+  await expect.url(/\/dev\/app\/portfolio/);
+}
+
 /** With amounts hidden, no money is left in the page text (percentages stay). */
 async function noAmountsInText({ page }) {
   const text = await page.locator('main, #root').first().innerText();
@@ -200,6 +423,10 @@ export const OVERVIEW_ROUTES = [
     waitFor: '[data-testid="overview-headline"]',
     steps: [
       touchTargets,
+      headerActions,
+      { screenshot: 'header' },
+      insightCardsUseFullWidth,
+      noRawKeysInLabels,
       // Hide amounts is reachable and masks money everywhere; then restore.
       { tap: HIDE },
       { expectVisible: SHOW },
@@ -239,6 +466,51 @@ export const OVERVIEW_ROUTES = [
       // Bottom bar (phone) / top nav (desktop) navigates.
       { tap: 'role=button[name="Spending"] >> visible=true' },
       { expectUrl: '/dev/app/spending' },
+    ],
+  },
+  {
+    // About 190 invented holdings with a long tail, the same security in several
+    // accounts, raw keys, missing account types and unknown cost.
+    name: 'overview-many',
+    path: '/dev/app/overview?scenario=many',
+    waitFor: '[data-testid="overview-headline"]',
+    steps: [
+      touchTargets,
+      headerActions,
+      insightCardsUseFullWidth,
+      { expectText: 'cost unknown' },
+      // Labels: no raw key, a missing account type explained, hand-entered named as such.
+      noRawKeysInLabels,
+      pick('Split by', 'Institution'),
+      { expectText: 'CDSL' },
+      { expectText: 'Mutual Funds' },
+      noRawKeysInLabels,
+      pick('Split by', 'Account type'),
+      { expectText: 'Other accounts' },
+      { expectText: 'Added by hand' },
+      { expectText: 'account type is not on record' },
+      { expectHidden: 'role=region[name="Where the money sits"] >> text=/^Manual$/' },
+      noRawKeysInLabels,
+      { screenshot: 'account-type' },
+      pick('Split by', 'Sector'),
+      noRawKeysInLabels,
+      // The map.
+      mapWithManyHoldings,
+      mapTileOpensTooltip,
+      smallTileHasTooltip,
+      pick('Colour the map by', 'All time'),
+      { screenshot: 'map-all-time' },
+      // Gain per institution: raw keys humanized, unknown cost left out and said.
+      pick('Group gain by', 'Institution'),
+      noRawKeysInLabels,
+      { expectText: 'no cost on record' },
+      { screenshot: 'gain' },
+      // Hide amounts still masks everything.
+      { tap: HIDE },
+      noAmountsInText,
+      { tap: SHOW },
+      mapLinkOpensHoldings,
+      pagesAgree,
     ],
   },
   {

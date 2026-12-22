@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Logo } from '@/design/Logo';
 import { dataColorVar } from '@/design/dataColors';
+import type { InstitutionLogoLookup } from '@/features/connections/useInstitutionLogos';
 import type { CategoryVisuals } from '@/features/spending/categoryVisualsContext';
 import { formatMoney } from '@/features/spending/format';
 import type { PeriodMerchantTotal } from '@/features/spending/periodContract';
@@ -93,10 +94,12 @@ export function TopMerchants({ merchants, currency, visuals, compareLabel, onSel
 interface CardSplitProps {
   cards: readonly CardTotal[];
   currency: string;
+  /** Logo of the bank or card issuer, by its name or the card's label; the initial shows without one. */
+  institutionLogo?: InstitutionLogoLookup;
 }
 
 /** Spend per card or account. */
-export function CardSplit({ cards, currency }: CardSplitProps) {
+export function CardSplit({ cards, currency, institutionLogo }: CardSplitProps) {
   if (cards.length === 0) {
     return <p className="m-0 text-sm text-cp-muted">No spending in this period.</p>;
   }
@@ -107,7 +110,11 @@ export function CardSplit({ cards, currency }: CardSplitProps) {
         const share = positive > 0 && card.total > 0 ? Math.round((card.total / positive) * 100) : 0;
         return (
           <li key={card.cardId} className="flex min-w-0 items-center gap-3 py-2.5">
-            <Logo name={card.detail || card.label} size="md" />
+            <Logo
+              src={institutionLogo?.(card.detail) ?? institutionLogo?.(card.label)}
+              name={card.detail || card.label}
+              size="md"
+            />
             <span className="min-w-0 flex-1">
               <span className="block text-sm font-medium text-cp-text">{card.label}</span>
               <span className="block text-xs text-cp-muted">

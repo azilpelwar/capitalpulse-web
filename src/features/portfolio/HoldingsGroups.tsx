@@ -6,7 +6,9 @@ import {
   type HoldingGroup,
   type HoldingsSort,
 } from '@/features/portfolio/holdingsModel';
-import { listWords, percent, signedMoney, signedPercent, toneClass, wholeMoney } from '@/features/portfolio/holdingsFormat';
+import { costUnknownNote, listWords, percent, signedMoney, signedPercent, toneClass, wholeMoney } from '@/features/portfolio/holdingsFormat';
+import type { TablePlan } from '@/features/portfolio/holdingsColumns';
+import { COST_UNKNOWN, COST_UNKNOWN_HINT } from '@/features/portfolio/holdingsRowText';
 import {
   HoldingCard,
   HoldingsTableView,
@@ -17,8 +19,8 @@ import {
 interface HoldingsGroupsProps {
   groups: readonly HoldingGroup[];
   layout: 'table' | 'tiles';
-  /** Wide enough for the table; otherwise rows stack. */
-  isWide: boolean;
+  /** Columns of the table, the same for every group. Null: too narrow for a table, rows stack. */
+  plan: TablePlan | null;
   ctx: RowContext;
   sort: HoldingsSort;
   onSort: (sort: HoldingsSort) => void;
@@ -40,7 +42,7 @@ function GroupMark({ group, logoFor, ctx }: { group: HoldingGroup; logoFor: Hold
       />
     );
   }
-  if (group.groupBy === 'type') return <SectorIcon name={group.label} size="lg" />;
+  if (group.groupBy === 'type' || group.groupBy === 'accountType') return <SectorIcon name={group.label} size="lg" />;
   if (group.groupBy === 'currency') {
     return (
       <span
@@ -63,11 +65,31 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
+/** Gain of a group over the holdings whose cost is known; "Cost unknown" when none is. */
+function GroupGain({ group, currency }: { group: HoldingGroup; currency: string }) {
+  if (group.costUnknown >= group.count) {
+    return (
+      <span className="font-normal text-cp-muted" title={COST_UNKNOWN_HINT}>
+        {COST_UNKNOWN}
+      </span>
+    );
+  }
+  return (
+    <span
+      className={toneClass(group.gainBase)}
+      title={group.costUnknown > 0 ? `${costUnknownNote(group.costUnknown)}.` : undefined}
+    >
+      {signedMoney(group.gainBase, currency)}
+      {group.gainPercent !== null && ` (${signedPercent(group.gainPercent)})`}
+    </span>
+  );
+}
+
 /** One card per group: header with the logo or icon and subtotals, then its rows. */
 export function HoldingsGroups({
   groups,
   layout,
-  isWide,
+  plan,
   ctx,
   sort,
   onSort,
@@ -112,6 +134,12 @@ export function HoldingsGroups({
                     {group.groupBy !== 'currency' && group.currencies.length > 0
                       ? ` · ${listWords(group.currencies)}`
                       : ''}
+                    {group.shown && (
+                      <span data-testid="group-shown">
+                        {' '}
+                        · {group.shown.from === group.shown.to ? `row ${group.shown.from}` : `rows ${group.shown.from} to ${group.shown.to}`} on this page
+                      </span>
+                    )}
                   </p>
                 </div>
                 {!single && <span className="lg:hidden">{toggle}</span>}
@@ -124,10 +152,8 @@ export function HoldingsGroups({
                     <TodayChange value={group.dayPercent} />
                   </Stat>
                 )}
-                <Stat label="Gain">
-                  <span className={toneClass(group.gainBase)}>
-                    {signedMoney(group.gainBase, ctx.currency)} ({signedPercent(group.gainPercent)})
-                  </span>
+                <Stat label={group.costUnknown > 0 && group.costUnknown < group.count ? 'Gain where cost is known' : 'Gain'}>
+                  <GroupGain group={group} currency={ctx.currency} />
                 </Stat>
               </dl>
               {!single && <span className="hidden lg:block">{toggle}</span>}
@@ -143,10 +169,11 @@ export function HoldingsGroups({
                       </li>
                     ))}
                   </ul>
-                ) : isWide ? (
+                ) : plan ? (
                   <HoldingsTableView
                     rows={group.rows}
                     ctx={ctx}
+                    plan={plan}
                     sort={sort}
                     onSort={onSort}
                     caption={`${group.label}: ${count}`}

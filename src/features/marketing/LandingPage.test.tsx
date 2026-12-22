@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { AuthContext, type AuthContextValue } from '@/contexts/useAuth';
 import LandingPage from '@/features/marketing/LandingPage';
+import { CONNECTS_TO_MAX } from '@/features/marketing/publicUi';
 import {
   TRADEMARK_NOTE,
   connectsTo,
@@ -11,6 +12,17 @@ import {
   features,
   roadmap,
 } from '@/features/marketing/landingContent';
+
+const { getPublicInstitutions } = vi.hoisted(() => ({ getPublicInstitutions: vi.fn() }));
+vi.mock('@/services/publicInstitutions', () => ({
+  getPublicInstitutions,
+  cachedPublicInstitutions: () => null,
+}));
+
+beforeEach(() => {
+  getPublicInstitutions.mockReset();
+  getPublicInstitutions.mockRejectedValue(new Error('not deployed'));
+});
 
 const SIGNED_OUT: AuthContextValue = { user: null, loading: false, isAuthenticated: false, logout: async () => {} };
 
@@ -52,14 +64,60 @@ describe('LandingPage', () => {
     expect(future).not.toMatch(/broker sync|statement parsing|categorization/i);
   });
 
-  it('lists the institutions as names with an initial, without logo images', () => {
+  it('shows the built-in names with an initial while the list loads and when it cannot load', async () => {
+    let fail: (reason: Error) => void = () => {};
+    getPublicInstitutions.mockReturnValue(new Promise((_resolve, reject) => { fail = reject; }));
     renderPage();
     const row = screen.getByRole('region', { name: 'Connects to' });
-    for (const name of connectsTo) {
-      expect(within(row).getByText(name)).toBeTruthy();
-    }
-    expect(row.querySelectorAll('img')).toHaveLength(0);
+    const expectFallback = () => {
+      for (const name of connectsTo) {
+        expect(within(row).getByText(name)).toBeTruthy();
+      }
+      expect(row.querySelectorAll('img')).toHaveLength(0);
+      expect(row.querySelectorAll('[data-logo="initial"]')).toHaveLength(connectsTo.length);
+      expect(within(row).getByText('and thousands more')).toBeTruthy();
+    };
+    expectFallback();
+    await act(async () => fail(new Error('Not found')));
+    expectFallback();
+  });
+
+  it('keeps the built-in names when the list comes back empty', async () => {
+    getPublicInstitutions.mockResolvedValue([]);
+    renderPage();
+    await act(async () => {});
+    const row = screen.getByRole('region', { name: 'Connects to' });
     expect(row.querySelectorAll('[data-logo="initial"]')).toHaveLength(connectsTo.length);
+  });
+
+  it('shows institution logos from the public list, capped, each next to its name', async () => {
+    const listed = Array.from({ length: CONNECTS_TO_MAX + 3 }, (_, index) => ({
+      name: `Invented Bank ${index + 1}`,
+      logoUrl: index === 1 ? null : `https://logos.example.com/${index + 1}.png`,
+    }));
+    getPublicInstitutions.mockResolvedValue(listed);
+    const { container } = renderPage();
+    const row = screen.getByRole('region', { name: 'Connects to' });
+    await within(row).findByText('Invented Bank 1');
+    const items = within(row).getAllByRole('listitem');
+    expect(items.map((item) => item.getAttribute('title'))).toEqual(
+      listed.slice(0, CONNECTS_TO_MAX).map((item) => item.name),
+    );
+    // Decorative images (empty alt) beside the printed name; a missing logo keeps the initial.
+    const images = Array.from(row.querySelectorAll('img'));
+    expect(images.map((img) => img.getAttribute('src'))).toEqual(
+      listed.slice(0, CONNECTS_TO_MAX).flatMap((item) => (item.logoUrl ? [item.logoUrl] : [])),
+    );
+    for (const img of images) expect(img.getAttribute('alt')).toBe('');
+    expect(row.querySelectorAll('[data-logo="initial"]')).toHaveLength(1);
+    expect(within(row).getByText('and thousands more')).toBeTruthy();
+    // The only images on the homepage are the ones the list named.
+    expect(container.querySelectorAll('img')).toHaveLength(images.length);
+  });
+
+  it('does not label the previews as sample data', () => {
+    const { container } = renderPage();
+    expect(container.textContent ?? '').not.toMatch(/sample (data|figures)/i);
   });
 
   it('carries the trademark note and the logo credit', () => {

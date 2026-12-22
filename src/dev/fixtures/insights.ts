@@ -13,6 +13,9 @@ import { json, type FixtureRequest } from '@/dev/fixtureFetch';
 
 let preferences: InsightPreferences = { dismissed: [], muted: [] };
 
+/** What the other fixtures read, as the backend reads the stored preferences. */
+export const currentInsightPreferences = (): InsightPreferences => preferences;
+
 const ACTIONS: readonly string[] = ['dismiss', 'mute', 'unmute', 'restore'];
 
 let seeded = false;

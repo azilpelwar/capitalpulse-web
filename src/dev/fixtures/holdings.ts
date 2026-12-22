@@ -3,8 +3,9 @@
  * per-holding fields the Holdings page can use.
  *
  *   /dev/app/portfolio                  sectors, asset types, accounts and day changes present
- *   /dev/app/portfolio?scenario=plain   only the fields GET /portfolio sends today
- *                                       (no sector, no asset type): their controls must not appear
+ *   /dev/app/portfolio?scenario=plain   only the fields an older GET /portfolio sends (no sector,
+ *                                       no asset type, no price key) and no sparklines endpoint:
+ *                                       their controls, and the 30-day lines, must not appear
  *   /dev/app/portfolio?scenario=empty   no holdings
  *
  * Everything here is made up.
@@ -12,6 +13,7 @@
 import type { Holding, PortfolioResponse } from '@/types/portfolio';
 import type { FixtureRequest } from '@/dev/fixtureFetch';
 import { HOLDINGS } from '@/dev/fixtures/portfolio';
+import { samplePriceKey } from '@/dev/fixtures/sparklines';
 
 interface Extra {
   sector?: string;
@@ -47,6 +49,8 @@ function withExtras(holding: Holding): Holding {
     accountName: extra.accountName,
     dayChange,
     dayChangePercent: extra.day ?? null,
+    // Key of the holding's 30-day line (`sparklines.ts`); funds have none.
+    priceKey: samplePriceKey(holding),
   };
 }
 
@@ -76,6 +80,7 @@ const PLAIN: Holding[] = RICH.map((holding) => {
   const plain: Holding = { ...holding };
   delete plain.sector;
   delete plain.assetType;
+  delete plain.priceKey;
   return plain;
 });
 

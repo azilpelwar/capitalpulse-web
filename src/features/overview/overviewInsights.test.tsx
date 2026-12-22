@@ -57,7 +57,7 @@ describe('describePortfolioInsight', () => {
     expect(screen.getAllByRole('link', { name: 'See AAA' })[0]).toHaveAttribute('href', '/portfolio?q=AAA');
     expect(screen.getByRole('link', { name: 'See New Sector holdings' })).toHaveAttribute('href', '/portfolio?sector=New+Sector');
     expect(screen.getByRole('link', { name: 'See XYZ holdings' })).toHaveAttribute('href', '/portfolio?currency=XYZ');
-    expect(screen.getByRole('link', { name: 'Review them' })).toHaveAttribute('href', '/portfolio?sort=gain-asc');
+    expect(screen.getByRole('link', { name: 'Review them' })).toHaveAttribute('href', '/portfolio?look=down10');
     expect(screen.getByRole('link', { name: 'Check connections' })).toHaveAttribute('href', '/connections');
     expect(holdingsHref()).toBe('/portfolio');
   });

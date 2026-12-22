@@ -1,11 +1,10 @@
 import type { ReactNode } from 'react';
-import { maskAmount } from '@/design/amountVisibility';
 import { AppIcon } from '@/design/Icons';
 import { Logo } from '@/design/Logo';
 import { SectorIcon } from '@/design/EntityIcon';
 import type { DataColorScale } from '@/design/dataColors';
-import { formatCurrency } from '@/utils/formatters';
 import type { Holding } from '@/types/portfolio';
+import type { HoldingSparkline } from '@/hooks/usePortfolioSparklines';
 import {
   nextSort,
   type GroupBy,
@@ -14,18 +13,52 @@ import {
   type SortColumn,
 } from '@/features/portfolio/holdingsModel';
 import { SectorPicker } from '@/features/portfolio/SectorPicker';
-import { percent, signedMoney, signedPercent, toneClass, wholeMoney } from '@/features/portfolio/holdingsFormat';
+import { percent, toneClass } from '@/features/portfolio/holdingsFormat';
+import { columnCss, LINE_WIDTH, type TableColumn, type TablePlan } from '@/features/portfolio/holdingsColumns';
+import { PriceLine } from '@/features/portfolio/PriceLine';
+import { COST_UNKNOWN, COST_UNKNOWN_HINT, rowTexts } from '@/features/portfolio/holdingsRowText';
 
 export interface RowContext {
   /** Display currency of the `...Base` amounts. */
   currency: string;
   groupBy: GroupBy;
   showToday: boolean;
+  /** False when the 30-day lines cannot be had (older server): their column and cells are left out. */
+  showLine: boolean;
+  /** The 30-day price line of a holding, by its `priceKey`. */
+  lineOf: (priceKey: string | null) => HoldingSparkline;
   sectorScale: DataColorScale;
   onEdit: (holding: Holding) => void;
   onDelete: (symbol: string) => void;
   /** Saves the user's sector for a holding no sector list covers (null clears). */
   onSetSector?: (symbol: string, sector: string | null) => Promise<void>;
+}
+
+/** Gain of one row as two lines, or "Cost unknown" with its explanation. Never a made-up zero. */
+export function GainText({ row, currency, inline = false }: { row: HoldingRow; currency: string; inline?: boolean }) {
+  if (row.gainBase === null) {
+    return (
+      <span className="text-xs text-cp-muted" title={COST_UNKNOWN_HINT} data-cost-unknown>
+        <span className="cursor-help underline decoration-dotted underline-offset-2">{COST_UNKNOWN}</span>
+        <span className="sr-only">. {COST_UNKNOWN_HINT}</span>
+      </span>
+    );
+  }
+  const [amount, rate] = rowTexts(row, currency).gain;
+  if (inline) {
+    return (
+      <span className={toneClass(row.gainBase)}>
+        {amount}
+        {rate && ` (${rate})`}
+      </span>
+    );
+  }
+  return (
+    <span className={toneClass(row.gainBase)}>
+      <span className="block font-medium">{amount}</span>
+      {rate && <span className="block text-xs">{rate}</span>}
+    </span>
+  );
 }
 
 /** A sector the user can set: none from a list, or one they set before. */
@@ -80,7 +113,7 @@ function RowActions({ row, ctx, size }: { row: HoldingRow; ctx: RowContext; size
       <button
         type="button"
         onClick={() => ctx.onEdit(row.holding)}
-        aria-label={`Edit ${row.symbol}`}
+        aria-label={`Edit ${row.title}`}
         title="Edit holding"
         className={`inline-flex ${box} items-center justify-center rounded-cp bg-transparent text-cp-muted transition-colors hover:bg-cp-canvas hover:text-cp-accent`}
       >
@@ -89,7 +122,7 @@ function RowActions({ row, ctx, size }: { row: HoldingRow; ctx: RowContext; size
       <button
         type="button"
         onClick={() => ctx.onDelete(row.symbol)}
-        aria-label={`Delete ${row.symbol}`}
+        aria-label={`Delete ${row.title}`}
         title="Delete holding"
         className={`inline-flex ${box} items-center justify-center rounded-cp bg-transparent text-cp-muted transition-colors hover:bg-cp-canvas hover:text-cp-loss`}
       >
@@ -99,11 +132,37 @@ function RowActions({ row, ctx, size }: { row: HoldingRow; ctx: RowContext; size
   );
 }
 
-/** Second line under the symbol: company, plus the account when rows are not grouped by it. */
-function subtitle(row: HoldingRow, groupBy: GroupBy): string {
-  const name = row.name !== row.symbol ? row.name : '';
-  const account = groupBy === 'account' ? '' : row.account.label;
-  return [name, account].filter(Boolean).join(' · ');
+/**
+ * Who the holding is: logo, headline and one muted line under it.
+ *
+ * The headline is the ticker, or the fund's name when the API's symbol is an
+ * internal code. The second line carries the sector tag, the full name and,
+ * when rows are not grouped by account, the account. A per-row control for
+ * the sector belongs here, in place of (or beside) `SectorTag`.
+ */
+function HoldingIdentity({ row, ctx }: { row: HoldingRow; ctx: RowContext }) {
+  const account = ctx.groupBy === 'account' ? '' : row.account.label;
+  const detail = [row.subtitle, account].filter(Boolean).join(' · ');
+  return (
+    <span className="flex min-w-0 items-center gap-2.5">
+      <Logo src={row.holding.logoUrl} name={row.name} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium text-cp-text" title={row.title}>
+          {row.title}
+        </span>
+        {(row.sector || canSetSector(row, ctx) || detail) && (
+          <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
+            <SectorTag row={row} ctx={ctx} />
+            {detail && (
+              <span className="min-w-0 truncate text-xs text-cp-muted" title={detail}>
+                {detail}
+              </span>
+            )}
+          </span>
+        )}
+      </span>
+    </span>
+  );
 }
 
 /* ------------------------------------------------------------------- table */
@@ -126,12 +185,12 @@ function SortHeader({
     <th
       scope="col"
       aria-sort={active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}
-      className={`px-3 py-0 text-xs font-medium ${align === 'right' ? 'text-right' : 'text-left'}`}
+      className={`overflow-hidden py-0 text-xs font-medium ${align === 'right' ? 'px-2 text-right' : 'px-3 text-left'}`}
     >
       <button
         type="button"
         onClick={() => onSort(nextSort(sort, column))}
-        className={`inline-flex min-h-9 items-center gap-1 bg-transparent font-medium hover:text-cp-text ${
+        className={`inline-flex min-h-9 items-center gap-1 whitespace-nowrap bg-transparent font-medium hover:text-cp-text ${
           active ? 'text-cp-text' : 'text-cp-muted'
         }`}
       >
@@ -150,25 +209,35 @@ function SortHeader({
 interface TableProps {
   rows: readonly HoldingRow[];
   ctx: RowContext;
+  /** Columns and their widths, planned once for every table on the page (`planTable`). */
+  plan: TablePlan;
   sort: HoldingsSort;
   onSort: (sort: HoldingsSort) => void;
   caption: string;
 }
 
-/** Desktop table. Scrolls inside its own box if the column ever gets too narrow. */
-export function HoldingsTableView({ rows, ctx, sort, onSort, caption }: TableProps) {
+const numberCell = 'whitespace-nowrap px-2 py-2.5 text-right tabular-nums';
+const plainHeader = 'px-2 text-xs font-medium text-cp-muted';
+
+/**
+ * Desktop table. Fixed layout with planned widths: each number column is as
+ * wide as its longest value, so cells cannot overlap, and the columns line up
+ * across the groups. If the box is ever narrower than the plan, the table
+ * keeps its width and scrolls inside the box.
+ */
+export function HoldingsTableView({ rows, ctx, plan, sort, onSort, caption }: TableProps) {
+  const has = (column: TableColumn) => plan.columns.includes(column);
   return (
     <div className="relative overflow-x-auto">
-      <table className="w-full min-w-[720px] table-fixed border-collapse text-sm">
+      <table
+        data-holdings-table={plan.density}
+        className="w-full table-fixed border-collapse text-sm tabular-nums"
+        style={{ minWidth: plan.minWidthCss }}
+      >
         <colgroup>
-          <col />
-          <col className="w-[60px]" />
-          <col className="w-[100px]" />
-          {ctx.showToday && <col className="w-[68px]" />}
-          <col className="w-[96px]" />
-          <col className="w-[104px]" />
-          <col className="w-[96px]" />
-          <col className="w-[76px]" />
+          {plan.columns.map((column) => (
+            <col key={column} style={column === 'holding' ? undefined : { width: columnCss(plan.widths[column]) }} />
+          ))}
         </colgroup>
         <caption className="sr-only">{caption}</caption>
         <thead>
@@ -182,7 +251,7 @@ export function HoldingsTableView({ rows, ctx, sort, onSort, caption }: TablePro
             <SortHeader column="price" sort={sort} onSort={onSort}>
               Price
             </SortHeader>
-            {ctx.showToday && (
+            {has('today') && (
               <SortHeader column="today" sort={sort} onSort={onSort}>
                 Today
               </SortHeader>
@@ -190,12 +259,19 @@ export function HoldingsTableView({ rows, ctx, sort, onSort, caption }: TablePro
             <SortHeader column="value" sort={sort} onSort={onSort}>
               Value
             </SortHeader>
-            <th scope="col" className="px-3 text-left text-xs font-medium text-cp-muted">
-              Share of total
-            </th>
+            {has('share') && (
+              <th scope="col" className={`${plainHeader} text-left`}>
+                Share
+              </th>
+            )}
             <SortHeader column="gain" sort={sort} onSort={onSort}>
               Gain
             </SortHeader>
+            {has('line') && (
+              <th scope="col" className={`${plainHeader} whitespace-nowrap text-right`}>
+                30 days
+              </th>
+            )}
             <th scope="col" className="px-2 text-right text-xs font-medium text-cp-muted">
               <span className="sr-only">Actions</span>
             </th>
@@ -203,64 +279,41 @@ export function HoldingsTableView({ rows, ctx, sort, onSort, caption }: TablePro
         </thead>
         <tbody>
           {rows.map((row) => {
-            const { holding } = row;
-            const foreign = row.currency !== ctx.currency;
+            const texts = rowTexts(row, ctx.currency);
             return (
-              <tr key={row.id} className="border-b border-cp-border last:border-b-0 hover:bg-cp-canvas">
+              <tr key={row.id} data-holding-row={row.symbol} className="border-b border-cp-border last:border-b-0 hover:bg-cp-canvas">
                 <th scope="row" className="overflow-hidden px-3 py-2.5 text-left font-normal">
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <Logo src={holding.logoUrl} name={row.name} />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex min-w-0 items-baseline gap-1.5">
-                        <span className="whitespace-nowrap font-medium text-cp-text">{row.symbol}</span>
-                        {row.name !== row.symbol && (
-                          <span className="truncate text-xs text-cp-muted" title={row.name}>
-                            {row.name}
-                          </span>
-                        )}
-                      </span>
-                      {(row.sector || canSetSector(row, ctx) || ctx.groupBy !== 'account') && (
-                        <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
-                          <SectorTag row={row} ctx={ctx} />
-                          {ctx.groupBy !== 'account' && (
-                            <span className="truncate text-xs text-cp-muted" title={row.account.label}>
-                              {row.account.label}
-                            </span>
-                          )}
-                        </span>
-                      )}
-                    </span>
-                  </span>
+                  <HoldingIdentity row={row} ctx={ctx} />
                 </th>
-                <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-cp-text">
-                  {maskAmount(holding.shares.toLocaleString())}
-                </td>
-                <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">
-                  <span className="block text-cp-text">
-                    {holding.currentPrice != null ? formatCurrency(holding.currentPrice, row.currency) : '–'}
-                  </span>
-                  <span className="block text-xs text-cp-muted">
-                    avg {formatCurrency(holding.averagePurchasePrice, row.currency)}
+                <td className={`${numberCell} text-cp-text`}>{texts.qty}</td>
+                <td className={numberCell}>
+                  <span className="block text-cp-text">{texts.price[0]}</span>
+                  <span className="block text-xs text-cp-muted" title={row.costKnown ? undefined : COST_UNKNOWN_HINT}>
+                    {texts.price[1]}
                   </span>
                 </td>
-                {ctx.showToday && (
-                  <td className="whitespace-nowrap px-3 py-2.5 text-right">
+                {has('today') && (
+                  <td className={numberCell}>
                     <TodayChange value={row.dayPercent} />
                   </td>
                 )}
-                <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums">
-                  <span className="block font-medium text-cp-text">{wholeMoney(row.valueBase, ctx.currency)}</span>
-                  {foreign && (
-                    <span className="block text-xs text-cp-muted">{wholeMoney(row.value, row.currency)}</span>
-                  )}
+                <td className={numberCell}>
+                  <span className="block font-medium text-cp-text">{texts.value[0]}</span>
+                  {texts.value[1] && <span className="block text-xs text-cp-muted">{texts.value[1]}</span>}
                 </td>
-                <td className="px-3 py-2.5 text-left text-[13px] text-cp-text">
-                  <ShareBar row={row} scale={ctx.sectorScale} />
+                {has('share') && (
+                  <td className="px-2 py-2.5 text-left text-[13px] text-cp-text">
+                    <ShareBar row={row} scale={ctx.sectorScale} />
+                  </td>
+                )}
+                <td className={numberCell}>
+                  <GainText row={row} currency={ctx.currency} />
                 </td>
-                <td className={`whitespace-nowrap px-3 py-2.5 text-right tabular-nums ${toneClass(row.gainBase)}`}>
-                  <span className="block font-medium">{signedMoney(row.gainBase, ctx.currency)}</span>
-                  <span className="block text-xs">{signedPercent(row.gainPercent)}</span>
-                </td>
+                {has('line') && (
+                  <td className="px-2 py-2.5 text-right">
+                    <PriceLine line={ctx.lineOf(row.priceKey)} width={LINE_WIDTH[plan.density]} className="justify-end align-middle" />
+                  </td>
+                )}
                 <td className="whitespace-nowrap px-2 py-2.5 text-right">
                   <RowActions row={row} ctx={ctx} size="compact" />
                 </td>
@@ -275,70 +328,71 @@ export function HoldingsTableView({ rows, ctx, sort, onSort, caption }: TablePro
 
 /* ------------------------------------------------------- stacked row / tile */
 
+function Fact({ label, children, title }: { label: string; children: ReactNode; title?: string }) {
+  return (
+    <div className="min-w-0" title={title}>
+      <dt className="text-cp-muted">{label}</dt>
+      <dd className="m-0 break-words tabular-nums text-cp-text">{children}</dd>
+    </div>
+  );
+}
+
 /**
  * One holding as a stacked block: the key numbers without a sideways-scrolling
- * grid. Used for every row on a phone and for the Tiles view.
+ * grid. Used for every row on a phone and for the Tiles view. Numbers wrap
+ * onto their own line rather than being cut short.
  */
 export function HoldingCard({ row, ctx, framed = false }: { row: HoldingRow; ctx: RowContext; framed?: boolean }) {
   const { holding } = row;
-  const foreign = row.currency !== ctx.currency;
-  const sub = subtitle(row, ctx.groupBy);
+  const texts = rowTexts(row, ctx.currency);
+  const account = ctx.groupBy === 'account' ? '' : row.account.label;
+  const sub = [row.subtitle, account].filter(Boolean).join(' · ');
   return (
     <div
       data-holding={row.symbol}
-      className={`flex min-w-0 flex-col gap-2 p-4 ${framed ? 'rounded-cp-md border border-cp-border bg-cp-card' : ''}`}
+      className={`flex min-w-0 flex-col gap-2 p-4 ${framed ? 'h-full rounded-cp-md border border-cp-border bg-cp-card' : ''}`}
     >
       <div className="flex min-w-0 items-start gap-3">
         <Logo src={holding.logoUrl} name={row.name} size="lg" />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-            <span className="text-[15px] font-medium text-cp-text">{row.symbol}</span>
+            <span className="min-w-0 break-words text-[15px] font-medium text-cp-text">{row.title}</span>
             <SectorTag row={row} ctx={ctx} />
           </div>
-          {sub && <div className="truncate text-xs text-cp-muted">{sub}</div>}
+          {sub && (
+            <div className="line-clamp-2 break-words text-xs text-cp-muted" title={sub}>
+              {sub}
+            </div>
+          )}
         </div>
         <div className="shrink-0 text-right tabular-nums">
-          <div className="text-[15px] font-medium text-cp-text">{wholeMoney(row.valueBase, ctx.currency)}</div>
-          <div className={`text-xs ${toneClass(row.gainBase)}`}>
-            {signedMoney(row.gainBase, ctx.currency)} ({signedPercent(row.gainPercent)})
+          <div className="text-[15px] font-medium text-cp-text">{texts.value[0]}</div>
+          <div className="text-xs">
+            <GainText row={row} currency={ctx.currency} inline />
           </div>
         </div>
       </div>
 
-      <dl className="m-0 grid grid-cols-3 gap-x-3 gap-y-1 text-xs">
-        <div className="min-w-0">
-          <dt className="text-cp-muted">Qty</dt>
-          <dd className="m-0 truncate tabular-nums text-cp-text">{maskAmount(holding.shares.toLocaleString())}</dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="text-cp-muted">Price</dt>
-          <dd className="m-0 truncate tabular-nums text-cp-text">
-            {holding.currentPrice != null ? formatCurrency(holding.currentPrice, row.currency) : '–'}
-          </dd>
-        </div>
-        <div className="min-w-0">
-          <dt className="text-cp-muted">Avg cost</dt>
-          <dd className="m-0 truncate tabular-nums text-cp-text">
-            {formatCurrency(holding.averagePurchasePrice, row.currency)}
-          </dd>
-        </div>
+      <dl className="m-0 grid gap-x-3 gap-y-1 text-xs [grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr))]">
+        <Fact label="Qty">{texts.qty}</Fact>
+        <Fact label="Price">{texts.price[0]}</Fact>
+        <Fact label="Avg cost" title={row.costKnown ? undefined : COST_UNKNOWN_HINT}>
+          {texts.price[1].replace(/^avg /, '')}
+        </Fact>
         {ctx.showToday && (
-          <div className="min-w-0">
-            <dt className="text-cp-muted">Today</dt>
-            <dd className="m-0">
-              <TodayChange value={row.dayPercent} />
-            </dd>
-          </div>
+          <Fact label="Today">
+            <TodayChange value={row.dayPercent} />
+          </Fact>
         )}
-        {foreign && (
-          <div className="col-span-2 min-w-0">
-            <dt className="text-cp-muted">Value in {row.currency}</dt>
-            <dd className="m-0 truncate tabular-nums text-cp-text">{wholeMoney(row.value, row.currency)}</dd>
-          </div>
+        {texts.value[1] && <Fact label={`Value in ${row.currency}`}>{texts.value[1]}</Fact>}
+        {ctx.showLine && (
+          <Fact label="30 days">
+            <PriceLine line={ctx.lineOf(row.priceKey)} width={64} height={20} withPercent />
+          </Fact>
         )}
       </dl>
 
-      <div className="flex items-center gap-3">
+      <div className="mt-auto flex items-center gap-3">
         <div className="min-w-0 flex-1 text-xs text-cp-text">
           <div className="mb-0.5 text-cp-muted">Share of total</div>
           <ShareBar row={row} scale={ctx.sectorScale} />

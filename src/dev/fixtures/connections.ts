@@ -7,6 +7,7 @@ import type { QuestradeStatus } from '@/features/questrade/contract';
 import type { BrokerStatusResponse, PlaidInstitutionsResponse } from '@/types/broker';
 import { json, type FixtureRequest } from '@/dev/fixtureFetch';
 import { isoTimeAgo } from '@/dev/fixtures/dates';
+import { logo } from '@/dev/fixtures/publicInstitutions';
 
 const institution = (
   row: Partial<ApiInstitution> & Pick<ApiInstitution, 'id' | 'name' | 'group' | 'method'>,
@@ -25,7 +26,8 @@ const institution = (
 });
 
 export const CATALOG: ApiInstitution[] = [
-  institution({ id: 'northgate', name: 'Northgate Bank', group: 'ca-banks', method: 'plaid-spending', aliases: ['northgate visa'] }),
+  // One bank with a logo and one without, so both the image and the initial show where a card or account is listed.
+  institution({ id: 'northgate', name: 'Northgate Bank', group: 'ca-banks', method: 'plaid-spending', aliases: ['northgate visa'], logoUrl: logo('#1f6feb', 'circle') }),
   institution({ id: 'juniper', name: 'Juniper Card Services', group: 'ca-banks', method: 'plaid-spending', statementSteps: ['Sign in on a computer.', 'Open Statements and choose CSV.'] }),
   institution({ id: 'tidewater', name: 'Tidewater Credit Union', group: 'ca-banks', method: 'plaid-spending' }),
   institution({ id: 'saffron', name: 'Saffron National Bank', group: 'in-banks', method: 'alerts', country: 'IN', gmail: true, gmailParser: true }),

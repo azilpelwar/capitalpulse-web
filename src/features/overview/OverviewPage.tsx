@@ -12,6 +12,7 @@ import GainBreakdown from '@/features/overview/components/GainBreakdown';
 import ExportButtons from '@/features/overview/components/ExportButtons';
 import { CardNote, OverviewCard } from '@/features/overview/components/OverviewCard';
 import {
+  buildLots,
   buildPositions,
   buildSplits,
   gainByAccount,
@@ -21,6 +22,7 @@ import {
 import { buildPortfolioInsightFacts } from '@/features/overview/portfolioInsights';
 import { describePortfolioInsight } from '@/features/overview/overviewInsights';
 import { useOverviewHoldings, type OverviewHoldings } from '@/features/overview/useOverviewHoldings';
+import { usePortfolioSparklines } from '@/hooks/usePortfolioSparklines';
 import { InsightList } from '@/design/InsightList';
 import { convertMixedCurrencyTotals } from '@/utils/currencyTotals';
 import { toDateString } from '@/utils/date';
@@ -32,6 +34,9 @@ import { useCurrency } from '@/contexts/useCurrency';
 import { Button } from '@/components/ui/Button';
 import { PageShell } from '@/design/PageShell';
 import { AppIcon } from '@/design/Icons';
+import { ICON_BUTTON_CLASS } from '@/design/ActionMenu';
+import { useInstitutionLogos } from '@/features/connections/useInstitutionLogos';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { GetStarted } from '@/components/onboarding/GetStarted';
 import { getErrorMessage, isAbortError } from '@/lib/api/errors';
 import { fetchAllAnalytics } from '@/services/analytics';
@@ -78,8 +83,8 @@ async function loadOverviewAnalytics(
 const DEFAULT_DESCRIPTION =
   'Your total net worth across every currency, with allocation, movers and your largest holdings';
 
-/** Buttons in the page header: 40px tall on phones (touch), regular from `sm` up. */
-const HEADER_BUTTON = 'min-h-10 sm:min-h-0';
+/** From this width the header has room for Export and Refresh as two icon buttons. */
+const ROOMY_HEADER = '(min-width: 480px)';
 
 const OverviewPage = () => {
   const navigate = useNavigate();
@@ -130,6 +135,8 @@ const OverviewPage = () => {
     (analyticsData?.summary?.holdingsCount === 0 &&
       (analyticsData?.allocation?.cash?.accounts?.length ?? 0) === 0);
   const showDashboard = !isLoading && !isEmpty && analyticsData != null;
+  const canExport = showDashboard && Boolean(analyticsData.allocation);
+  const roomy = useMediaQuery(ROOMY_HEADER);
   const freshness = showDashboard ? buildFreshnessLine(analyticsData.summary, ratesAsOf ?? null) : null;
 
   return (
@@ -137,37 +144,57 @@ const OverviewPage = () => {
       title="Overview"
       description={freshness ?? DEFAULT_DESCRIPTION}
       actions={
+        // One row at every width: currency, the one primary action, then icon buttons.
+        // On a phone, Export and Refresh share one "More actions" menu.
         <>
           <CurrencySwitch
             value={overviewCurrency}
             onChange={setCurrencyOverride}
             label="Overview display currency"
-            className="[&_select]:min-h-10 sm:[&_select]:min-h-0"
+            compact
+            className="[&_select]:min-h-10"
           />
           {showDashboard && (
             <Button
               size="sm"
-              className={HEADER_BUTTON}
+              className="min-h-10 whitespace-nowrap"
               onClick={() => navigate('/portfolio')}
               icon={<AppIcon name="plus" size={16} color="currentColor" />}
             >
               Add holding
             </Button>
           )}
-          {showDashboard && analyticsData.allocation && (
-            <ExportButtons analyticsData={analyticsData} currency={overviewCurrency} />
+          {canExport && (
+            <ExportButtons
+              analyticsData={analyticsData}
+              currency={overviewCurrency}
+              extraItems={
+                roomy
+                  ? undefined
+                  : [
+                      {
+                        id: 'refresh',
+                        label: 'Refresh',
+                        icon: <AppIcon name="sync" size={16} color="currentColor" />,
+                        onSelect: () => void loadAnalytics(),
+                        disabled: isLoading,
+                      },
+                    ]
+              }
+            />
           )}
-          <Button
-            variant="secondary"
-            size="sm"
-            className={HEADER_BUTTON}
-            onClick={() => loadAnalytics()}
-            disabled={isLoading}
-            title="Reload latest holdings, prices, and analytics from the server"
-            icon={<AppIcon name="sync" size={16} className={isLoading ? 'animate-spin' : ''} />}
-          >
-            Refresh
-          </Button>
+          {(roomy || !canExport) && (
+            <button
+              type="button"
+              aria-label="Refresh"
+              title="Refresh: reload the latest holdings, prices and analytics"
+              onClick={() => void loadAnalytics()}
+              disabled={isLoading}
+              className={ICON_BUTTON_CLASS}
+            >
+              <AppIcon name="sync" size={18} color="currentColor" className={isLoading ? 'animate-spin' : ''} />
+            </button>
+          )}
         </>
       }
     >
@@ -229,6 +256,8 @@ interface OverviewDashboardProps {
 function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps) {
   const { convertAmount } = useCurrency();
   const { summary, allocation, performance } = data;
+  // Institution logos come from the connections catalog, as on Holdings.
+  const logoFor = useInstitutionLogos();
 
   const model = useMemo(() => {
     const totals = convertMixedCurrencyTotals({
@@ -244,15 +273,18 @@ function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps)
       : holdings.status === 'error'
         ? positionsFromAnalytics(allocation, performance, totals.totalValue, currency, convertAmount)
         : [];
+    const lots = complete ? buildLots(holdings.holdings, currency, convertAmount) : null;
     return {
       complete,
       positions,
+      lots,
       splits: buildSplits(allocation, complete ? positions : [], currency, convertAmount),
       gainCurrency: gainByCurrency(performance, currency, convertAmount),
       gainAccount: complete ? gainByAccount(holdings.holdings, currency, convertAmount) : [],
       // Insights need the whole portfolio; without it only the freshness rule can speak.
       facts: buildPortfolioInsightFacts({
         positions: complete ? positions : [],
+        lots: lots ?? [],
         displayCurrency: currency,
         summary,
         today: toDateString(new Date()),
@@ -261,9 +293,16 @@ function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps)
   }, [summary, allocation, performance, holdings.status, holdings.holdings, currency, convertAmount]);
 
   // Sentences are written on every render (not memoised) so they follow "hide amounts".
-  const insights = model.facts.map((fact) => describePortfolioInsight(fact, currency));
+  // A fund's name rather than its internal code, wherever a sentence names a holding.
+  const titles = new Map(model.positions.map((position) => [position.symbol, position.title ?? position.symbol]));
+  const insights = model.facts.map((fact) =>
+    describePortfolioInsight(fact, currency, (symbol) => titles.get(symbol) ?? symbol),
+  );
   const hasCash = (allocation?.cash?.accounts?.length ?? 0) > 0;
   const hasPositions = model.positions.length > 0;
+  // One request for every 30-day line on the page; lines are left out when it cannot be had.
+  const sparklines = usePortfolioSparklines(model.complete && hasPositions);
+  const lineOf = sparklines.available ? sparklines.of : undefined;
 
   return (
     <div className="flex flex-col gap-4 sm:gap-5">
@@ -272,6 +311,7 @@ function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps)
         allocation={allocation}
         performance={performance}
         positions={model.positions}
+        lots={model.lots ?? undefined}
         currency={currency}
       />
 
@@ -287,11 +327,13 @@ function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps)
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <AllocationCard splits={model.splits} currency={currency} includesCash={hasCash} />
         {model.complete ? (
-          hasPositions && <HoldingsMap positions={model.positions} currency={currency} />
+          hasPositions && (
+            <HoldingsMap positions={model.positions} currency={currency} holdingsCount={model.lots?.length} />
+          )
         ) : (
           <OverviewCard title="Holdings map">
             {holdings.status === 'loading' ? (
-              <div className="h-[320px] animate-pulse rounded-cp bg-cp-canvas" data-testid="holdings-loading" />
+              <div className="h-[360px] animate-pulse rounded-cp bg-cp-canvas lg:h-[400px]" data-testid="holdings-loading" />
             ) : (
               <CardNote>
                 Could not load your holdings for the map.{' '}
@@ -310,16 +352,22 @@ function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps)
 
       {hasPositions && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <MoversCard positions={model.positions} currency={currency} />
+          <MoversCard positions={model.positions} currency={currency} lineOf={lineOf} />
           <LargestHoldings
             positions={model.positions}
             currency={currency}
-            holdingsCount={summary?.holdingsCount}
+            lineOf={lineOf}
+            holdingsCount={model.lots?.length ?? summary?.holdingsCount}
           />
         </div>
       )}
 
-      <GainBreakdown byCurrency={model.gainCurrency} byAccount={model.gainAccount} currency={currency} />
+      <GainBreakdown
+        byCurrency={model.gainCurrency}
+        byAccount={model.gainAccount}
+        currency={currency}
+        logoFor={logoFor}
+      />
     </div>
   );
 }
