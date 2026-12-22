@@ -188,7 +188,7 @@ describe('SavingsFinder', () => {
       />,
     );
     const hidden = screen.getByTestId('hidden-series');
-    expect(hidden).toHaveTextContent('1 hidden as not a subscription, left out of the totals.');
+    expect(hidden).toHaveTextContent('1 hidden as not a subscription, left out of the totals');
     expect(within(hidden).getByRole('alert')).toHaveTextContent('Could not save that.');
     fireEvent.click(within(hidden).getByRole('button', { name: 'Show Example Cloud Storage again' }));
     expect(onRestoreSeries).toHaveBeenCalledWith(expect.objectContaining({ id: CLOUD_ID }));

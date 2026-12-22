@@ -310,6 +310,32 @@ const SPENDING_STEPS = [
   { expectText: 'Metro Transit' },
   { expectNoText: 'Greenfield Market PENDING' },
   { fill: ['role=searchbox[name="Search purchases"]', ''] },
+
+  // Banks and card issuers carry their logo wherever a card or account is named; one without a logo shows its initial.
+  { scroll: 'role=list[name="Spending by card"]' },
+  { expectVisible: 'role=list[name="Spending by card"] >> [data-logo="image"]' },
+  { expectVisible: 'role=list[name="Spending by card"] >> [data-logo="initial"]' },
+  { screenshot: 'by-card-logos' },
+  { expectVisible: 'role=list[name="Data sources"] >> [data-logo="image"]' },
+  { scroll: '[data-testid="purchases"]' },
+  async function purchaseRowsShowTheCardLogoInsideTheRow({ page }) {
+    const cards = page.locator('[data-testid="purchase-card"]');
+    if ((await cards.count()) === 0) throw new Error('no purchase row names its card');
+    if ((await page.locator('[data-testid="purchase-card"] [data-logo="image"]').count()) === 0) {
+      throw new Error('no purchase row shows a bank logo');
+    }
+    const viewport = page.viewportSize();
+    const box = await cards.first().boundingBox();
+    if (box && viewport && box.x + box.width > viewport.width + 1) throw new Error('the card label runs off the screen');
+  },
+
+  // The count under the list is a count, not a sentence: no full stop after it.
+  { scroll: '[data-testid="purchases-shown"]' },
+  async function purchasesCountHasNoFullStop({ page }) {
+    const text = (await page.locator('[data-testid="purchases-shown"]').innerText()).trim();
+    if (!/^Showing \d+ of \d+$/.test(text)) throw new Error(`purchases count reads "${text}"`);
+  },
+  { screenshot: 'purchases-count' },
   { scroll: 'bottom' },
   async function lastControlIsReachable({ page }) {
     const more = page.getByRole('button', { name: 'Show more' });

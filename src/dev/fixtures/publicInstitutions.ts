@@ -10,7 +10,7 @@
 import { json, type FixtureRequest } from '@/dev/fixtureFetch';
 
 /** Tiny inline SVG logo: a coloured shape, no text, no network. */
-function logo(colour: string, shape: 'circle' | 'square' | 'diamond'): string {
+export function logo(colour: string, shape: 'circle' | 'square' | 'diamond'): string {
   const shapes = {
     circle: `<circle cx="16" cy="16" r="11" fill="${colour}"/>`,
     square: `<rect x="6" y="6" width="20" height="20" rx="4" fill="${colour}"/>`,

@@ -19,10 +19,13 @@ import type {
   SpendingPeriod,
 } from '@/features/spending/periodContract';
 import { json, type FixtureRequest } from '@/dev/fixtureFetch';
+import { withoutHiddenSeries } from '@/features/spending/spendingInsights';
 import { isoDate, isoDaysAgo, noise } from '@/dev/fixtures/dates';
+import { currentInsightPreferences } from '@/dev/fixtures/insights';
 
-const CARD_A = { id: 'card-a', label: 'Northgate Cashback Visa ••4410' };
-const CARD_B = { id: 'card-b', label: 'Juniper Rewards Mastercard ••8821' };
+// As the backend labels a card: the institution and the last four digits.
+const CARD_A = { id: 'card-a', label: 'Northgate Bank ••4410' };
+const CARD_B = { id: 'card-b', label: 'Juniper Card Services ••8821' };
 const HISTORY_DAYS = 420;
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -520,7 +523,10 @@ function buildRecurring(empty: boolean): RecurringResponse {
 /** GET /spending/recurring */
 export function spendingRecurringFixture({ scenario }: FixtureRequest): RecurringResponse | Response {
   if (scenario === 'legacy') return notDeployed();
-  return buildRecurring(scenario === 'empty');
+  // As the backend does: a series marked "not a subscription" leaves the lists
+  // and the totals and is returned in `hidden`.
+  const { data, hidden } = withoutHiddenSeries(buildRecurring(scenario === 'empty'), currentInsightPreferences().dismissed);
+  return { ...data, hidden };
 }
 
 /** POST /spending/recurring/cancel-plan */

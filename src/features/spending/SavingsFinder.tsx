@@ -317,7 +317,7 @@ export function SavingsFinder({
         {hiddenSeries.length > 0 ? (
           <>
             <p className="m-0" role="status">
-              {hiddenSeries.length} hidden as not a subscription, left out of the totals.
+              {hiddenSeries.length} hidden as not a subscription, left out of the totals
             </p>
             <ul className="m-0 flex list-none flex-wrap gap-x-5 p-0" aria-label="Hidden as not a subscription">
               {hiddenSeries.map((series) => (
