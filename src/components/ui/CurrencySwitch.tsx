@@ -10,10 +10,12 @@ interface CurrencySwitchProps {
   onChange: (c: CurrencyCode) => void;
   /** Accessible name; says which view the switch changes. */
   label?: string;
+  /** Just the select, no leading icon: for a busy header row. */
+  compact?: boolean;
 }
 
 /** Per-page currency switch. It never changes the default currency (Settings). */
-const CurrencySwitch = ({ className = '', value, onChange, label = 'Display currency' }: CurrencySwitchProps) => {
+const CurrencySwitch = ({ className = '', value, onChange, label = 'Display currency', compact = false }: CurrencySwitchProps) => {
   const { isLoadingRates } = useCurrency();
 
   const handleChange = (event: ChangeEvent<HTMLSelectElement>) => {
@@ -25,8 +27,9 @@ const CurrencySwitch = ({ className = '', value, onChange, label = 'Display curr
 
   return (
     <div className={`flex items-center gap-2 ${className}`}>
-      <AppIcon name="exchange" color="var(--cp-text-muted)" size={16} />
+      {!compact && <AppIcon name="exchange" color="var(--cp-text-muted)" size={16} />}
       <select
+        title={compact ? label : undefined}
         value={value}
         onChange={handleChange}
         disabled={isLoadingRates}

@@ -7,13 +7,16 @@ import {
   RENEWAL_FLAG,
   STREAM_ID,
   makeFlag,
+  makeRecurring,
   makeSeries,
 } from '@/features/spending/periodTestFixtures';
 import {
   flagShortLabel,
   flagToInsight,
   flagsToInsights,
+  notSubscriptionKey,
   savingsLines,
+  withoutHiddenSeries,
   type FlagContext,
 } from '@/features/spending/spendingInsights';
 
@@ -201,5 +204,62 @@ describe('series tags and savings lines', () => {
       { key: DUPLICATE_FLAG.id, label: 'Example Cafe, possible double charge', amount: 42.1, per: 'once' },
       { key: PRICE_FLAG.id, label: 'Example Stream price increase', amount: 36, per: 'year' },
     ]);
+  });
+});
+
+describe('withoutHiddenSeries', () => {
+  it('returns the data untouched when nothing is hidden', () => {
+    const data = makeRecurring();
+    const result = withoutHiddenSeries(data, ['price_increase:something', 'not_subscription:rec_unknown']);
+    expect(result.data).toBe(data);
+    expect(result.hidden).toEqual([]);
+  });
+
+  it('builds a key the preferences endpoint accepts', () => {
+    expect(notSubscriptionKey(CLOUD_ID)).toBe(`not_subscription:${CLOUD_ID}`);
+    expect(notSubscriptionKey(CLOUD_ID)).toMatch(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/);
+  });
+
+  it('drops the series, its upcoming charge and its flags, and lowers the flagged totals by its share', () => {
+    const data = makeRecurring({
+      recurring: makeRecurring().recurring.map((s) =>
+        s.id === CLOUD_ID ? { ...s, plannedCancel: { plannedAt: '2026-12-01T00:00:00.000Z' } } : s,
+      ),
+      savings: { currency: 'CAD', yearly: 135, oneOff: 42.1, plannedCancelYearly: 99, flaggedSeries: 2, otherCurrencies: [] },
+    });
+    const { data: shown, hidden } = withoutHiddenSeries(data, [notSubscriptionKey(CLOUD_ID)]);
+    expect(hidden.map((s) => s.id)).toEqual([CLOUD_ID]);
+    expect(shown.recurring.map((s) => s.id)).toEqual([STREAM_ID]);
+    expect(shown.upcoming).toEqual([]);
+    // The duplicate charge has no series: it stays, with its one-off amount.
+    expect(shown.flags.map((f) => f.id)).toEqual([DUPLICATE_FLAG.id, PRICE_FLAG.id]);
+    expect(shown.savings).toMatchObject({ yearly: 36, oneOff: 42.1, plannedCancelYearly: 0, flaggedSeries: 1 });
+    // The response itself is not changed.
+    expect(data.recurring).toHaveLength(2);
+    expect(data.savings.yearly).toBe(135);
+  });
+
+  it('lists the series the server already left out, without touching its lists or totals', () => {
+    const cloud = makeRecurring().recurring.find((s) => s.id === CLOUD_ID);
+    const full = makeRecurring();
+    const data = makeRecurring({
+      recurring: full.recurring.filter((s) => s.id !== CLOUD_ID),
+      upcoming: full.upcoming.filter((u) => u.seriesId !== CLOUD_ID),
+      flags: full.flags.filter((f) => f.seriesId !== CLOUD_ID),
+      hidden: cloud ? [cloud] : [],
+    });
+    const result = withoutHiddenSeries(data, [notSubscriptionKey(CLOUD_ID)]);
+    expect(result.data).toBe(data);
+    expect(result.hidden.map((s) => s.id)).toEqual([CLOUD_ID]);
+    // Brought back by the user, before the next response: no longer offered as hidden.
+    expect(withoutHiddenSeries(data, []).hidden).toEqual([]);
+  });
+
+  it('counts a series once when it is both in the list and in hidden', () => {
+    const full = makeRecurring();
+    const cloud = full.recurring.find((s) => s.id === CLOUD_ID);
+    const result = withoutHiddenSeries({ ...full, hidden: cloud ? [cloud] : [] }, [notSubscriptionKey(CLOUD_ID)]);
+    expect(result.hidden.map((s) => s.id)).toEqual([CLOUD_ID]);
+    expect(result.data.recurring.map((s) => s.id)).toEqual([STREAM_ID]);
   });
 });

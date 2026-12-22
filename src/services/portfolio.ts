@@ -1,10 +1,18 @@
 import { apiRequest } from '@/lib/api/client';
-import type { HoldingInput, PortfolioResponse } from '@/types/portfolio';
+import type { HoldingInput, PortfolioResponse, SparklinesResponse } from '@/types/portfolio';
 
 export const portfolioService = {
   async getPortfolio(): Promise<PortfolioResponse | undefined> {
     return apiRequest<PortfolioResponse>('/portfolio', {
       fallbackMessage: 'Failed to fetch portfolio',
+      parseErrorBody: false,
+    });
+  },
+
+  /** Daily closes of every security held, for the 30-day lines. One request for the whole portfolio. */
+  async getSparklines(days = 30): Promise<SparklinesResponse | undefined> {
+    return apiRequest<SparklinesResponse>(`/portfolio/sparklines?days=${days}`, {
+      fallbackMessage: 'Failed to fetch price history',
       parseErrorBody: false,
     });
   },
@@ -26,6 +34,16 @@ export const portfolioService = {
       method: 'PUT',
       body: updateData,
       fallbackMessage: 'Failed to update holding',
+      parseErrorBody: false,
+    });
+  },
+
+  /** Set the sector of a holding no sector list covers; null clears it. */
+  async setHoldingSector(symbol: string, sector: string | null): Promise<PortfolioResponse | undefined> {
+    return apiRequest<PortfolioResponse>(`/portfolio/${symbol}`, {
+      method: 'PUT',
+      body: { sector },
+      fallbackMessage: 'Failed to set the sector',
       parseErrorBody: false,
     });
   },

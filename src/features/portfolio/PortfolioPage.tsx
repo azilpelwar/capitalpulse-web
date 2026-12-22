@@ -65,6 +65,18 @@ const PortfolioPage = () => {
     [refreshPortfolio],
   );
 
+  const handleSetSector = useCallback(
+    async (symbol: string, sector: string | null) => {
+      try {
+        await portfolioService.setHoldingSector(symbol, sector);
+        await refreshPortfolio();
+      } catch (error: unknown) {
+        alert('Failed to set the sector: ' + getErrorMessage(error, ''));
+      }
+    },
+    [refreshPortfolio],
+  );
+
   const handleEditHolding = useCallback((holding: Holding) => {
     setEditingHolding(holding);
   }, []);
@@ -151,6 +163,7 @@ const PortfolioPage = () => {
             isLoading={isLoading}
             onEdit={handleEditHolding}
             onDelete={handleDeleteHolding}
+            onSetSector={handleSetSector}
           />
         )}
       </PageShell>

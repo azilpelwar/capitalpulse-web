@@ -4,6 +4,7 @@
  * renders as before anywhere else.
  */
 import { CategoryIcon } from '@/design/EntityIcon';
+import { Logo } from '@/design/Logo';
 import { useCategoryVisuals } from '@/features/spending/categoryVisualsContext';
 import { formatMoney } from '@/features/spending/format';
 import { usePurchaseListContext } from '@/features/spending/purchaseListContext';
@@ -30,6 +31,22 @@ export function TxDayHeading({ date, previousDate }: { date: string; previousDat
         </span>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The card or account a purchase was made on, with its bank's logo (or the
+ * initial). Outside the page's list frame it is the plain label, as before.
+ */
+export function TxCardLabel({ label }: { label: string }) {
+  const list = usePurchaseListContext();
+  if (!list?.institutionLogo) return <>{label}</>;
+  return (
+    // Inline, so a long label wraps on a phone instead of losing its last digits.
+    <span data-testid="purchase-card">
+      <Logo src={list.institutionLogo(label)} name={label} size="xs" className="mr-1.5 align-middle" />
+      <span className="align-middle">{label}</span>
+    </span>
   );
 }
 

@@ -6,14 +6,18 @@ import { CardNote, OverviewCard, SEGMENTED_TOUCH } from '@/features/overview/com
 import { formatSignedMoney } from '@/features/overview/overviewFormat';
 import { holdingsHref } from '@/features/overview/overviewInsights';
 import { buildMovers, type Mover, type MoverPeriod, type Position } from '@/features/overview/overviewModel';
+import { PriceLine } from '@/features/portfolio/PriceLine';
+import type { HoldingSparkline } from '@/hooks/usePortfolioSparklines';
 
 interface MoversCardProps {
   positions: readonly Position[];
   currency: string;
+  /** The 30-day price line of a security by its `priceKey`. Left out: no lines are drawn. */
+  lineOf?: (priceKey: string | null | undefined) => HoldingSparkline;
 }
 
 /** Biggest gains and losses by amount, today or since bought. Each row opens the holding. */
-export function MoversCard({ positions, currency }: MoversCardProps) {
+export function MoversCard({ positions, currency, lineOf }: MoversCardProps) {
   const hasToday = positions.some((position) => position.dayChange != null && position.dayChange !== 0);
   const [picked, setPicked] = useState<MoverPeriod | null>(null);
   const period: MoverPeriod = picked ?? (hasToday ? 'today' : 'all');
@@ -42,8 +46,8 @@ export function MoversCard({ positions, currency }: MoversCardProps) {
         <CardNote>{period === 'today' ? 'No moves recorded today yet.' : 'Nothing has moved yet.'}</CardNote>
       ) : (
         <div className="flex flex-col gap-3">
-          <MoverList title="Gaining" tone="text-cp-gain" movers={gaining} currency={currency} empty="Nothing is up." />
-          <MoverList title="Losing" tone="text-cp-loss" movers={losing} currency={currency} empty="Nothing is down." />
+          <MoverList title="Gaining" tone="text-cp-gain" movers={gaining} currency={currency} lineOf={lineOf} empty="Nothing is up." />
+          <MoverList title="Losing" tone="text-cp-loss" movers={losing} currency={currency} lineOf={lineOf} empty="Nothing is down." />
         </div>
       )}
     </OverviewCard>
@@ -56,9 +60,10 @@ interface MoverListProps {
   movers: readonly Mover[];
   currency: string;
   empty: string;
+  lineOf?: MoversCardProps['lineOf'];
 }
 
-function MoverList({ title, tone, movers, currency, empty }: MoverListProps) {
+function MoverList({ title, tone, movers, currency, empty, lineOf }: MoverListProps) {
   return (
     <div>
       <h3 className={`m-0 text-xs font-medium ${tone}`}>{title}</h3>
@@ -74,11 +79,19 @@ function MoverList({ title, tone, movers, currency, empty }: MoverListProps) {
               >
                 <Logo src={position.logoUrl} name={position.name ?? position.symbol} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{position.symbol}</span>
+                  <span className="block truncate text-sm font-medium">{position.title ?? position.symbol}</span>
                   <span className="block truncate text-xs text-cp-muted">
-                    {[position.name, position.accounts.join(', ')].filter(Boolean).join(' · ')}
+                    {[position.name !== (position.title ?? position.symbol) ? position.name : null, position.accounts.join(', ')]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </span>
                 </span>
+                {lineOf && (
+                  // The price over the last 30 days; its own colour says which way that went.
+                  <span className="flex w-16 shrink-0 justify-end sm:w-20" data-mover-line>
+                    <PriceLine line={lineOf(position.priceKey)} width={64} />
+                  </span>
+                )}
                 <span className={`shrink-0 text-right tabular-nums ${tone}`}>
                   <span className="block text-sm font-medium">{formatSignedMoney(amount, currency)}</span>
                   {percent != null && (

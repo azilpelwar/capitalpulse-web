@@ -102,6 +102,14 @@ describe('The short version', () => {
     }
   });
 
+  it('says how to delete without the "no need to write to us" aside', () => {
+    const { container } = renderPage();
+    expect(container.textContent ?? '').not.toMatch(/no need to write to us/i);
+    expect(container.textContent ?? '').not.toMatch(/writing to us/i);
+    const remove = privacySummary.find((item) => item.icon === 'trash');
+    expect(remove?.text).toMatch(/delete your whole account in Settings\.$/);
+  });
+
   it('is shown on the page', () => {
     renderPage();
     expect(screen.getByText('The short version')).toBeTruthy();
@@ -117,7 +125,7 @@ describe('Deleting your account', () => {
   const text = (retention?.paragraphs ?? []).join(' ');
 
   it('says people can delete and download their data themselves in Settings', () => {
-    expect(text).toContain('yourself in Settings, at any time, without writing to us');
+    expect(text).toContain('yourself in Settings, at any time');
     expect(text).toContain('download a copy of your data there');
     // The email route stays as an alternative.
     expect(text).toContain('within 30 days');

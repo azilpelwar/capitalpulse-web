@@ -7,7 +7,7 @@ import {
   SpendingPreview,
 } from '@/features/marketing/previews';
 
-/** What the sign-in and sign-up pages show beside the form. Sample data only; every screen named here is live. */
+/** What the sign-in and sign-up pages show beside the form. Every screen named here is live. */
 export const AUTH_SLIDES: CarouselSlide[] = [
   {
     id: 'net-worth',

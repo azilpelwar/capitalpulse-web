@@ -8,8 +8,9 @@ import type {
 import type { FixtureRequest } from '@/dev/fixtureFetch';
 import { daysAgo, isoDate, isoDaysAgo, isoTimeAgo, noise } from '@/dev/fixtures/dates';
 
-const CARD_A = 'Northgate Cashback Visa ••4410';
-const CARD_B = 'Juniper Rewards Mastercard ••8821';
+// As the backend labels a card: the institution and the last four digits.
+const CARD_A = 'Northgate Bank ••4410';
+const CARD_B = 'Juniper Card Services ••8821';
 
 const MERCHANTS: [merchant: string, category: SpendingCategory, amount: number, card: string][] = [
   ['Greenfield Market', 'groceries', 86.42, CARD_A],

@@ -8,6 +8,8 @@ interface CardOptions {
   currency: string;
   /** Narrow the page to what the insight is about. */
   onShow: (filters: Partial<HoldingsFilters>) => void;
+  /** The headline to print for a symbol (a fund's name rather than its internal code). Default: the symbol. */
+  label?: (symbol: string) => string;
 }
 
 /**
@@ -17,8 +19,9 @@ interface CardOptions {
  */
 export function holdingsInsightCards(
   facts: readonly HoldingsInsightFact[],
-  { currency, onShow }: CardOptions,
+  { currency, onShow, label }: CardOptions,
 ): Insight[] {
+  const named = (symbol: string) => label?.(symbol) || symbol;
   return facts.map((fact): Insight => {
     switch (fact.kind) {
       case 'holdings_multi_account':
@@ -26,31 +29,31 @@ export function holdingsInsightCards(
           id: fact.id,
           kind: fact.kind,
           icon: 'brokers',
-          title: `You hold ${fact.symbol} in ${fact.accounts.length} accounts`,
+          title: `You hold ${named(fact.symbol)} in ${fact.accounts.length} accounts`,
           sentence: (
             <>
               {listWords(fact.accounts)}. Together it is worth {wholeMoney(fact.valueBase, currency)},{' '}
               {percent(fact.share)} of everything.
             </>
           ),
-          action: { label: `Show ${fact.symbol}`, onClick: () => onShow({ look: 'multi', q: fact.symbol }) },
-          askAi: `I hold ${fact.symbol} in ${fact.accounts.length} accounts. Is there a reason to keep it in one?`,
+          action: { label: `Show ${named(fact.symbol)}`, onClick: () => onShow({ look: 'multi', q: fact.symbol }) },
+          askAi: `I hold ${named(fact.symbol)} in ${fact.accounts.length} accounts. Is there a reason to keep it in one?`,
         };
       case 'holdings_below_cost': {
         const shown = fact.items.slice(0, 3);
-        const names = listWords(shown.map((item) => item.symbol));
-        const one = fact.items.length === 1;
+        const names = listWords(shown.map((item) => named(item.symbol)));
+        const one = fact.count === 1;
         return {
           id: fact.id,
           kind: fact.kind,
           icon: 'arrowDown',
           title:
-            fact.items.length > 3
-              ? `${fact.items.length} holdings are more than ${DOWN_THRESHOLD_PERCENT}% below cost`
+            fact.count > 3
+              ? `${fact.count} holdings are more than ${DOWN_THRESHOLD_PERCENT}% below cost`
               : `${names} ${one ? 'is' : 'are'} more than ${DOWN_THRESHOLD_PERCENT}% below cost`,
           sentence: (
             <>
-              {fact.items.length > 3 ? `The largest drops are ${names}: down ` : 'Down '}
+              {fact.count > 3 ? `The largest drops are ${names}: down ` : 'Down '}
               {listWords(shown.map((item) => percent(Math.abs(item.gainPercent))))}.{' '}
               {one ? 'That is' : 'Together that is'} {wholeMoney(fact.lossBase, currency)} under what you paid.
             </>
@@ -64,7 +67,7 @@ export function holdingsInsightCards(
           id: fact.id,
           kind: fact.kind,
           icon: 'chart',
-          title: `${fact.symbol} is ${percent(fact.share)} of your holdings`,
+          title: `${named(fact.symbol)} is ${percent(fact.share)} of your holdings`,
           sentence: (
             <>
               It is worth {wholeMoney(fact.valueBase, currency)}. Your five largest positions make up{' '}
@@ -72,7 +75,7 @@ export function holdingsInsightCards(
             </>
           ),
           action: { label: 'Show large positions', onClick: () => onShow({ look: 'over5' }) },
-          askAi: `${fact.symbol} is ${percent(fact.share)} of my holdings. Is that too concentrated?`,
+          askAi: `${named(fact.symbol)} is ${percent(fact.share)} of my holdings. Is that too concentrated?`,
         };
       case 'holdings_unclassified':
         return {

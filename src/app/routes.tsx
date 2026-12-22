@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 // LAUNCH-HIDDEN: Family view is UI-only (no backend). Restore this import and the /family route.
 // import FamilyPage from '@/features/family/FamilyPage';
@@ -17,6 +17,14 @@ import { APP_PAGE_ROUTES } from '@/app/appPages';
 
 function PublicApp() {
   const [currentPage, setCurrentPage] = useState('landing');
+
+  // Landing and waitlist swap without a route change, so start the new one at the top here.
+  const shownPage = useRef(currentPage);
+  useLayoutEffect(() => {
+    if (shownPage.current === currentPage) return;
+    shownPage.current = currentPage;
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [currentPage]);
 
   const handleNavigate = (page: string) => {
     if (page === 'waitlist') {

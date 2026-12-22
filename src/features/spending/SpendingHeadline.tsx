@@ -1,6 +1,8 @@
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
+import { TimeBarChart, type TimeBarDatum } from '@/design/charts';
 import { HideAmountsToggle } from '@/design/HideAmountsToggle';
 import { AppIcon } from '@/design/Icons';
+import { spendDifference } from '@/features/spending/chartReadout';
 import { formatMonthDelta, formatMoney, formatShortDate } from '@/features/spending/format';
 import { addDays, formatShortRange, type DayTotal, type SpendingView } from '@/features/spending/spendingView';
 
@@ -46,62 +48,48 @@ function cumulative(days: readonly DayTotal[]): number[] {
 }
 
 /**
- * Running total over the period against the previous one. A static picture:
- * the per-day values are in the "Day by day" chart, which has the tooltip.
+ * Running total over the period against the previous one, on the shared time
+ * chart: the read-out follows the pointer with the total reached by that day.
  */
 function RunningTotal({ view }: { view: SpendingView }) {
-  const current = cumulative(view.daily);
-  const previous = view.previousDaily ? cumulative(view.previousDaily) : [];
-  const slots = Math.max(current.length, previous.length);
-  if (slots < 2) return null;
-  const top = Math.max(current[current.length - 1] ?? 0, previous[previous.length - 1] ?? 0);
-  if (!(top > 0)) return null;
+  const { daily, previousDaily, currency } = view;
+  const data = useMemo<TimeBarDatum[]>(() => {
+    const current = cumulative(daily);
+    const previous = previousDaily ? cumulative(previousDaily) : [];
+    return daily.map((day, i) => ({
+      time: day.date,
+      title: `By ${formatShortDate(day.date)}`,
+      value: current[i] ?? 0,
+      compare: previous[i] ?? null,
+    }));
+  }, [daily, previousDaily]);
 
-  const W = 1000;
-  const H = 120;
-  const x = (i: number) => ((i + 1) / slots) * W;
-  const y = (v: number) => H - (v / top) * (H - 6);
-  const path = (values: number[]) =>
-    values.reduce((d, v, i) => `${d} L${x(i).toFixed(1)} ${y(v).toFixed(1)}`, `M0 ${H}`);
-  const currentPath = path(current);
-  const currentEnd = x(current.length - 1).toFixed(1);
-  const { currency } = view;
-  const lastCurrent = formatMoney(current[current.length - 1] ?? 0, currency, { whole: true });
-  const lastPrevious = previous.length > 0 ? formatMoney(previous[previous.length - 1] ?? 0, currency, { whole: true }) : null;
+  const last = data[data.length - 1];
+  if (data.length < 2 || !last) return null;
+  const previousEnd = previousDaily && previousDaily.length > 0 ? (cumulative(previousDaily).at(-1) ?? 0) : null;
+  if (!(Math.max(last.value, previousEnd ?? 0) > 0)) return null;
+  // At rest the read-out repeats the headline's own totals (refunds can make the days add up differently).
+  const summary = {
+    title: 'Running total',
+    value: view.spend,
+    compare: previousEnd === null ? null : (view.previousSpend ?? previousEnd),
+  };
 
   return (
-    <figure className="m-0 mt-4" data-testid="running-total">
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        preserveAspectRatio="none"
-        role="img"
-        aria-label={
-          lastPrevious
-            ? `Running total: ${view.seriesLabel} reached ${lastCurrent}, ${view.compareLabel} reached ${lastPrevious}`
-            : `Running total: ${view.seriesLabel} reached ${lastCurrent}`
-        }
-        className="block h-[120px] w-full"
-      >
-        <line x1={0} x2={W} y1={H - 0.5} y2={H - 0.5} stroke="var(--cp-border)" vectorEffect="non-scaling-stroke" />
-        {previous.length > 0 ? (
-          <path d={path(previous)} fill="none" stroke="var(--cp-data-other)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
-        ) : null}
-        <path d={`${currentPath} L${currentEnd} ${H} Z`} fill="var(--cp-data-1)" opacity={0.12} />
-        <path d={currentPath} fill="none" stroke="var(--cp-data-1)" strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
-      </svg>
-      <figcaption className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-cp-muted">
-        <span className="inline-flex items-center gap-1.5">
-          <i aria-hidden="true" className="h-0.5 w-3.5 bg-cp-data-1" />
-          {view.seriesLabel}, running total
-        </span>
-        {lastPrevious ? (
-          <span className="inline-flex items-center gap-1.5">
-            <i aria-hidden="true" className="h-0.5 w-3.5 bg-cp-data-other" />
-            {view.compareLabel} {lastPrevious}
-          </span>
-        ) : null}
-      </figcaption>
-    </figure>
+    <div className="mt-4" data-testid="running-total">
+      <TimeBarChart
+        variant="area"
+        ariaLabel={`Running total, ${view.seriesLabel}`}
+        data={data}
+        formatValue={(value) => formatMoney(value, currency)}
+        formatAxisValue={(value) => formatMoney(value, currency, { whole: true })}
+        seriesLabel={`${view.seriesLabel}, running total`}
+        compareLabel={view.compareLabel}
+        summary={summary}
+        describeDifference={spendDifference(currency)}
+        height={160}
+      />
+    </div>
   );
 }
 
@@ -247,7 +235,7 @@ export function SpendingHeadline({ view }: { view: SpendingView }) {
       </section>
 
       {tiles.length > 0 ? (
-        <dl className="m-0 grid min-w-0 grid-cols-2 gap-3 sm:gap-4">
+        <dl className="m-0 grid min-w-0 grid-cols-2 gap-3 sm:gap-4 [&>*:last-child:nth-child(odd)]:col-span-2">
           {tiles.map((tile) => (
             <div
               key={tile.key}
