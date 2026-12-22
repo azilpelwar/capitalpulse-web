@@ -230,6 +230,77 @@ export const holdingsBarChart: ChartPayload = {
 };
 
 /**
+ * Spending charts have one series, keyed by the card currency, and no range.
+ * `b` is the same merchant or category in the period before.
+ */
+export const spendingByCategoryChart: ChartPayload = {
+  chartId: 'chart-spending-category-mock',
+  kind: 'spending_by_category',
+  type: 'bar',
+  title: 'Spending by category, this month',
+  range: null,
+  rangeOptions: [],
+  params: { period: 'this_month' },
+  defaultCurrency: 'CAD',
+  series: {
+    CAD: [
+      { x: 'Groceries', y: 612.4, b: 655.1 },
+      { x: 'Dining', y: 418.75, b: 262.3 },
+      { x: 'Transport', y: 180, b: 176.5 },
+      { x: 'Pets', y: 96.2, b: 0 },
+    ],
+  },
+  valueFormat: 'currency',
+  asOf: '2026-12-22',
+  footnotes: ['Compared with 2026-11-01 to 2026-11-22.'],
+};
+
+export const spendingByMerchantChart: ChartPayload = {
+  chartId: 'chart-spending-merchant-mock',
+  kind: 'spending_by_merchant',
+  type: 'bar',
+  title: 'Dining by merchant, this month',
+  range: null,
+  rangeOptions: [],
+  params: { period: 'this_month', category: 'dining' },
+  defaultCurrency: 'CAD',
+  series: {
+    CAD: [
+      { x: 'Example Bistro', y: 212.5, b: 88 },
+      { x: 'Noodle House', y: 126.25, b: 0 },
+      { x: 'Corner Cafe', y: 80, b: 174.3 },
+    ],
+  },
+  valueFormat: 'currency',
+  asOf: '2026-12-22',
+  footnotes: ['Compared with 2026-11-01 to 2026-11-22.'],
+};
+
+export const spendingTrendChart: ChartPayload = {
+  chartId: 'chart-spending-trend-mock',
+  kind: 'spending_trend',
+  type: 'bar',
+  title: 'Dining by month',
+  range: null,
+  rangeOptions: [],
+  params: { months: 6, category: 'dining' },
+  defaultCurrency: 'CAD',
+  series: {
+    CAD: [
+      { x: '2026-07', y: 240.1 },
+      { x: '2026-08', y: 281.9 },
+      { x: '2026-09', y: 255 },
+      { x: '2026-10', y: 302.45 },
+      { x: '2026-11', y: 311.2 },
+      { x: '2026-12', y: 418.75 },
+    ],
+  },
+  valueFormat: 'currency',
+  asOf: '2026-12-22',
+  footnotes: ['December 2026 is month to date.'],
+};
+
+/**
  * fx_rate: pair in params.symbol as BASE/QUOTE; series key is the quote;
  * valueFormat arrives as currency but display is by kind (4-decimal number).
  */

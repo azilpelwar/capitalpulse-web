@@ -104,6 +104,15 @@ export type GetChartQuery = {
   range?: string;
   symbol?: string;
   groupBy?: string;
+  /** Spending charts (spending_by_category, spending_by_merchant, spending_trend). */
+  period?: string;
+  from?: string;
+  to?: string;
+  months?: number;
+  category?: string;
+  merchant?: string;
+  /** IANA time zone, so "this month" means the user's month. */
+  tz?: string;
 };
 
 /**
@@ -131,7 +140,10 @@ export type ConfirmStatus = 'confirmed' | 'cancelled' | (string & {});
 export type SeriesPoint = {
   x: string;
   y: number;
-  /** Benchmark % — only for net_worth_vs_benchmark. */
+  /**
+   * Comparison value for the same x. net_worth_vs_benchmark: benchmark %.
+   * Spending charts: the previous period's amount, when history reaches it.
+   */
   b?: number;
 };
 
@@ -146,6 +158,14 @@ export type ChartPayload = {
   params: {
     symbol?: string;
     groupBy?: string;
+    /** Spending charts: what GET /chart needs to build the same chart again. */
+    period?: string;
+    from?: string;
+    to?: string;
+    months?: number;
+    /** Category key (built-in or the user's own). */
+    category?: string;
+    merchant?: string;
   };
   defaultCurrency: DisplayCurrency | (string & {});
   /** Page 3 keys USD/CAD/INR; unknown keys are shown by their key. */
@@ -169,6 +189,8 @@ export type ChatRequest = {
   message: string;
   displayCurrency?: DisplayCurrency;
   context?: ChatPageContext;
+  /** IANA time zone of this device, so spending answers use the user's "today". */
+  timezone?: string;
 };
 
 export type ConfirmResult = {

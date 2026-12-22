@@ -7,6 +7,10 @@ import {
   pickInitialCurrency,
   toBenchmarkPoints,
   toLinePoints,
+  comparisonNote,
+  isAmountBarKind,
+  isMonthSeries,
+  monthLabels,
 } from '@/features/chat/charts/chartFormat';
 import type { ChartPayload } from '@/features/chat/contract';
 import {
@@ -17,6 +21,8 @@ import {
   netWorthVsBenchmarkChart,
   netWorthVsBenchmarkNoBChart,
   netWorthVsBenchmarkPartialBChart,
+  spendingByCategoryChart,
+  spendingTrendChart,
 } from '@/features/chat/mocks/fixtures';
 
 describe('formatChartValue', () => {
@@ -274,5 +280,36 @@ describe('chartSummary', () => {
       series: {},
     };
     expect(chartSummary(chart, 'CAD')).toContain('no data');
+  });
+});
+
+describe('spending chart helpers', () => {
+  it('recognises a month timeline and names its months', () => {
+    expect(isMonthSeries(spendingTrendChart.series.CAD)).toBe(true);
+    expect(isMonthSeries(spendingByCategoryChart.series.CAD)).toBe(false);
+    expect(isMonthSeries([])).toBe(false);
+    expect(isMonthSeries([{ x: '2026-13', y: 1 }])).toBe(false);
+    expect(monthLabels('2026-12')).toEqual({ short: 'Dec', long: 'December 2026' });
+    expect(monthLabels('soon')).toEqual({ short: 'soon', long: 'soon' });
+  });
+
+  it('treats every spending kind, present or future, as amount bars', () => {
+    expect(isAmountBarKind('holdings_bar')).toBe(true);
+    expect(isAmountBarKind('spending_by_category')).toBe(true);
+    expect(isAmountBarKind('spending_by_card')).toBe(true);
+    expect(isAmountBarKind('gain_ranking')).toBe(false);
+  });
+
+  it('describes the earlier period only when the chart carries it', () => {
+    const opts = { currency: 'CAD', valueFormat: 'currency' };
+    expect(comparisonNote({ x: 'Dining', y: 150, b: 50 }, opts)).toBe('C$50.00 before');
+    expect(comparisonNote({ x: 'Pets', y: 30, b: 0 }, opts)).toBe('Nothing before');
+    expect(comparisonNote({ x: 'Travel', y: 0, b: 0 }, opts)).toBeNull();
+    expect(comparisonNote({ x: 'Dining', y: 150 }, opts)).toBeNull();
+  });
+
+  it('reads a spending chart out with the earlier amounts', () => {
+    expect(chartSummary(spendingByCategoryChart, 'CAD')).toContain('Dining C$418.75 (c$262.30 before)');
+    expect(chartSummary(spendingByCategoryChart, 'CAD')).toContain('Pets C$96.20 (nothing before)');
   });
 });

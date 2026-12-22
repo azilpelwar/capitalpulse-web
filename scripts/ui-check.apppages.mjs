@@ -616,4 +616,39 @@ export const CHAT_EXTRA_ROUTES = [
     },
   ]),
   chartRoute('chat-chart-bar', 'chartBar', 'Show my top holdings', []),
+  // Spending charts: merchants with the earlier period under each, then upright month bars.
+  chartRoute('chat-chart-spending', 'chartSpending', 'Why is Dining up?', [
+    async function spendingChartsShowTheComparisonAndMonths({ page }) {
+      const figures = page.locator('figure');
+      await figures.nth(1).waitFor({ state: 'visible', timeout: 15000 });
+      const merchants = await figures.nth(0).innerText();
+      if (!/before/.test(merchants)) throw new Error('the merchant chart does not show the earlier period');
+      if (!/Nothing before/.test(merchants)) throw new Error('a new merchant is not marked as new');
+      const months = await figures.nth(1).innerText();
+      if (!/Dec/.test(months)) throw new Error('the month chart does not name its months');
+      if (await figures.nth(0).getByLabel('Currency').count()) throw new Error('a spending chart offers a currency switch');
+    },
+    // Follow-ups after a spending answer stay on spending.
+    { expectText: 'Which merchants make up most of it?' },
+    { expectNoText: 'Show this in another currency' },
+  ]),
 ];
+
+/** The same answer inside the drawer, beside the Spending page. */
+export const ASK_AI_SPENDING_ROUTE = {
+  name: 'ask-ai-spending',
+  path: '/dev/app/spending?mockChat=chartSpending',
+  steps: [
+    openAskAi,
+    async function askWhyACategoryIsUp({ page, viewport }) {
+      const drawer = askAiDrawer(page);
+      await drawer.getByRole('textbox', { name: 'Message' }).fill('Why is Dining up?');
+      await press(page, viewport, drawer.getByRole('button', { name: 'Send message' }));
+      await drawer.locator('figure').nth(1).waitFor({ state: 'visible', timeout: 15000 });
+      await drawer.getByText('Suggested follow-ups').waitFor({ state: 'visible', timeout: 15000 });
+      const overflow = await drawer.evaluate((node) => node.scrollWidth - node.clientWidth);
+      if (overflow > 1) throw new Error(`the drawer scrolls sideways by ${overflow}px with spending charts in it`);
+    },
+    view('ask-ai-spending'),
+  ],
+};

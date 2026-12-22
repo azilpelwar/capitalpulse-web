@@ -35,6 +35,7 @@ import {
   type ConfirmCallResult,
 } from '@/services/chatConfirm';
 import { getConversationMessages } from '@/services/conversations';
+import { browserTimeZone } from '@/features/spending/format';
 import { messagesFromHistory } from '@/features/chat/conversations/history';
 import { conversationTitleFromMessage } from '@/features/chat/conversations/useConversations';
 
@@ -361,9 +362,12 @@ export function useChat(options: UseChatOptions = {}): UseChatResult {
           displayCurrency: DisplayCurrency;
           conversationId?: string;
           context?: ChatPageContext;
+          timezone: string;
         } = {
           message: text,
           displayCurrency,
+          // Same zone the Spending page sends, so "this month" matches it.
+          timezone: browserTimeZone(),
         };
         if (args.context) {
           body.context = args.context;
