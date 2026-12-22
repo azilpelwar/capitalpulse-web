@@ -26,7 +26,13 @@ import type { PeriodSelection, RecurringSeries } from '@/features/spending/perio
 import { PurchasesFrame } from '@/features/spending/PurchasesFrame';
 import { SavingsFinder } from '@/features/spending/SavingsFinder';
 import { SpendingHeadline } from '@/features/spending/SpendingHeadline';
-import { flagsToInsights, type FlagActions } from '@/features/spending/spendingInsights';
+import {
+  flagsToInsights,
+  notSubscriptionKey,
+  withoutHiddenSeries,
+  type FlagActions,
+} from '@/features/spending/spendingInsights';
+import { useInsightPreferences } from '@/hooks/useInsightPreferences';
 import {
   DEFAULT_SELECTION,
   displayCategoryLabel,
@@ -124,6 +130,7 @@ export default function SpendingPage() {
   const [category, setCategory] = useState<string | null>(null);
   const [focus, setFocus] = useState<PurchaseFocus | null>(null);
   const [openSeriesId, setOpenSeriesId] = useState<string | null>(null);
+  const preferences = useInsightPreferences();
   /** Categories in the order first seen, so a category keeps its colour when the range changes. */
   const [categoryOrder, setCategoryOrder] = useState<string[]>([]);
   // Insight sentences are built here as text: build them again when "hide amounts" flips.
@@ -278,9 +285,14 @@ export default function SpendingPage() {
     },
   };
 
-  const seriesById = new Map((recurring.data?.recurring ?? []).map((s) => [s.id, s]));
-  const insights = recurring.data
-    ? flagsToInsights(recurring.data.flags, { actions: flagActions, seriesById, categoryLabel: visuals.label })
+  // Series marked "Not a subscription" (saved with the dismissed insights) leave the list, its totals and the insights.
+  const shownRecurring = useMemo(
+    () => (recurring.data ? withoutHiddenSeries(recurring.data, preferences.dismissed) : null),
+    [recurring.data, preferences.dismissed],
+  );
+  const seriesById = new Map((shownRecurring?.data.recurring ?? []).map((s) => [s.id, s]));
+  const insights = shownRecurring
+    ? flagsToInsights(shownRecurring.data.flags, { actions: flagActions, seriesById, categoryLabel: visuals.label })
     : [];
 
   const handleCancelPlan = async (series: RecurringSeries, planned: boolean) => {
@@ -423,7 +435,7 @@ export default function SpendingPage() {
 
             {insights.length > 0 ? <WorthALook insights={insights} /> : null}
 
-            <div className="grid gap-6 lg:grid-cols-2">
+            <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
               <SectionCard
                 title="By category"
                 note={view.byCategory.length > 0 ? 'Pick one to filter the chart and the purchases' : undefined}
@@ -447,9 +459,16 @@ export default function SpendingPage() {
               </SectionCard>
             </div>
 
-            {recurring.data ? (
+            {shownRecurring ? (
               <SavingsFinder
-                data={recurring.data}
+                data={shownRecurring.data}
+                hiddenSeries={shownRecurring.hidden}
+                onHideSeries={(series) => {
+                  setOpenSeriesId(null);
+                  void preferences.dismiss(notSubscriptionKey(series.id));
+                }}
+                onRestoreSeries={(series) => void preferences.restore(notSubscriptionKey(series.id))}
+                hideError={preferences.error}
                 openSeriesId={openSeriesId}
                 onToggleSeries={setOpenSeriesId}
                 onCancelPlan={handleCancelPlan}
@@ -469,7 +488,7 @@ export default function SpendingPage() {
             ) : null}
 
             {view.byMerchant.length > 0 || view.byCard.length > 0 ? (
-              <div className="grid gap-6 lg:grid-cols-2">
+              <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
                 {view.byMerchant.length > 0 ? (
                   <SectionCard title="Where it goes most" note="Pick a merchant to see its purchases">
                     <TopMerchants
