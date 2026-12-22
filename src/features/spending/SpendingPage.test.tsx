@@ -10,6 +10,8 @@ const listWidgetTokens = vi.fn().mockResolvedValue({ tokens: [] });
 const createCategory = vi.fn();
 const deleteCategory = vi.fn();
 const recategorize = vi.fn();
+const setPayeeTreatment = vi.fn();
+const listLeftOut = vi.fn().mockResolvedValue(null);
 
 vi.mock('@/services/spending', () => ({
   spendingService: {
@@ -20,6 +22,8 @@ vi.mock('@/services/spending', () => ({
     createCategory: (...a: unknown[]) => createCategory(...a),
     deleteCategory: (...a: unknown[]) => deleteCategory(...a),
     recategorize: (...a: unknown[]) => recategorize(...a),
+    setPayeeTreatment: (...a: unknown[]) => setPayeeTreatment(...a),
+    listLeftOut: (...a: unknown[]) => listLeftOut(...a),
     createWidgetToken: vi.fn(),
     revokeWidgetToken: vi.fn(),
     createSpendingLinkToken: vi.fn(),
@@ -129,6 +133,40 @@ describe('SpendingPage', () => {
     });
     await waitFor(() => expect(setMerchantCategory).toHaveBeenCalledWith('Sample Cafe', 'groceries'));
     await waitFor(() => expect(getSpendingSummary).toHaveBeenCalledTimes(2));
+  });
+
+  it('leaves a payee out of spending or income, and counts one again', async () => {
+    getSpendingSummary.mockResolvedValue(
+      makeSummary({
+        moneyIn: {
+          month: { total: 400, count: 1 },
+          otherCurrencies: [],
+          recent: [{ id: 'mi1', date: '2026-12-10', description: 'Example wire', amount: 400, currency: 'CAD', accountLabel: 'Example Bank', source: 'statement' }],
+        },
+      }),
+    );
+    listLeftOut.mockResolvedValue([
+      { payee: 'E-transfer EXAMPLE PERSON', direction: 'debit', currency: 'CAD', count: 2, total: 900, lastDate: '2026-12-02' },
+    ]);
+    setPayeeTreatment.mockResolvedValue({ updated: 1 });
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Count E-transfer EXAMPLE PERSON as spending' }));
+    await waitFor(() => expect(setPayeeTreatment).toHaveBeenLastCalledWith('E-transfer EXAMPLE PERSON', 'debit', 'count'));
+    fireEvent.change(await screen.findByLabelText('Category for Sample Cafe'), { target: { value: '__not_spending__' } });
+    await waitFor(() => expect(setPayeeTreatment).toHaveBeenLastCalledWith('Sample Cafe', 'debit', 'leave_out'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Example wire is not income' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Example wire is not income' }));
+    await waitFor(() => expect(setPayeeTreatment).toHaveBeenLastCalledWith('Example wire', 'credit', 'leave_out'));
+  });
+
+  it('hides payee choices when the backend does not offer them', async () => {
+    getSpendingSummary.mockResolvedValue(makeSummary());
+    listLeftOut.mockResolvedValue(null);
+    renderPage();
+    await screen.findByLabelText('Category for Sample Cafe');
+    expect(screen.queryByText('Not spending (own transfer)')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('left-out')).not.toBeInTheDocument();
   });
 
   it('adds a custom category from the dropdown and labels it in the chart', async () => {

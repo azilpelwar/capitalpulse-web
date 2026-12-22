@@ -264,7 +264,7 @@ describe('StatementImportModal', () => {
     const review = await screen.findByTestId('statement-review');
     expect(importStatement.mock.calls[0]?.[0]).toMatchObject({ bankName: 'MBNA', last4: '4321' });
     expect(review).toHaveTextContent('2 refund(s), C$45.50. 3 card payment(s) or transfer(s) matched.');
-    expect(review).toHaveTextContent('1 transfer(s) out, C$700.00, have no match.');
+    expect(review).toHaveTextContent('1 transfer(s) out, C$700.00, are not counted.');
     expect(review).toHaveTextContent('No transactions in Mar 2026.');
   });
 });

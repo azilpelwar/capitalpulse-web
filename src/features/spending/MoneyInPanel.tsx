@@ -1,9 +1,33 @@
+import { useState } from 'react';
 import { formatMoney, formatShortDate } from '@/features/spending/format';
 import type { MoneyInView } from '@/features/spending/spendingView';
 import { formatCurrencyCode } from '@/utils/labels';
 
 /** Deposits and other money in. Shown apart from spend; never subtracted from it. */
-export function MoneyInPanel({ moneyIn, currency }: { moneyIn: MoneyInView; currency: string }) {
+export function MoneyInPanel({
+  moneyIn,
+  currency,
+  onNotIncome,
+}: {
+  moneyIn: MoneyInView;
+  currency: string;
+  /** Leave this sender out of money in. Hides "Not income" when absent. */
+  onNotIncome?: (payee: string) => Promise<void>;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const leaveOut = async (payee: string) => {
+    if (!onNotIncome) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await onNotIncome(payee);
+    } catch {
+      setError(`Couldn't update ${payee}. Try again.`);
+    } finally {
+      setSaving(false);
+    }
+  };
   const rows = moneyIn.rows.slice(0, 10);
   return (
     <div data-testid="money-in">
@@ -17,6 +41,11 @@ export function MoneyInPanel({ moneyIn, currency }: { moneyIn: MoneyInView; curr
               .join(', ')}.`
           : ''}
       </p>
+      {error ? (
+        <p role="alert" className="mb-3 text-sm text-cp-loss">
+          {error}
+        </p>
+      ) : null}
       {rows.length > 0 ? (
         <ul className="m-0 list-none divide-y divide-cp-border p-0" aria-label="Money in">
           {rows.map((r) => (
@@ -27,6 +56,17 @@ export function MoneyInPanel({ moneyIn, currency }: { moneyIn: MoneyInView; curr
                 <span className="block truncate text-xs text-cp-muted">{r.accountLabel}</span>
               </span>
               <span className="shrink-0 tabular-nums text-cp-gain">{formatMoney(r.amount, r.currency)}</span>
+              {onNotIncome && r.description ? (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void leaveOut(r.description)}
+                  aria-label={`${r.description} is not income`}
+                  className="min-h-10 shrink-0 text-xs font-medium text-cp-accent hover:opacity-80 disabled:opacity-50"
+                >
+                  Not income
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>

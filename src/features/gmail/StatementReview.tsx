@@ -32,7 +32,7 @@ export function StatementReview({ accounts }: { accounts: SpendingAccount[] }) {
             </p>
             {r.unpaired.count > 0 ? (
               <p className="mt-0.5 text-cp-text">
-                {r.unpaired.count} transfer(s) out, {formatCurrency(r.unpaired.amount, a.currency)}, have no match.
+                {r.unpaired.count} transfer(s) out, {formatCurrency(r.unpaired.amount, a.currency)}, are not counted.
               </p>
             ) : null}
             {r.emptyMonths.length > 0 ? (
@@ -43,8 +43,8 @@ export function StatementReview({ accounts }: { accounts: SpendingAccount[] }) {
       </ul>
       {anyUnpaired ? (
         <p className="mt-1 text-xs text-cp-muted">
-          Transfers with no match are not counted as spending. Import the card or account they went to, and they are
-          matched. Money sent to other people stays here.
+          Transfers with no match in your accounts are not counted as spending. Import the card or account they went to and
+          they are matched, or count a payee under Not counted on the Spending page.
         </p>
       ) : null}
     </div>

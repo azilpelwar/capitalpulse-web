@@ -9,12 +9,14 @@ import {
   type CreateCategoryResponse,
   type CreatedWidgetToken,
   type DeleteCategoryResponse,
+  type LeftOutPayee,
   type RecategorizeResponse,
   type MerchantCategoryResponse,
   type RevokeWidgetTokenResponse,
   type SpendingLinkTokenResponse,
   type SpendingSummary,
   type SpendingSyncResponse,
+  type TreatAs,
   type WidgetTokenListResponse,
 } from '@/features/spending/contract';
 import type { SuccessResponse } from '@/types/broker';
@@ -46,6 +48,29 @@ export async function setMerchantCategory(
     fallbackMessage: 'Failed to update category',
   });
   return required(res, 'Failed to update category');
+}
+
+/** Count or leave out money to (debit) or from (credit) a payee, past and later. */
+export async function setPayeeTreatment(
+  merchant: string,
+  direction: LeftOutPayee['direction'],
+  treatAs: TreatAs,
+): Promise<MerchantCategoryResponse> {
+  const res = await apiRequest<MerchantCategoryResponse>('/spending/merchant-category', {
+    method: 'PUT',
+    body: { merchant, direction, treatAs },
+    fallbackMessage: 'Failed to update payee',
+  });
+  return required(res, 'Failed to update payee');
+}
+
+/** Payees whose money counts nowhere; null when the backend doesn't have this yet. */
+export async function listLeftOut(signal?: AbortSignal): Promise<LeftOutPayee[] | null> {
+  const res = await apiRequest<{ leftOut?: LeftOutPayee[] }>('/spending/categories', {
+    signal,
+    fallbackMessage: 'Failed to load transfers',
+  });
+  return res?.leftOut ?? null;
 }
 
 /** Add a custom category. Rejects with the server's message on 400 / 409. */
@@ -146,6 +171,8 @@ export async function getWidgetSummary(
 
 export const spendingService = {
   getSpendingSummary,
+  setPayeeTreatment,
+  listLeftOut,
   setMerchantCategory,
   createCategory,
   deleteCategory,

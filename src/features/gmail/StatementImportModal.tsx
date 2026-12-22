@@ -580,7 +580,7 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
                   ))}
                 </ul>
                 <p className="mt-2 text-xs text-cp-muted">
-                  Only the last 4 digits of account numbers are kept. Transfers, card payments and deposits are kept but
+                  Only the last 4 digits of account numbers are kept. Transfers between your accounts and card payments are kept but
                   not counted as spending.
                 </p>
                 <div className="mt-4">
@@ -767,7 +767,7 @@ export function StatementImportModal({ open, onClose, onImported, initialBank }:
                     </div>
                   ) : null}
                   <p className="mt-2 text-xs text-cp-muted">
-                    Transfers, card payments and deposits are kept but not counted as spending.
+                    Transfers between your accounts, card payments and deposits are kept but not counted as spending.
                   </p>
                 </div>
 

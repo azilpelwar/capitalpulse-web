@@ -187,3 +187,17 @@ export interface SpendingSyncResponse {
 
 /** Header that carries a widget token on the public widget endpoint. */
 export const WIDGET_TOKEN_HEADER = 'X-Widget-Token';
+
+/** Whether money to or from a payee counts as spending or income. */
+export type TreatAs = 'count' | 'leave_out';
+
+/** A payee whose money counts nowhere (GET /spending/categories). */
+export interface LeftOutPayee {
+  payee: string;
+  direction: 'debit' | 'credit';
+  currency: string;
+  count: number;
+  total: number;
+  /** YYYY-MM-DD */
+  lastDate: string;
+}

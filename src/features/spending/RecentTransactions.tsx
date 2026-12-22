@@ -9,6 +9,8 @@ import {
 import { formatMoney, formatShortDate } from '@/features/spending/format';
 import { PurchasesEmptyText, TxCategoryIcon, TxDayHeading } from '@/features/spending/PurchaseRowParts';
 
+const NOT_SPENDING_VALUE = '__not_spending__';
+
 const SOURCE_LABEL = { plaid: 'Plaid', gmail: 'Email', statement: 'Statement', shortcut: 'Phone' } as const;
 const SOURCE_TITLE = {
   plaid: 'From Plaid',
@@ -22,6 +24,8 @@ interface RecentTransactionsProps {
   currency: string;
   /** Re-categorise every transaction from this merchant. Rejects on failure. */
   onCategoryChange: (merchant: string, category: CategoryKey) => Promise<void>;
+  /** Leave this payee out of spending. Hides "Not spending" when absent. */
+  onNotSpending?: (merchant: string) => Promise<void>;
   /** The user's own categories, listed after the built-in ones. */
   customCategories?: readonly CustomCategory[];
   /** Add a category; resolves to it, rejects with a user-facing message. Hides "New category" when absent. */
@@ -32,6 +36,7 @@ export function RecentTransactions({
   transactions,
   currency,
   onCategoryChange,
+  onNotSpending,
   customCategories = [],
   onCreateCategory,
 }: RecentTransactionsProps) {
@@ -56,11 +61,13 @@ export function RecentTransactions({
       setCreatingFor({ txId, merchant });
       return;
     }
-    if (!isKnownCategory(value, customCategories)) return;
+    const leaveOut = value === NOT_SPENDING_VALUE ? onNotSpending : undefined;
+    if (!leaveOut && !isKnownCategory(value, customCategories)) return;
     setSavingMerchant(merchant);
     setError(null);
     try {
-      await onCategoryChange(merchant, value);
+      if (leaveOut) await leaveOut(merchant);
+      else await onCategoryChange(merchant, value as CategoryKey);
     } catch {
       setError(`Couldn't update the category for ${merchant}. Try again.`);
     } finally {
@@ -158,6 +165,7 @@ export function RecentTransactions({
                     ))}
                   </optgroup>
                 ) : null}
+                {onNotSpending && !refund ? <option value={NOT_SPENDING_VALUE}>Not spending (own transfer)</option> : null}
                 {onCreateCategory ? <option value={NEW_CATEGORY_VALUE}>+ New category…</option> : null}
               </select>
               <div
