@@ -84,7 +84,14 @@ function CompactView({ summary, now }: { summary: SpendingSummary; now: number }
           </span>
         </div>
         <div className="mt-4">
-          <CategoryBars items={summary.byCategory} currency={currency} limit={3} variant="kiosk" className="text-base" />
+          <CategoryBars
+            items={summary.byCategory}
+            currency={currency}
+            limit={3}
+            variant="kiosk"
+            className="text-base"
+            customCategories={summary.customCategories}
+          />
         </div>
         <div className="mt-4 text-xs text-cp-muted" data-testid="kiosk-updated">
           Updated {formatAgo(summary.generatedAt, now)}
@@ -127,7 +134,13 @@ function FullView({ summary, now }: { summary: SpendingSummary; now: number }) {
 
       <div className="flex flex-col justify-center gap-[4vmin] min-w-0">
         <section aria-label="Top categories" className="text-[clamp(1.25rem,3.8vmin,3rem)]">
-          <CategoryBars items={summary.byCategory} currency={currency} limit={5} variant="kiosk" />
+          <CategoryBars
+            items={summary.byCategory}
+            currency={currency}
+            limit={5}
+            variant="kiosk"
+            customCategories={summary.customCategories}
+          />
         </section>
         <section aria-label="Last purchases">
           <ul className="flex flex-col gap-[1.2vmin] text-[clamp(1.1rem,3.2vmin,2.5rem)]">
@@ -135,7 +148,7 @@ function FullView({ summary, now }: { summary: SpendingSummary; now: number }) {
               <li key={tx.id} className="flex items-baseline justify-between gap-[2vmin] min-w-0">
                 <span className="truncate">
                   {tx.merchant}
-                  <span className="text-cp-muted"> · {categoryShortLabel(tx.category)}</span>
+                  <span className="text-cp-muted"> · {categoryShortLabel(tx.category, summary.customCategories)}</span>
                 </span>
                 <span className={`tabular-nums font-medium ${tx.amount < 0 ? 'text-cp-gain' : ''}`}>
                   {formatMoney(tx.amount, currency, { whole: false })}

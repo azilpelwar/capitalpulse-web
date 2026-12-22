@@ -3,6 +3,7 @@
  * All money values are in `SpendingSummary.currency` unless stated otherwise.
  */
 
+/** Built-in categories. Users can add their own (`CustomCategory`, keys like 'c_car_parking'). */
 export type SpendingCategory =
   | 'groceries'
   | 'dining'
@@ -17,6 +18,15 @@ export type SpendingCategory =
   | 'personal'
   | 'fees'
   | 'other';
+
+/** A built-in category or a custom category key. */
+export type CategoryKey = SpendingCategory | (string & {});
+
+export interface CustomCategory {
+  /** 'c_' + slug, e.g. 'c_car_parking'. */
+  key: string;
+  label: string;
+}
 
 /** Where a row came from. Gmail = bank alert emails; statement = an imported CSV or PDF. */
 export type SpendingSourceKind = 'plaid' | 'gmail' | 'statement' | 'shortcut';
@@ -35,7 +45,7 @@ export interface SpendingTotal {
 }
 
 export interface SpendingCategoryTotal {
-  category: SpendingCategory;
+  category: CategoryKey;
   total: number;
   count: number;
 }
@@ -61,7 +71,7 @@ export interface SpendingTransaction {
   merchant: string;
   /** > 0 is spend, < 0 is a refund. */
   amount: number;
-  category: SpendingCategory;
+  category: CategoryKey;
   cardLabel: string;
   pending: boolean;
   source: SpendingSourceKind;
@@ -90,6 +100,8 @@ export interface SpendingSummary {
   recent: SpendingTransaction[];
   /** Never added into the primary totals. */
   otherCurrencies: { currency: string; monthTotal: number }[];
+  /** The user's own categories, for labels. Absent on older backends. */
+  customCategories?: CustomCategory[];
   /**
    * Money in this month (salary, deposits, money from others). Transfers
    * between your own accounts and card payments are left out. Never offsets
@@ -116,7 +128,23 @@ export interface SpendingMoneyIn {
 
 export interface MerchantCategoryRequest {
   merchant: string;
-  category: SpendingCategory;
+  category: CategoryKey;
+}
+
+export interface CategoryListResponse {
+  builtIn: SpendingCategory[];
+  custom: CustomCategory[];
+}
+
+export type CreateCategoryResponse = CustomCategory;
+
+export interface DeleteCategoryResponse {
+  deleted: true;
+  moved: number;
+}
+
+export interface RecategorizeResponse {
+  updated: number;
 }
 
 export interface MerchantCategoryResponse {

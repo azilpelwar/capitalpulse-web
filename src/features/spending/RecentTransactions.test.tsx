@@ -46,4 +46,64 @@ describe('RecentTransactions', () => {
     render(<RecentTransactions transactions={[]} currency="CAD" onCategoryChange={vi.fn()} />);
     expect(screen.getByText(/No recent card purchases/)).toBeInTheDocument();
   });
+
+  it('lists custom categories and uses one', async () => {
+    const { recent } = makeSummary();
+    const onCategoryChange = vi.fn().mockResolvedValue(undefined);
+    render(
+      <RecentTransactions
+        transactions={recent}
+        currency="CAD"
+        onCategoryChange={onCategoryChange}
+        customCategories={[{ key: 'c_car_parking', label: 'Car & parking' }]}
+      />,
+    );
+    const select = screen.getByLabelText('Category for Sample Cafe');
+    expect(select).toHaveTextContent('Car & parking');
+    // No create callback, no "New category" option.
+    expect(select).not.toHaveTextContent('New category');
+    fireEvent.change(select, { target: { value: 'c_car_parking' } });
+    await waitFor(() => expect(onCategoryChange).toHaveBeenCalledWith('Sample Cafe', 'c_car_parking'));
+  });
+
+  it('adds a new category from the dropdown and applies it to that merchant', async () => {
+    const { recent } = makeSummary();
+    const onCategoryChange = vi.fn().mockResolvedValue(undefined);
+    const onCreateCategory = vi.fn().mockResolvedValue({ key: 'c_car_wash', label: 'Car wash' });
+    render(
+      <RecentTransactions
+        transactions={recent}
+        currency="CAD"
+        onCategoryChange={onCategoryChange}
+        onCreateCategory={onCreateCategory}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Category for Sample Cafe'), { target: { value: '__new__' } });
+    expect(onCategoryChange).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('New category name'), { target: { value: ' Car wash ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add and use' }));
+    await waitFor(() => expect(onCreateCategory).toHaveBeenCalledWith('Car wash'));
+    await waitFor(() => expect(onCategoryChange).toHaveBeenCalledWith('Sample Cafe', 'c_car_wash'));
+    expect(screen.queryByLabelText('New category name')).not.toBeInTheDocument();
+  });
+
+  it('keeps the form open and shows the reason when adding fails', async () => {
+    const { recent } = makeSummary();
+    const onCategoryChange = vi.fn();
+    const onCreateCategory = vi.fn().mockRejectedValue(new Error('"Dining" already exists.'));
+    render(
+      <RecentTransactions
+        transactions={recent}
+        currency="CAD"
+        onCategoryChange={onCategoryChange}
+        onCreateCategory={onCreateCategory}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Category for Sample Cafe'), { target: { value: '__new__' } });
+    fireEvent.change(screen.getByLabelText('New category name'), { target: { value: 'Dining' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add and use' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('"Dining" already exists.');
+    expect(screen.getByLabelText('New category name')).toBeInTheDocument();
+    expect(onCategoryChange).not.toHaveBeenCalled();
+  });
 });

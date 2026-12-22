@@ -1,6 +1,11 @@
-import { useState } from 'react';
-import type { SpendingCategory, SpendingTransaction } from '@/features/spending/contract';
-import { CATEGORY_META, SPENDING_CATEGORIES, isSpendingCategory } from '@/features/spending/categories';
+import { useState, type FormEvent } from 'react';
+import type { CategoryKey, CustomCategory, SpendingTransaction } from '@/features/spending/contract';
+import {
+  CATEGORY_META,
+  NEW_CATEGORY_VALUE,
+  SPENDING_CATEGORIES,
+  isKnownCategory,
+} from '@/features/spending/categories';
 import { formatMoney, formatShortDate } from '@/features/spending/format';
 
 const SOURCE_LABEL = { plaid: 'Plaid', gmail: 'Email', statement: 'Statement', shortcut: 'Phone' } as const;
@@ -15,25 +20,71 @@ interface RecentTransactionsProps {
   transactions: SpendingTransaction[];
   currency: string;
   /** Re-categorise every transaction from this merchant. Rejects on failure. */
-  onCategoryChange: (merchant: string, category: SpendingCategory) => Promise<void>;
+  onCategoryChange: (merchant: string, category: CategoryKey) => Promise<void>;
+  /** The user's own categories, listed after the built-in ones. */
+  customCategories?: readonly CustomCategory[];
+  /** Add a category; resolves to it, rejects with a user-facing message. Hides "New category" when absent. */
+  onCreateCategory?: (label: string) => Promise<CustomCategory>;
 }
 
-export function RecentTransactions({ transactions, currency, onCategoryChange }: RecentTransactionsProps) {
+export function RecentTransactions({
+  transactions,
+  currency,
+  onCategoryChange,
+  customCategories = [],
+  onCreateCategory,
+}: RecentTransactionsProps) {
   const [savingMerchant, setSavingMerchant] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Row whose "New category" form is open. */
+  const [creatingFor, setCreatingFor] = useState<{ txId: string; merchant: string } | null>(null);
+  const [newLabel, setNewLabel] = useState('');
 
   if (transactions.length === 0) {
     return <p className="text-sm text-cp-muted">No recent card purchases.</p>;
   }
 
-  const handleChange = async (merchant: string, value: string) => {
-    if (!isSpendingCategory(value)) return;
+  const handleChange = async (txId: string, merchant: string, value: string) => {
+    if (value === NEW_CATEGORY_VALUE) {
+      setError(null);
+      setNewLabel('');
+      setCreatingFor({ txId, merchant });
+      return;
+    }
+    if (!isKnownCategory(value, customCategories)) return;
     setSavingMerchant(merchant);
     setError(null);
     try {
       await onCategoryChange(merchant, value);
     } catch {
       setError(`Couldn't update the category for ${merchant}. Try again.`);
+    } finally {
+      setSavingMerchant(null);
+    }
+  };
+
+  const handleCreate = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!creatingFor || !onCreateCategory) return;
+    const label = newLabel.trim();
+    if (!label) return;
+    const { merchant } = creatingFor;
+    setSavingMerchant(merchant);
+    setError(null);
+    let created: CustomCategory;
+    try {
+      created = await onCreateCategory(label);
+    } catch (err) {
+      // onCreateCategory rejects with a message meant for the user.
+      setError(err instanceof Error && err.message ? err.message : `Couldn't add "${label}". Try again.`);
+      setSavingMerchant(null);
+      return;
+    }
+    setCreatingFor(null);
+    try {
+      await onCategoryChange(merchant, created.key);
+    } catch {
+      setError(`Added ${created.label}, but couldn't use it for ${merchant}. Pick it from the list.`);
     } finally {
       setSavingMerchant(null);
     }
@@ -79,7 +130,7 @@ export function RecentTransactions({ transactions, currency, onCategoryChange }:
                 id={`cat-${tx.id}`}
                 value={tx.category}
                 disabled={savingMerchant !== null}
-                onChange={(e) => void handleChange(tx.merchant, e.target.value)}
+                onChange={(e) => void handleChange(tx.id, tx.merchant, e.target.value)}
                 className="text-sm rounded-cp border border-cp-border py-1.5 pl-2 pr-8"
               >
                 {SPENDING_CATEGORIES.map((c) => (
@@ -87,6 +138,16 @@ export function RecentTransactions({ transactions, currency, onCategoryChange }:
                     {CATEGORY_META[c].label}
                   </option>
                 ))}
+                {customCategories.length > 0 ? (
+                  <optgroup label="Your categories">
+                    {customCategories.map((c) => (
+                      <option key={c.key} value={c.key}>
+                        {c.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null}
+                {onCreateCategory ? <option value={NEW_CATEGORY_VALUE}>+ New category…</option> : null}
               </select>
               <div
                 className={`min-w-[6rem] whitespace-nowrap text-right text-sm font-medium tabular-nums ${
@@ -95,6 +156,40 @@ export function RecentTransactions({ transactions, currency, onCategoryChange }:
               >
                 {refund ? `Refund ${formatMoney(Math.abs(tx.amount), currency)}` : formatMoney(tx.amount, currency)}
               </div>
+              {creatingFor?.txId === tx.id ? (
+                <form
+                  className="flex w-full flex-wrap items-center justify-end gap-2"
+                  onSubmit={(e) => void handleCreate(e)}
+                  aria-label={`New category for ${tx.merchant}`}
+                >
+                  <label className="sr-only" htmlFor={`newcat-${tx.id}`}>
+                    New category name
+                  </label>
+                  <input
+                    id={`newcat-${tx.id}`}
+                    autoFocus
+                    maxLength={40}
+                    value={newLabel}
+                    onChange={(e) => setNewLabel(e.target.value)}
+                    placeholder="e.g. Car & parking"
+                    className="text-sm rounded-cp border border-cp-border bg-cp-card px-2 py-1.5"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingMerchant !== null || newLabel.trim().length === 0}
+                    className="text-sm font-medium text-cp-accent hover:opacity-80 disabled:opacity-50"
+                  >
+                    Add and use
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCreatingFor(null)}
+                    className="text-sm text-cp-muted hover:opacity-80"
+                  >
+                    Cancel
+                  </button>
+                </form>
+              ) : null}
             </li>
           );
         })}

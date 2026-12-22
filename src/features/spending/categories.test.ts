@@ -6,6 +6,7 @@ import {
   categoryLabel,
   categoryShade,
   categoryShortLabel,
+  isKnownCategory,
   isSpendingCategory,
 } from '@/features/spending/categories';
 
@@ -47,5 +48,19 @@ describe('spending categories', () => {
     expect(categoryShade(0)).toBe(CATEGORY_SHADES[0]);
     expect(categoryShade(99)).toBe(CATEGORY_SHADES[CATEGORY_SHADES.length - 1]);
     expect(categoryShade(-1)).toBe(CATEGORY_SHADES[0]);
+  });
+
+  it('labels custom categories and falls back to Other for unknown keys', () => {
+    const custom = [
+      { key: 'c_kids', label: 'Kids' },
+      { key: 'c_car_parking', label: 'Car & parking' },
+    ];
+    expect(categoryLabel('c_kids', custom)).toBe('Kids');
+    expect(categoryShortLabel('c_kids', custom)).toBe('Kids');
+    expect(categoryShortLabel('c_car_parking', custom)).toBe('Car & p…');
+    expect(categoryLabel('c_gone', custom)).toBe('Other');
+    expect(isKnownCategory('c_kids', custom)).toBe(true);
+    expect(isKnownCategory('c_gone', custom)).toBe(false);
+    expect(isKnownCategory('dining')).toBe(true);
   });
 });
