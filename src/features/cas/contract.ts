@@ -51,3 +51,16 @@ export const CAMS_CAS_URL = 'https://www.camsonline.com/Investors/Statements/Con
 
 export const PAN_PATTERN = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
 export const MAX_CAS_PDF_BYTES = 4_000_000;
+
+/** CAMS form rules (camsonline.com hint, Dec 2026); the backend checks the same. */
+export function isValidCamsPassword(p: string): boolean {
+  return (
+    p.length >= 8 &&
+    p.length <= 15 &&
+    /^[A-Za-z]/.test(p) &&
+    /[A-Z]/.test(p) &&
+    /[0-9]/.test(p) &&
+    /[@#$*_]/.test(p) &&
+    /^[A-Za-z0-9@#$*_]+$/.test(p)
+  );
+}
