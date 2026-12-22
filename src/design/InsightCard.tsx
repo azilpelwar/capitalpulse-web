@@ -21,6 +21,10 @@ export interface InsightCardProps {
   /** Question to open Ask AI with (typed in the composer, never sent for the user). */
   askAi?: string;
   askAiLabel?: string;
+  /** A model wrote the words: show a small "AI" mark after the title. */
+  ai?: boolean;
+  /** Shown beside the "AI" mark: when it was written, if its numbers are from earlier. */
+  aiNote?: string;
   /** Hide this one insight. The dismiss button shows only when this is given. */
   onDismiss?: () => void;
   /** "Don't show this kind again". The overflow menu shows only when this is given. */
@@ -50,6 +54,8 @@ export function InsightCard({
   action,
   askAi,
   askAiLabel = 'Ask AI',
+  ai = false,
+  aiNote,
   onDismiss,
   onMute,
   variant = 'card',
@@ -102,6 +108,16 @@ export function InsightCard({
         </span>
         <h3 id={titleId} className="m-0 min-w-0 flex-1 py-1 text-sm font-medium leading-5 text-cp-text">
           {title}
+          {ai && (
+            <span
+              title={aiNote ? `Written by AI at that time; its numbers are from then` : 'Written by AI from numbers the app worked out'}
+              className="ml-1.5 inline-block whitespace-nowrap rounded bg-cp-accent-soft px-1 align-[1px] text-[10px] font-medium leading-4 text-cp-accent"
+              data-testid="insight-ai-mark"
+            >
+              <span aria-hidden="true">AI{aiNote ? ` · ${aiNote}` : ''}</span>
+              <span className="sr-only">, written by AI{aiNote ? `, ${aiNote}` : ''}</span>
+            </span>
+          )}
         </h3>
         {(onMute || onDismiss) && (
           <div className="-my-1.5 -mr-1.5 flex shrink-0 items-start md:-my-0.5">

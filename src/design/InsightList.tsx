@@ -79,6 +79,8 @@ export function InsightListView({
               icon={insight.icon}
               action={insight.action}
               askAi={insight.askAi}
+              ai={insight.ai}
+              aiNote={insight.aiNote}
               onDismiss={() => onDismiss(insight.id)}
               onMute={() => onMute(insight.kind)}
             />
@@ -101,6 +103,8 @@ export function InsightListView({
           icon={insight.icon}
           action={insight.action}
           askAi={insight.askAi}
+          ai={insight.ai}
+          aiNote={insight.aiNote}
           onDismiss={() => onDismiss(insight.id)}
           onMute={() => onMute(insight.kind)}
         />

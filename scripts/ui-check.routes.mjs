@@ -30,6 +30,7 @@ import { OVERVIEW_ROUTES } from './ui-check.overview.mjs';
 import { HOLDINGS_REVIEW_ROUTES } from './ui-check.holdings.mjs';
 import {
   ASK_AI_ROUTE,
+  ASK_AI_SPENDING_ROUTE,
   CHAT_EXTRA_ROUTES,
   CHAT_STEPS,
   CONNECTIONS_EXTRA_ROUTES,
@@ -678,6 +679,7 @@ export const ROUTES = [
     ],
   },
   ASK_AI_ROUTE,
+  ASK_AI_SPENDING_ROUTE,
   ...CHAT_EXTRA_ROUTES,
   {
     name: 'settings',

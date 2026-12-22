@@ -29,6 +29,22 @@ export interface AskAiSession {
   setContextOn: (on: boolean) => void;
   /** Pages describe what they have open; see `useAskAiItems`. */
   setPageItems: (path: string, items: readonly AskAiItem[]) => void;
+  /** A page's own panel that sits where the drawer sits, or null. See `AskAiSidePanel`. */
+  sidePanel: AskAiSidePanel | null;
+  setSidePanel: (panel: AskAiSidePanel | null) => void;
+}
+
+/**
+ * A panel of the page that uses the drawer's place beside the page (the
+ * details of one holding, say). The two never show together: opening Ask AI
+ * covers the panel and offers a way back to it. The shell keeps the same
+ * room free for either.
+ */
+export interface AskAiSidePanel {
+  /** What the way back is called: "TSLA details". */
+  label: string;
+  /** Close the panel for good (the drawer's close button closes both). */
+  dismiss: () => void;
 }
 
 export const AskAiContext = createContext<AskAiSession | null>(null);
@@ -37,7 +53,7 @@ export const AskAiContext = createContext<AskAiSession | null>(null);
  * The part of the session that never changes while an answer streams. Pages
  * and insight cards use this one, so a streaming answer does not redraw them.
  */
-export type AskAiActions = Pick<AskAiSession, 'openDrawer' | 'closeDrawer' | 'setPageItems'>;
+export type AskAiActions = Pick<AskAiSession, 'openDrawer' | 'closeDrawer' | 'setPageItems' | 'setSidePanel'>;
 export const AskAiActionsContext = createContext<AskAiActions | null>(null);
 
 /** null outside the app shell: callers then fall back to a link to the chat page. */

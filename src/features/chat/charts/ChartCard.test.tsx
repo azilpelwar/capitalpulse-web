@@ -19,6 +19,9 @@ import {
   netWorthVsBenchmarkPartialBChart,
   singlePointChart,
   allocationPieChart,
+  spendingByCategoryChart,
+  spendingByMerchantChart,
+  spendingTrendChart,
 } from '@/features/chat/mocks/fixtures';
 import type { ChartPayload } from '@/features/chat/contract';
 
@@ -487,5 +490,49 @@ describe('ChartCard', () => {
     expect(screen.queryByTestId('chart-error-fallback')).toBeNull();
     expect(screen.getByTestId('chart-ok')).toBeInTheDocument();
     spy.mockRestore();
+  });
+
+  it('spending by category: one bar each, with the earlier period under it', () => {
+    renderCard(spendingByCategoryChart);
+    expect(screen.getByRole('heading', { name: 'Spending by category, this month' })).toBeInTheDocument();
+    for (const name of ['Groceries', 'Dining', 'Transport', 'Pets']) {
+      expect(screen.getByText(name)).toBeInTheDocument();
+    }
+    expect(screen.getByText('C$418.75')).toBeInTheDocument();
+    expect(screen.getByText('C$262.30 before')).toBeInTheDocument();
+    // A category with nothing in the earlier period says so, not "C$0.00 before".
+    expect(screen.getByText('Nothing before')).toBeInTheDocument();
+    expect(screen.getByText('Compared with 2026-11-01 to 2026-11-22.')).toBeInTheDocument();
+    // One currency, not a timeline: no currency switch and no range buttons.
+    expect(screen.queryByLabelText('Currency')).toBeNull();
+    expect(screen.queryByRole('group', { name: /chart range/i })).toBeNull();
+  });
+
+  it('spending by merchant: works for whatever category the chart names', () => {
+    renderCard({
+      ...spendingByMerchantChart,
+      title: 'Cottage trips by merchant, last month',
+      params: { period: 'last_month', category: 'c_cottage_trips' },
+    });
+    expect(screen.getByRole('heading', { name: 'Cottage trips by merchant, last month' })).toBeInTheDocument();
+    expect(screen.getByText('Example Bistro')).toBeInTheDocument();
+    expect(screen.getByText('C$88.00 before')).toBeInTheDocument();
+  });
+
+  it('spending month by month: upright bars named by month', () => {
+    renderCard(spendingTrendChart);
+    const figure = screen.getByRole('figure');
+    expect(within(figure).getByRole('heading', { name: 'Dining by month' })).toBeInTheDocument();
+    expect(within(figure).getAllByText('Dec').length).toBeGreaterThan(0);
+    const summary = figure.querySelector('.sr-only');
+    expect(summary?.textContent).toContain('December 2026 C$418.75');
+    expect(summary?.textContent).toContain('July 2026 C$240.10');
+    expect(screen.getByText('December 2026 is month to date.')).toBeInTheDocument();
+  });
+
+  it('spending in a currency the app has no symbol for still renders', () => {
+    renderCard({ ...spendingTrendChart, series: { EUR: spendingTrendChart.series.CAD! } });
+    const summary = screen.getByRole('figure').querySelector('.sr-only');
+    expect(summary?.textContent).toContain('418.75 EUR');
   });
 });

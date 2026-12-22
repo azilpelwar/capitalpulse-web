@@ -3,7 +3,7 @@
  * transports the chat and settings features already ship for `?mockChat=` and
  * `?mockMemories=`, so there is one set of chat sample data.
  *
- * `?scenario=` on the chat page picks the reply: chartPie, chartBar, chart,
+ * `?scenario=` on the chat page picks the reply: chartPie, chartBar, chart, chartSpending,
  * tools, pendingAction, ... (any name `parseMockChatParam` knows). Default: text.
  */
 import { createMockFetch, parseMockChatParam } from '@/features/chat/mocks/mockFetch';

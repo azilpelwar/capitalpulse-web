@@ -87,3 +87,29 @@ describe('normalizeChart', () => {
     ).toThrow(/missing chartId or type/i);
   });
 });
+
+describe('normalizeChart spending params', () => {
+  it('keeps the period, months, category and merchant of a spending chart', () => {
+    const chart = normalizeChart({
+      chartId: 'c1',
+      type: 'bar',
+      kind: 'spending_by_merchant',
+      params: { period: 'custom', from: '2026-11-01', to: '2026-11-30', category: 'c_pets', merchant: 'vet', months: 6, extra: 1 },
+      series: { CAD: [{ x: 'Example Vet', y: 80, b: 20 }] },
+    });
+    expect(chart.params).toEqual({
+      period: 'custom',
+      from: '2026-11-01',
+      to: '2026-11-30',
+      category: 'c_pets',
+      merchant: 'vet',
+      months: 6,
+    });
+    expect(chart.series.CAD).toEqual([{ x: 'Example Vet', y: 80, b: 20 }]);
+  });
+
+  it('drops params of the wrong type', () => {
+    const chart = normalizeChart({ chartId: 'c1', type: 'bar', params: { months: '6', category: 7, period: '' } });
+    expect(chart.params).toEqual({});
+  });
+});

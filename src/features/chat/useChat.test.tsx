@@ -118,12 +118,14 @@ describe('useChat', () => {
     expect(bodies[0]).toEqual({
       message: 'first',
       displayCurrency: 'USD',
+      timezone: 'UTC',
     });
     expect(bodies[0]).not.toHaveProperty('portfolioData');
     expect(bodies[0]).not.toHaveProperty('holdings');
     expect(bodies[1]).toEqual({
       message: 'second',
       displayCurrency: 'USD',
+      timezone: 'UTC',
       conversationId: 'conv-mock-0001',
     });
   });
@@ -615,6 +617,7 @@ describe('useChat', () => {
     expect(bodies[2]).toEqual({
       message: 'three',
       displayCurrency: 'USD',
+      timezone: 'UTC',
     });
     expect(bodies[2]).not.toHaveProperty('conversationId');
   });

@@ -271,9 +271,14 @@ export function chartSummary(chart: ChartPayload, currency: string): string {
   }
 
   if (chart.type === 'bar') {
+    const months = isMonthSeries(points);
     const parts = points
       .filter((p) => Number.isFinite(p.y))
-      .map((p) => `${p.x} ${formatChartValue(p.y, formatOpts)}`)
+      .map((p) => {
+        const name = months ? monthLabels(p.x).long : p.x;
+        const before = comparisonNote(p, formatOpts);
+        return `${name} ${formatChartValue(p.y, formatOpts)}${before ? ` (${before.toLowerCase()})` : ''}`;
+      })
       .join(', ');
     return `${chart.title}: ${parts}.${asOfSuffix}`.trim();
   }
@@ -312,6 +317,45 @@ export function chartSummary(chart: ChartPayload, currency: string): string {
       : currency;
 
   return `${chart.title}, ${rangePart}${unitLabel}: from ${firstFmt} on ${first.time} to ${lastFmt} on ${last.time}, ${deltaPart}.${asOfSuffix}`.trim();
+}
+
+const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
+
+/** True when every x is a month ('YYYY-MM'): the bars are a timeline, not a ranking. */
+export function isMonthSeries(points: SeriesPoint[] | undefined): boolean {
+  return !!points && points.length > 0 && points.every((p) => MONTH_RE.test(p.x));
+}
+
+/** 'YYYY-MM' as a short axis label ("Dec") and a full name ("December 2026"). */
+export function monthLabels(month: string): { short: string; long: string } {
+  const match = MONTH_RE.exec(month);
+  if (!match) {
+    return { short: month, long: month };
+  }
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1));
+  return {
+    short: date.toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' }),
+    long: date.toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' }),
+  };
+}
+
+/** Bars that are amounts (how much), not signed changes (up or down). */
+export function isAmountBarKind(kind: string): boolean {
+  return kind === 'holdings_bar' || kind.startsWith('spending_');
+}
+
+/**
+ * The line under a bar's amount when the chart carries the earlier period's
+ * amount for it (`b`): what it was before, or that it is new.
+ */
+export function comparisonNote(point: SeriesPoint, opts: FormatChartValueOpts): string | null {
+  if (typeof point.b !== 'number' || !Number.isFinite(point.b)) {
+    return null;
+  }
+  if (point.b === 0) {
+    return point.y > 0 ? 'Nothing before' : null;
+  }
+  return `${formatChartValue(point.b, opts)} before`;
 }
 
 export function seriesKeys(chart: ChartPayload): string[] {

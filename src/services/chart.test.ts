@@ -54,6 +54,41 @@ describe('fetchChart', () => {
     );
   });
 
+  it('sends the spending chart parameters and the time zone', async () => {
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        kind: 'spending_by_merchant',
+        period: 'custom',
+        from: '2026-11-01',
+        to: '2026-11-30',
+        category: 'c_pets',
+        merchant: 'vet',
+        tz: 'America/Toronto',
+        months: '6',
+      });
+      return new Response(JSON.stringify({ chart: netWorthChart }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+
+    await fetchChart(
+      {
+        kind: 'spending_by_merchant',
+        period: 'custom',
+        from: '2026-11-01',
+        to: '2026-11-30',
+        category: 'c_pets',
+        merchant: 'vet',
+        months: 6,
+        tz: 'America/Toronto',
+      },
+      { fetchImpl, getToken: async () => 'tok' },
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it('sends Authorization via getToken', async () => {
     const fetchImpl = vi.fn(async (_input, init) => {
       const headers = new Headers(init?.headers);

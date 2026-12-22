@@ -1,14 +1,18 @@
-import { BarList, DonutChart, TimeSeriesChart } from '@/design/charts';
+import { BarChart, BarList, DonutChart, TimeSeriesChart } from '@/design/charts';
 import { createDataColorScale, dataColorVar, type DataSlot } from '@/design/dataColors';
 import { SectorIcon } from '@/design/EntityIcon';
 import { AppIcon } from '@/design/Icons';
 import { getPalette } from '@/design/tokens';
 import type { ChartPayload } from '@/features/chat/contract';
 import {
+  comparisonNote,
   footnotesForChart,
   formatChartValue,
   groupPieSlices,
+  isAmountBarKind,
+  isMonthSeries,
   isSeriesEmpty,
+  monthLabels,
   resolveTimeSeriesValueFormat,
   toBenchmarkPoints,
   toLinePoints,
@@ -135,16 +139,33 @@ export function ChartBody({ chart, currency }: ChartBodyProps) {
     );
   }
 
-  // bar — holdings_bar is current value (unsigned/neutral). Signed gain/loss
-  // styling is reserved for real changes (e.g. deferred gain ranking).
-  const valueBars = chart.kind === 'holdings_bar';
+  // bar, one per month (spending_trend): a timeline, so upright bars in date order.
+  if (isMonthSeries(points)) {
+    return (
+      <BarChart
+        ariaLabel={chart.title}
+        data={points.map((point) => {
+          const labels = monthLabels(point.x);
+          return { key: point.x, label: labels.short, title: labels.long, value: point.y };
+        })}
+        formatValue={(value) => formatChartValue(value, formatOpts)}
+        className="min-w-0 max-w-full w-full"
+      />
+    );
+  }
+
+  // bar — amounts (top holdings, spending by category or merchant) are
+  // unsigned and neutral. Signed gain/loss styling is reserved for real
+  // changes (e.g. deferred gain ranking). A spending bar may carry the earlier
+  // period's amount, shown under its own.
+  const valueBars = isAmountBarKind(chart.kind);
   const rows = points.map((point) => {
     if (valueBars) {
       return {
         label: point.x,
         value: point.y,
         color: dataColorVar(1),
-        secondary: null as string | null,
+        secondary: comparisonNote(point, formatOpts),
       };
     }
     const positive = point.y >= 0;
@@ -169,7 +190,7 @@ export function ChartBody({ chart, currency }: ChartBodyProps) {
       }}
       formatSecondary={
         valueBars
-          ? undefined
+          ? (row) => row.secondary ?? null
           : (row) => {
               const up = row.secondary === 'up';
               return (

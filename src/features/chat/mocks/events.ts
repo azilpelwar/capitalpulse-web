@@ -15,6 +15,8 @@ import {
   netWorthChart,
   netWorthVsBenchmarkChart,
   singlePointChart,
+  spendingByMerchantChart,
+  spendingTrendChart,
 } from '@/features/chat/mocks/fixtures';
 
 /** Page-3 fixed tool labels used by mock scenarios. */
@@ -25,6 +27,8 @@ export const TOOL_LABELS = {
   get_net_worth_history: 'Loading net worth history',
   get_fx_rates: 'Checking exchange rates',
   get_transactions: 'Reading transactions',
+  get_spending: 'Reading your spending',
+  get_spending_trend: 'Reading spending by month',
   search_transactions: 'Searching transactions',
   get_watchlist: 'Reading your watchlist',
   propose: 'Preparing a change for you to confirm',
@@ -293,6 +297,52 @@ export const chartBenchmark: StreamEvent[] = chartScenario(
 );
 
 /** text → line chart → text → pie → text */
+/** "Why is Dining up?": the spending lookup, then the merchants and the months. */
+export const chartSpending: StreamEvent[] = [
+  {
+    type: 'meta',
+    seq: 0,
+    conversationId: 'conv-mock-0001',
+    messageId: 'msg-mock-chart-spending',
+    model: 'mock-model',
+  },
+  {
+    type: 'tool_start',
+    seq: 1,
+    toolCallId: 'tool-spending-1',
+    name: 'get_spending',
+    label: TOOL_LABELS.get_spending,
+  },
+  { type: 'tool_end', seq: 2, toolCallId: 'tool-spending-1', status: 'ok', ms: 41 },
+  {
+    type: 'tool_start',
+    seq: 3,
+    toolCallId: 'tool-spending-2',
+    name: 'render_chart',
+    label: TOOL_LABELS.render_chart,
+  },
+  { type: 'tool_end', seq: 4, toolCallId: 'tool-spending-2', status: 'ok', ms: 30 },
+  {
+    type: 'text_delta',
+    seq: 5,
+    text: 'Dining is higher than at this point last month, mostly from two places:\n\n',
+  },
+  { type: 'chart', seq: 6, chart: spendingByMerchantChart },
+  {
+    type: 'tool_start',
+    seq: 7,
+    toolCallId: 'tool-spending-3',
+    name: 'render_chart',
+    label: TOOL_LABELS.render_chart,
+  },
+  { type: 'tool_end', seq: 8, toolCallId: 'tool-spending-3', status: 'ok', ms: 27 },
+  { type: 'text_delta', seq: 9, text: '\n\nMonth by month:\n\n' },
+  { type: 'chart', seq: 10, chart: spendingTrendChart },
+  { type: 'text_delta', seq: 11, text: '\n\nFigures are illustrative only.' },
+  usage(12),
+  done(13, 'end_turn'),
+];
+
 export const chartMulti: StreamEvent[] = [
   {
     type: 'meta',
@@ -947,6 +997,7 @@ export type NamedScenario =
   | 'chartInrLarge'
   | 'chartBenchmark'
   | 'chartMulti'
+  | 'chartSpending'
   | 'pendingAction'
   | 'pendingActionUnknown'
   | 'pendingActionMulti'
@@ -1000,6 +1051,8 @@ export function getScenarioEvents(name: NamedScenario, nowMs?: number): StreamEv
       return chartBenchmark;
     case 'chartMulti':
       return chartMulti;
+    case 'chartSpending':
+      return chartSpending;
     case 'pendingAction':
       return pendingAction(nowMs);
     case 'pendingActionUnknown':
@@ -1070,6 +1123,7 @@ export const ALL_SCENARIO_NAMES: NamedScenario[] = [
   'chartInrLarge',
   'chartBenchmark',
   'chartMulti',
+  'chartSpending',
   'pendingAction',
   'pendingActionUnknown',
   'pendingActionMulti',

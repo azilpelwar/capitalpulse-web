@@ -28,6 +28,7 @@ import { publicInstitutionsFixture } from '@/dev/fixtures/publicInstitutions';
 import { holdingsPortfolioFixture, holdingsWriteFixture } from '@/dev/fixtures/holdings';
 import { accountDeleteFixture, accountExportFixture } from '@/dev/fixtures/account';
 import { insightPreferencesGetFixture, insightPreferencesPostFixture } from '@/dev/fixtures/insights';
+import { smartInsightsFixture } from '@/dev/fixtures/smartInsights';
 import { MANY_SCENARIO, manyAnalyticsFixture, manyPortfolioFixture } from '@/dev/fixtures/manyHoldings';
 import { overviewAnalyticsFixture, overviewPortfolioFixture } from '@/dev/fixtures/overview';
 import { analyticsFixture, exchangeRatesFixture } from '@/dev/fixtures/portfolio';
@@ -35,7 +36,9 @@ import {
   spendingAccountsFixture,
   spendingCategoriesFixture,
   spendingMatchesFixture,
+  accountKindsFixture,
   statementImportFixture,
+  statementImportsFixture,
 } from '@/dev/fixtures/reconciliation';
 import { sparklinesFixture } from '@/dev/fixtures/sparklines';
 import { spendingSummaryFixture, widgetTokensFixture } from '@/dev/fixtures/spending';
@@ -84,7 +87,18 @@ export const FIXTURES: readonly FixtureRoute[] = [
   put('/spending/matches', { saved: true }),
   get('/spending/accounts', spendingAccountsFixture),
   get('/spending/statements/mappings', { mappings: [] }),
-  post('/spending/statements/import', statementImportFixture),
+  get('/spending/account-kinds', accountKindsFixture),
+  get('/spending/imports', statementImportsFixture),
+  post('/spending/imports', { id: '00000000-0000-4000-8000-000000000002' }),
+  get('/spending/imports/:id', statementImportFixture),
+  post('/spending/imports/:id/files', { fileId: 'file-1' }),
+  del('/spending/imports/:id/files/:fileId', { removed: true }),
+  put('/spending/imports/:id/accounts', { saved: true }),
+  post('/spending/imports/:id/preview', { started: true }),
+  post('/spending/imports/:id/apply', { started: true }),
+  post('/spending/imports/:id/undo', { undone: true }),
+  put('/spending/accounts/:id/kind', { saved: true }),
+  post('/cas/imports/:id/dismiss', { dismissed: true }),
 
   // Public pages: "Connects to" logos (no sign-in)
   get('/public/institutions', publicInstitutionsFixture),
@@ -100,6 +114,7 @@ export const FIXTURES: readonly FixtureRoute[] = [
   // Insights
   get('/insights/preferences', insightPreferencesGetFixture),
   post('/insights/preferences', insightPreferencesPostFixture),
+  post('/insights/smart', smartInsightsFixture),
 
   // Settings > Data and privacy
   get('/account/export', accountExportFixture),

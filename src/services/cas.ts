@@ -56,6 +56,14 @@ export async function uploadCasStatement(input: { fileName: string; dataBase64: 
   return required(res, "Couldn't upload the statement");
 }
 
+/** Clears a statement that could not be imported from the list. */
+export async function dismissCasImport(importId: string): Promise<void> {
+  await apiRequest<{ dismissed: boolean }>(`/cas/imports/${encodeURIComponent(importId)}/dismiss`, {
+    method: 'POST',
+    fallbackMessage: "Couldn't dismiss the statement",
+  });
+}
+
 export async function syncCasEmail(): Promise<void> {
   await apiRequest<{ started: boolean }>('/cas/sync', { method: 'POST', fallbackMessage: "Couldn't check email" });
 }
@@ -68,5 +76,6 @@ export const casService = {
   saveOwnCamsPassword,
   setCasAccountCoverage,
   uploadCasStatement,
+  dismissCasImport,
   syncCasEmail,
 };
