@@ -19,7 +19,8 @@ import {
 import { useCatalog } from '@/features/connections/useCatalog';
 import { AddConnectionModal } from '@/features/connections/AddConnectionModal';
 import { GmailSpendingCard } from '@/features/gmail/GmailSpendingCard';
-import { StatementImportModal, type StatementBankChoice } from '@/features/gmail/StatementImportModal';
+import { ImportStatementsModal } from '@/features/statements/ImportStatementsModal';
+import { ImportedStatements } from '@/features/statements/ImportedStatements';
 import { QuestradeCard } from '@/features/questrade/QuestradeCard';
 import { CasCard } from '@/features/cas/CasCard';
 import { PlaidOAuthResume, type PlaidOAuthResult } from '@/features/connections/PlaidOAuthResume';
@@ -81,7 +82,8 @@ export default function ConnectionsPage() {
   const addParam = searchParams.get('add');
   const addOpen = addParam !== null;
   const [importOpen, setImportOpen] = useState(false);
-  const [importBank, setImportBank] = useState<StatementBankChoice | undefined>(undefined);
+  const [importBank, setImportBank] = useState<string | undefined>(undefined);
+  const [importResume, setImportResume] = useState<string | undefined>(undefined);
   const [gmailNotice] = useState(() =>
     searchParams.get('gmail') === 'connected'
       ? 'Gmail connected. New bank alerts show up within about 10 minutes; past emails are read in the background.'
@@ -116,6 +118,12 @@ export default function ConnectionsPage() {
     setRefreshKey((k) => k + 1);
     void loadBrokerStatus();
   };
+
+  /** An import was saved or undone: say so, and reload what the statements feed. */
+  const handleImportChanged = useCallback((message: string) => {
+    setNotice(message);
+    setRefreshKey((k) => k + 1);
+  }, []);
 
   const setAddOpen = (open: boolean, view: 'choose' | 'gmail' = 'choose') => {
     const next = new URLSearchParams(searchParams);
@@ -334,10 +342,11 @@ export default function ConnectionsPage() {
                   icon={<AppIcon name="file" size={16} />}
                   onClick={() => {
                     setImportBank(undefined);
+                    setImportResume(undefined);
                     setImportOpen(true);
                   }}
                 >
-                  Import statement
+                  Import statements
                 </Button>
                 <Button
                   type="button"
@@ -361,6 +370,15 @@ export default function ConnectionsPage() {
               <PlaidInstitutions purpose="spending" refreshTrigger={refreshKey} onAddConnection={() => setAddOpen(true)} />
               <GmailSpendingCard refreshTrigger={refreshKey} onReconnect={() => setAddOpen(true, 'gmail')} />
             </ConnectionTable>
+            <ImportedStatements
+              refreshTrigger={refreshKey}
+              onImport={(resumeId) => {
+                setImportBank(undefined);
+                setImportResume(resumeId);
+                setImportOpen(true);
+              }}
+              onChanged={handleImportChanged}
+            />
           </Bucket>
         </ConnectionSummaryProvider>
       </ConnectionLogoProvider>
@@ -376,16 +394,18 @@ export default function ConnectionsPage() {
         }}
         onImportStatement={(bank) => {
           setImportBank(bank);
+          setImportResume(undefined);
           setImportOpen(true);
         }}
       />
 
-      <StatementImportModal
-        key={importBank ?? 'any'}
+      <ImportStatementsModal
+        key={`${importBank ?? 'any'}:${importResume ?? 'new'}`}
         open={importOpen}
-        initialBank={importBank}
+        bankHint={importBank}
+        resumeId={importResume}
         onClose={() => setImportOpen(false)}
-        onImported={(r) => setNotice(`Statement imported: ${r.imported} transaction(s).`)}
+        onChanged={handleImportChanged}
       />
     </PageShell>
   );

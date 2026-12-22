@@ -28,8 +28,8 @@ describe('bank profiles', () => {
     const out = profileById('rbc')!.convert(header, data);
     expect(out.skipped).toBe(1);
     expect(out.groups.map((g) => [g.label, g.account])).toEqual([
-      ['Visa ••9876', { bankName: 'RBC', accountType: 'credit_card', last4: '9876', currency: 'CAD' }],
-      ['Chequing ••5555 (USD)', { bankName: 'RBC', accountType: 'checking', last4: '5555', currency: 'USD' }],
+      ['Visa ••9876', { bankName: 'RBC', kind: null, kindText: 'Visa', last4: '9876', currency: 'CAD' }],
+      ['Chequing ••5555 (USD)', { bankName: 'RBC', kind: null, kindText: 'Chequing', last4: '5555', currency: 'USD' }],
     ]);
     expect(out.groups[0]!.rows).toEqual([
       { date: '2026-09-03', description: 'EXAMPLE SOFTWARE', amount: 7, direction: 'debit' },
