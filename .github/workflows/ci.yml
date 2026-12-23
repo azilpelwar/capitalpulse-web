@@ -9,8 +9,35 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request or branch makes the older run pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  # After a merge: skip the checks when the pull request already passed them on
+  # exactly these files. See .github/scripts/already-tested.sh.
+  already-tested:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: check
+        run: .github/scripts/already-tested.sh >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   ci:
+    needs: already-tested
+    # Runs unless the job above said to skip, also when that job failed.
+    if: ${{ !cancelled() && needs.already-tested.outputs.skip != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -23,19 +50,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Catch AuthContext.tsx vs authContext.ts style collisions that Linux CI
-      # otherwise misses (macOS/Windows case-insensitive FS). Strip extensions so
-      # .ts/.tsx pairs are compared on the basename.
-      - name: Fail on case-colliding paths under src/
-        run: |
-          dups=$(git ls-files src | sed 's/\.[^.]*$//' | tr 'A-Z' 'a-z' | sort | uniq -d)
-          if [ -n "$dups" ]; then
-            echo "Case-colliding paths:"
-            echo "$dups"
-            exit 1
-          fi
-
-      - name: Typecheck, lint, test, build
+      - name: Case collisions, typecheck, lint, test, build
         run: npm run ci
         env:
           # Placeholder values only — build reads these at compile time via import.meta.env.
