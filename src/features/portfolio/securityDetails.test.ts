@@ -3,7 +3,8 @@ import { buildRows } from '@/features/portfolio/holdingsModel';
 import { makeHolding, testConvert } from '@/features/portfolio/holdingsTestData';
 import {
   askAboutQuestion,
-  priceChartGeometry,
+  costPlacement,
+  pricePoints,
   rowsOfSecurity,
   securityKeyOf,
   summarizeSecurity,
@@ -106,26 +107,37 @@ describe('askAboutQuestion', () => {
   });
 });
 
-describe('priceChartGeometry', () => {
-  it('draws the cost inside the scale when it is near the prices', () => {
-    const chart = priceChartGeometry([100, 120, 110], 90, 200, 100, 0);
-    expect(chart?.costOff).toBeNull();
-    // The cost is the lowest value on the scale: the bottom of the box.
-    expect(chart?.costY).toBe(100);
-    expect(chart?.min).toBe(90);
-    expect(chart?.path.startsWith('M0,')).toBe(true);
-    expect(chart?.last.x).toBe(200);
+describe('pricePoints', () => {
+  it('pairs each close with its date, oldest first', () => {
+    expect(pricePoints([10, 11], ['2026-01-01', '2026-01-02'])).toEqual([
+      { time: '2026-01-01', value: 10 },
+      { time: '2026-01-02', value: 11 },
+    ]);
   });
 
-  it('leaves a far-off cost out of the scale and says which side it is on', () => {
-    expect(priceChartGeometry([100, 120, 110], 10, 200, 100)).toMatchObject({ costY: null, costOff: 'below', min: 100, max: 120 });
-    expect(priceChartGeometry([100, 120, 110], 500, 200, 100)).toMatchObject({ costY: null, costOff: 'above' });
+  it('leaves out what the chart cannot place: no date, a repeated or earlier day, not a number', () => {
+    expect(pricePoints([10, 11, 12, NaN, 14], ['2026-01-02', '2026-01-02', '2026-01-01', '2026-01-05', ''])).toEqual([
+      { time: '2026-01-02', value: 10 },
+    ]);
+    // An older server sends no dates: nothing to place.
+    expect(pricePoints([10, 11], undefined)).toEqual([]);
+  });
+});
+
+describe('costPlacement', () => {
+  it('draws the cost when it is near the prices', () => {
+    expect(costPlacement([100, 120, 110], 90)).toBe('in');
+    expect(costPlacement([100, 120, 110], 115)).toBe('in');
   });
 
-  it('draws no cost line without a cost, and nothing for fewer than two prices', () => {
-    expect(priceChartGeometry([100, 120], null, 200, 100)).toMatchObject({ costY: null, costOff: null });
-    expect(priceChartGeometry([100], 90, 200, 100)).toBeNull();
-    // A level price still gets a line.
-    expect(priceChartGeometry([50, 50, 50], null, 200, 100)?.path).toContain('L');
+  it('says which side a far-off cost is on', () => {
+    expect(costPlacement([100, 120, 110], 10)).toBe('below');
+    expect(costPlacement([100, 120, 110], 500)).toBe('above');
+  });
+
+  it('is null without a cost or with fewer than two prices', () => {
+    expect(costPlacement([100, 120], null)).toBeNull();
+    expect(costPlacement([100], 90)).toBeNull();
+    expect(costPlacement([100, 120], 0)).toBeNull();
   });
 });

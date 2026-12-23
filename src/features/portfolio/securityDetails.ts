@@ -132,65 +132,42 @@ export function askAboutQuestion(details: Pick<SecurityDetails, 'title' | 'name'
 
 /* ------------------------------------------------------------------ chart */
 
-export interface PriceChartGeometry {
-  /** The price line. */
-  path: string;
-  /** The same line closed down to the floor, for the soft fill. */
-  area: string;
-  /** Height of the average cost line, or null when it is not drawn. */
-  costY: number | null;
-  /** Where the cost sits when it is outside the prices drawn. */
-  costOff: 'above' | 'below' | null;
-  min: number;
-  max: number;
-  last: { x: number; y: number };
+export interface PricePoint {
+  /** YYYY-MM-DD */
+  time: string;
+  value: number;
 }
 
 /**
- * Where the price line and the average cost line go in a `width` by `height`
- * box. The cost joins the scale when it is near the prices; a cost far outside
- * them (a share bought long ago) would flatten the line, so it is then left
- * out and said in words.
+ * The closes as dated points for the chart: one per day, oldest first. A
+ * close with no usable date, or a second one for the same day, is left out
+ * (the chart refuses points that are not in order).
  */
-export function priceChartGeometry(
-  closes: readonly number[],
-  cost: number | null,
-  width: number,
-  height: number,
-  pad = 6,
-): PriceChartGeometry | null {
+export function pricePoints(closes: readonly number[], dates: readonly string[] | undefined): PricePoint[] {
+  if (!dates) return [];
+  const points: PricePoint[] = [];
+  closes.forEach((value, index) => {
+    const time = dates[index];
+    if (!Number.isFinite(value) || !time || !/^\d{4}-\d{2}-\d{2}$/.test(time)) return;
+    const last = points[points.length - 1];
+    if (last && time <= last.time) return;
+    points.push({ time, value });
+  });
+  return points;
+}
+
+/**
+ * Where the average cost sits against the prices drawn. Near them it is a
+ * line on the chart ('in'). Far outside them (a share bought long ago) it
+ * would flatten the price line, so it is left off and said in words.
+ */
+export function costPlacement(closes: readonly number[], cost: number | null): 'in' | 'above' | 'below' | null {
   const list = closes.filter((value) => Number.isFinite(value));
-  if (list.length < 2) return null;
-  let min = Math.min(...list);
-  let max = Math.max(...list);
+  if (list.length < 2 || cost === null || !Number.isFinite(cost) || cost <= 0) return null;
+  const min = Math.min(...list);
+  const max = Math.max(...list);
   const span = max - min || Math.abs(max) || 1;
-  let costOff: PriceChartGeometry['costOff'] = null;
-  let costIn = false;
-  if (cost !== null && Number.isFinite(cost) && cost > 0) {
-    if (cost > max + span) costOff = 'above';
-    else if (cost < min - span) costOff = 'below';
-    else {
-      costIn = true;
-      min = Math.min(min, cost);
-      max = Math.max(max, cost);
-    }
-  }
-  const range = max - min || 1;
-  const innerW = Math.max(0, width - pad * 2);
-  const innerH = Math.max(0, height - pad * 2);
-  const round = (value: number) => Number(value.toFixed(2));
-  const yOf = (value: number) => round(pad + innerH - ((value - min) / range) * innerH);
-  const points = list.map((value, index) => ({ x: round(pad + (innerW * index) / (list.length - 1)), y: yOf(value) }));
-  const path = points.map((point, index) => `${index === 0 ? 'M' : 'L'}${point.x},${point.y}`).join(' ');
-  const firstPoint = points[0] as { x: number; y: number };
-  const last = points[points.length - 1] as { x: number; y: number };
-  return {
-    path,
-    area: `${path} L${last.x},${height} L${firstPoint.x},${height} Z`,
-    costY: costIn && cost !== null ? yOf(cost) : null,
-    costOff,
-    min,
-    max,
-    last,
-  };
+  if (cost > max + span) return 'above';
+  if (cost < min - span) return 'below';
+  return 'in';
 }

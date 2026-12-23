@@ -31,7 +31,7 @@ afterEach(() => vi.useRealTimers());
 
 describe('sparklineOf', () => {
   it('finds the series of a holding by its priceKey', () => {
-    expect(sparklineOf(RESPONSE, 'sec_1')).toEqual({ status: 'ready', closes: [10, 11], currency: 'CAD', days: 30, period: '30 days', from: '2026-01-01', to: '2026-01-02' });
+    expect(sparklineOf(RESPONSE, 'sec_1')).toEqual({ status: 'ready', closes: [10, 11], currency: 'CAD', days: 30, period: '30 days', from: '2026-01-01', to: '2026-01-02', dates: ['2026-01-01', '2026-01-02'] });
   });
 
   it('describes a line by the span its closes really cover', () => {

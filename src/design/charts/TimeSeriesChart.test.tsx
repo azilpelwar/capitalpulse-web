@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, cleanup } from '@testing-library/react';
+import { setAmountsHidden } from '@/design/amountVisibility';
 
 const seriesApplyOptions = vi.fn();
 const setData = vi.fn();
@@ -7,12 +8,14 @@ const fitContent = vi.fn();
 const remove = vi.fn();
 const chartApplyOptions = vi.fn();
 
+const createPriceLine = vi.fn();
 const addSeries = vi.fn((_def: unknown, opts: unknown) => {
   void _def;
   void opts;
   return {
     applyOptions: seriesApplyOptions,
     setData,
+    createPriceLine,
   };
 });
 
@@ -35,6 +38,7 @@ const createChart = vi.fn((_el: unknown, opts: unknown) => {
 vi.mock('lightweight-charts', () => ({
   AreaSeries: { id: 'AreaSeries' },
   LineSeries: { id: 'LineSeries' },
+  LineStyle: { Dashed: 2 },
   ColorType: { Solid: 'solid' },
   CrosshairMode: { Magnet: 0 },
   createChart: (el: unknown, opts: unknown) => createChart(el, opts),
@@ -287,5 +291,38 @@ describe('TimeSeriesChart backward-compatible defaults', () => {
 
     tap({ time: { year: 2026, month: 10, day: 1 }, seriesData: new Map([[series, { value: 120 }]]) });
     expect(onHover).toHaveBeenLastCalledWith({ time: '2026-10-01', value: 120 });
+  });
+
+  it('draws a dashed level and stretches the axis to keep it in view', () => {
+    render(
+      <TimeSeriesChart
+        data={[{ time: '2026-10-01', value: 120 }, { time: '2026-10-02', value: 130 }]}
+        priceLine={{ value: 90, title: 'Avg cost', inScale: true }}
+      />,
+    );
+    expect(createPriceLine).toHaveBeenCalledWith(expect.objectContaining({ price: 90, lineStyle: 2, title: 'Avg cost' }));
+    const withProvider = seriesApplyOptions.mock.calls.map((call) => call[0] as { autoscaleInfoProvider?: (original: () => unknown) => { priceRange: { minValue: number; maxValue: number } } }).find((options) => options.autoscaleInfoProvider);
+    const range = withProvider?.autoscaleInfoProvider?.(() => ({ priceRange: { minValue: 120, maxValue: 130 } }));
+    // 90 is below the prices: the axis reaches it, with a little air past it.
+    expect(range?.priceRange.maxValue).toBe(130);
+    expect(range?.priceRange.minValue).toBeCloseTo(87.6, 5);
+  });
+
+  it('draws no level unless one is given', () => {
+    render(<TimeSeriesChart data={[{ time: '2026-10-01', value: 120 }]} />);
+    expect(createPriceLine).not.toHaveBeenCalled();
+  });
+
+  it('keeps public values readable on the axis while amounts are hidden', () => {
+    setAmountsHidden(true);
+    try {
+      render(<TimeSeriesChart data={[{ time: '2026-10-01', value: 120 }]} publicValues />);
+      const options = createChart.mock.calls[0]![1] as { localization: { tickmarksPriceFormatter: (values: number[]) => string[] } };
+      expect(options.localization.tickmarksPriceFormatter([120, 130])).toEqual(['$120.00', '$130.00']);
+      const format = seriesApplyOptions.mock.calls.map((call) => call[0] as { priceFormat?: { formatter: (price: number) => string } }).find((o) => o.priceFormat);
+      expect(format?.priceFormat?.formatter(120)).toBe('$120.00');
+    } finally {
+      setAmountsHidden(false);
+    }
   });
 });

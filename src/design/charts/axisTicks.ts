@@ -138,12 +138,14 @@ export function formatDistinctAxisTicks(
   currency: string,
   valueFormat: AxisValueFormat,
   indianAxis: boolean,
+  /** The values are public (a share price), not the user's money: never hidden. */
+  reveal = false,
 ): string[] {
   if (values.length === 0) {
     return [];
   }
   // Hide amounts: blank money ticks rather than show a column of masks.
-  if (isAmountsHidden() && valueFormat !== 'percent') {
+  if (!reveal && isAmountsHidden() && valueFormat !== 'percent') {
     return values.map(() => '');
   }
 
@@ -191,12 +193,15 @@ export function formatExactAxisValue(
   value: number,
   currency: string,
   valueFormat: AxisValueFormat,
+  /** The value is public (a share price), not the user's money: never masked. */
+  reveal = false,
 ): string {
   if (valueFormat === 'percent') {
     return `${value.toFixed(2)}%`;
   }
+  const mask = reveal ? (text: string) => text : maskAmount;
   if (valueFormat === 'number') {
-    return maskAmount(value.toFixed(4));
+    return mask(value.toFixed(4));
   }
-  return maskAmount(formatExactMoney(value, currency));
+  return mask(formatExactMoney(value, currency));
 }
