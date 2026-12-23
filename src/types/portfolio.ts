@@ -28,6 +28,10 @@ export interface Holding {
    * gain fields as null. Missing (older servers) means known.
    */
   costKnown?: boolean;
+  /** For a holding read from a statement: the statement's date (YYYY-MM-DD). Later trades are not in it. Newer servers only. */
+  statementDate?: string | null;
+  /** True when a newer statement leaves this holding out and nothing shows it was sold. It is still counted. */
+  unconfirmed?: boolean;
   /** Account type as a lower snake case key ("tfsa"); null when not on record, "manual" when typed in by hand. */
   accountType?: string | null;
   /** What to show as the headline: the ticker, or a fund's name when `symbol` is an internal code. Newer servers only. */

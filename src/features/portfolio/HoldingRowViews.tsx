@@ -53,7 +53,23 @@ function rowClick(row: HoldingRow, ctx: RowContext) {
 }
 
 /** The headline of a holding: a real button when the details can be opened, so the keyboard reaches it. */
-function HoldingTitle({ row, ctx, className }: { row: HoldingRow; ctx: RowContext; className: string }) {
+function HoldingTitle(props: { row: HoldingRow; ctx: RowContext; className: string }) {
+  if (props.row.holding.unconfirmed !== true) return <HoldingTitleText {...props} />;
+  return (
+    <>
+      <HoldingTitleText {...props} />
+      <span
+        className="block w-full text-xs text-cp-loss"
+        data-testid="unconfirmed-holding"
+        title="A newer statement leaves this holding out, and nothing on record shows a sale. It is still counted in your totals."
+      >
+        Not in your newest statement
+      </span>
+    </>
+  );
+}
+
+function HoldingTitleText({ row, ctx, className }: { row: HoldingRow; ctx: RowContext; className: string }) {
   if (!ctx.onOpen) {
     return (
       <span className={className} title={row.title}>

@@ -112,6 +112,8 @@ export function CasCard({ refreshTrigger = 0, onChanged }: CasCardProps) {
   const pending = status.accounts.filter((a) => a.coveredBy === 'pending');
   const holdings = covered.reduce((n, a) => n + a.holdings, 0);
   const attention = status.attention.length > 0 || status.gmail.needsReconnect;
+  const mismatched = status.accounts.filter((a) => status.mismatchedAccounts?.includes(a.id));
+  const unconfirmed = status.unconfirmedFunds ?? [];
   const noEmailPath = !status.gmail.connected || status.attention.includes('no_statements_found') || status.attention.includes('statements_stale');
 
   const dismiss = (importId: string) =>
@@ -243,6 +245,31 @@ export function CasCard({ refreshTrigger = 0, onChanged }: CasCardProps) {
             <p className="text-cp-loss" role="status">
               A statement didn't open with your PAN or the CAMS password. Upload it below with its password.
             </p>
+          ) : null}
+          {mismatched.length > 0 ? (
+            <p className="text-cp-loss" role="status" data-testid="cas-mismatch">
+              The newest statement for {mismatched.map(accountName).join(', ')} doesn't add up to the total printed on it,
+              so a holding may be missing or wrong. Nothing is removed on its word; the next statement that adds up replaces it.
+            </p>
+          ) : null}
+          {unconfirmed.length > 0 ? (
+            <div className="rounded-cp border border-cp-border bg-cp-canvas p-3" role="status" data-testid="cas-unconfirmed">
+              <p className="font-medium text-cp-text">
+                {unconfirmed.length === 1 ? '1 fund is' : `${unconfirmed.length} funds are`} not in your newest statement
+              </p>
+              <p className="mt-1 text-xs text-cp-muted">
+                Nothing on record shows a sale, so {unconfirmed.length === 1 ? 'it is' : 'they are'} still counted in your
+                totals. A CAMS statement with zero balance folios (below) settles this.
+              </p>
+              <ul className="mt-2 space-y-1 text-xs text-cp-text">
+                {unconfirmed.map((f, i) => (
+                  <li key={`${f.name}-${i}`}>
+                    {f.name ?? 'Unnamed fund'}
+                    {f.lastSeen ? <span className="text-cp-muted"> · last listed {fmtDate(f.lastSeen)}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : null}
           {status.gmail.needsReconnect ? (
             <p className="text-cp-loss" role="status">

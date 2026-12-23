@@ -54,7 +54,7 @@ const LINKS = [
 const HOLDINGS: Holding[] = [
   makeHolding({ symbol: 'AAA', shares: 10, totalInvested: 1000, currentValue: 1500, currentPrice: 150, institutionName: 'North Broker', accountName: 'TFSA', securityKey: 'sec_1', priceKey: 'sec_1', quoteLinks: LINKS, dayChange: 15 }),
   makeHolding({ symbol: 'AAA', shares: 30, totalInvested: 6000, currentValue: 4500, currentPrice: 150, institutionName: 'South Broker', securityKey: 'sec_1', priceKey: 'sec_1', quoteLinks: LINKS }),
-  makeHolding({ symbol: 'MF:1', displaySymbol: 'Index Fund', companyName: 'Index Fund', symbolIsSynthetic: true, currency: 'INR', totalInvested: 80000, currentValue: 160000, broker: 'cas', securityKey: 'sym_mf', quoteLinks: [] }),
+  makeHolding({ symbol: 'MF:1', displaySymbol: 'Index Fund', companyName: 'Index Fund', symbolIsSynthetic: true, currency: 'INR', totalInvested: 80000, currentValue: 160000, broker: 'cas', securityKey: 'sym_mf', quoteLinks: [], statementDate: '2026-09-30', unconfirmed: true }),
   makeHolding({ symbol: 'CCC', shares: 4, currentValue: 800, currentPrice: 200, costKnown: false, institutionName: 'South Broker', securityKey: 'sec_3' }),
 ];
 
@@ -161,6 +161,18 @@ describe('holding details', () => {
     expect(within(panel()).getByText('No public page to link to for this holding.')).toBeInTheDocument();
     // One account: no table of accounts.
     expect(within(panel()).queryByRole('table')).not.toBeInTheDocument();
+  });
+
+  it('says which statement a holding comes from, and when a newer one leaves it out', async () => {
+    renderPage();
+    await open('Index Fund');
+    expect(within(panel()).getByTestId('statement-note')).toHaveTextContent(
+      'Last listed on your statement of Sep 30, 2026. A newer statement leaves it out, and nothing on record shows a sale, so it is still counted.',
+    );
+    // The list marks it too, so it is seen without opening anything.
+    expect(screen.getAllByTestId('unconfirmed-holding')[0]).toHaveTextContent('Not in your newest statement');
+    await open('CCC');
+    expect(within(panel()).queryByTestId('statement-note')).not.toBeInTheDocument();
   });
 
   it('never makes up a cost: it offers to add what was paid', async () => {

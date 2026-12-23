@@ -13,6 +13,12 @@ import { percent, signedMoney, signedPercent, toneClass, wholeMoney } from '@/fe
 import { COST_UNKNOWN_HINT, quantityText } from '@/features/portfolio/holdingsRowText';
 import { TodayChange } from '@/features/portfolio/HoldingRowViews';
 
+/** "Sep 30, 2026" for a YYYY-MM-DD day, whatever the viewer's time zone. */
+function statementDay(iso: string): string {
+  const day = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  return Number.isNaN(day.getTime()) ? iso : day.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
 const CHART_H = 200;
 const NOT_KNOWN = 'Not known';
 
@@ -268,6 +274,13 @@ export function HoldingDetails({ details, line, currency, pageName = 'Holdings',
               )}
             </Fact>
           </dl>
+          {details.statementDate && (
+            <p className="m-0 mt-3 text-xs text-cp-muted" data-testid="statement-note">
+              {details.unconfirmed
+                ? `Last listed on your statement of ${statementDay(details.statementDate)}. A newer statement leaves it out, and nothing on record shows a sale, so it is still counted.`
+                : `Quantity as of your statement of ${statementDay(details.statementDate)}. Later trades show up with the next statement.`}
+            </p>
+          )}
           {missing && (
             <button
               type="button"
