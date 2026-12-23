@@ -56,7 +56,7 @@ describe('formatSyncedAgo', () => {
     expect(formatSyncedAgo('2026-06-10T11:20:00Z', NOW)).toBe('40 min ago');
     expect(formatSyncedAgo('2026-06-10T09:00:00Z', NOW)).toBe('3 h ago');
     expect(formatSyncedAgo('2026-06-09T06:00:00Z', NOW)).toBe('Yesterday');
-    expect(formatSyncedAgo('2026-05-01T06:00:00Z', NOW)).toMatch(/May/);
+    expect(formatSyncedAgo('2026-05-15T12:00:00Z', NOW)).toMatch(/May/);
     expect(formatSyncedAgo('nonsense', NOW)).toBe('–');
   });
 });

@@ -2,6 +2,14 @@ import { fileURLToPath, URL } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
+// Tests get the same time zone and language on every machine, or a push that
+// passes in one country fails in another. To try another time zone:
+// `TZ=Asia/Kolkata npm test`. Test workers read both when they start.
+if (process.env.VITEST) {
+  process.env.TZ ||= 'UTC';
+  process.env.LC_ALL = 'en_US.UTF-8';
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
