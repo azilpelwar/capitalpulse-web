@@ -10,6 +10,7 @@ import { displayMerchant, formatMoney, formatShortDate } from '@/features/spendi
 import { PurchasesEmptyText, TxCardLabel, TxCategoryIcon, TxDayHeading } from '@/features/spending/PurchaseRowParts';
 
 const NOT_SPENDING_VALUE = '__not_spending__';
+const NOT_TRANSACTION_VALUE = '__not_transaction__';
 
 const SOURCE_LABEL = { plaid: 'Plaid', gmail: 'Email', statement: 'Statement', shortcut: 'Phone' } as const;
 const SOURCE_TITLE = {
@@ -30,6 +31,8 @@ interface RecentTransactionsProps {
   customCategories?: readonly CustomCategory[];
   /** Add a category; resolves to it, rejects with a user-facing message. Hides "New category" when absent. */
   onCreateCategory?: (label: string) => Promise<CustomCategory>;
+  /** Remove a purchase read from a bank alert email (shown on email rows only). Rejects on failure. */
+  onNotTransaction?: (transactionId: string) => Promise<void>;
 }
 
 export function RecentTransactions({
@@ -39,6 +42,7 @@ export function RecentTransactions({
   onNotSpending,
   customCategories = [],
   onCreateCategory,
+  onNotTransaction,
 }: RecentTransactionsProps) {
   const [savingMerchant, setSavingMerchant] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -59,6 +63,19 @@ export function RecentTransactions({
       setError(null);
       setNewLabel('');
       setCreatingFor({ txId, merchant });
+      return;
+    }
+    if (value === NOT_TRANSACTION_VALUE) {
+      if (!onNotTransaction) return;
+      setSavingMerchant(merchant);
+      setError(null);
+      try {
+        await onNotTransaction(txId);
+      } catch {
+        setError(`Couldn't remove this purchase from ${merchant}. Try again.`);
+      } finally {
+        setSavingMerchant(null);
+      }
       return;
     }
     const leaveOut = value === NOT_SPENDING_VALUE ? onNotSpending : undefined;
@@ -169,6 +186,9 @@ export function RecentTransactions({
                   <option value={NOT_SPENDING_VALUE}>
                     {refund ? 'Not a refund (payment or transfer)' : 'Not spending (own transfer)'}
                   </option>
+                ) : null}
+                {onNotTransaction && tx.source === 'gmail' ? (
+                  <option value={NOT_TRANSACTION_VALUE}>Not a transaction (remove this one)</option>
                 ) : null}
                 {onCreateCategory ? <option value={NEW_CATEGORY_VALUE}>+ New category…</option> : null}
               </select>

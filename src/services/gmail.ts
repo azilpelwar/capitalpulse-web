@@ -120,6 +120,26 @@ export async function ignoreGmailReviewGroup(
   return required(res, "Couldn't update these emails").updated;
 }
 
+/** "These are real": count a held group (from Spam or an unverified sender). */
+export async function confirmGmailReviewGroup(
+  group: Pick<GmailReviewGroup, 'sender' | 'subjectKey'> & { held: 'spam' | 'unverified' },
+): Promise<{ counted: number; needsMapping: number; remaining: number }> {
+  const res = await apiRequest<{ counted: number; needsMapping: number; remaining: number }>('/gmail/review/groups/confirm', {
+    method: 'POST',
+    body: { sender: group.sender, subjectKey: group.subjectKey, held: group.held },
+    fallbackMessage: "Couldn't count these emails",
+  });
+  return required(res, "Couldn't count these emails");
+}
+
+/** Remove a purchase that came from a bank alert email; its email is never read into a transaction again. */
+export async function markGmailNotTransaction(transactionId: string): Promise<void> {
+  await apiRequest<{ removed: boolean }>(`/gmail/transactions/${encodeURIComponent(transactionId)}/not-transaction`, {
+    method: 'POST',
+    fallbackMessage: "Couldn't remove this purchase",
+  });
+}
+
 export async function disconnectGmail(deleteData: boolean): Promise<void> {
   await apiRequest<{ disconnected: boolean }>('/gmail/connection', {
     method: 'DELETE',
@@ -178,6 +198,8 @@ export const gmailService = {
   syncGmail,
   getGmailReview,
   ignoreGmailReviewGroup,
+  confirmGmailReviewGroup,
+  markGmailNotTransaction,
   getGmailReviewPreview,
   mapGmailReview,
   disconnectGmail,

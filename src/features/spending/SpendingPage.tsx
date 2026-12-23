@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { gmailService } from '@/services/gmail';
 import { Link } from 'react-router-dom';
 import { PageShell } from '@/design/PageShell';
 import { Alert } from '@/components/ui/Alert';
@@ -220,6 +221,11 @@ export default function SpendingPage() {
 
   const handleMarkPayee = async (payee: string, direction: LeftOutPayee['direction'], treatAs: TreatAs) => {
     await spendingService.setPayeeTreatment(payee, direction, treatAs);
+    await refetch();
+  };
+
+  const handleNotTransaction = async (transactionId: string) => {
+    await gmailService.markGmailNotTransaction(transactionId);
     await refetch();
   };
 
@@ -624,6 +630,7 @@ export default function SpendingPage() {
                       onNotSpending={leftOut ? (merchant, direction) => handleMarkPayee(merchant, direction, 'leave_out') : undefined}
                       customCategories={summary.customCategories}
                       onCreateCategory={handleCreateCategory}
+                      onNotTransaction={handleNotTransaction}
                     />
                     <CustomCategoryList
                       categories={summary.customCategories ?? []}
