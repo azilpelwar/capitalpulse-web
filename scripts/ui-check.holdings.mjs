@@ -484,6 +484,24 @@ async function askAiSwapsWithDetails({ page, viewport }) {
   await drawer.waitFor({ state: 'hidden', timeout: 3000 });
 }
 
+/** The chart is the app's Lightweight Charts one: hovering (a tap on a phone) prints that day's date and price. */
+async function chartReadsADay({ page, viewport }) {
+  const panel = page.locator(DETAILS);
+  const chart = panel.locator('[data-details-chart="ready"] [role="img"]');
+  await chart.locator('canvas').first().waitFor({ state: 'visible', timeout: 5000 });
+  const box = await chart.boundingBox();
+  if (!box || box.width < 200 || box.height < 150) throw new Error(`the chart is ${Math.round(box?.width ?? 0)}x${Math.round(box?.height ?? 0)}`);
+  const x = box.x + box.width * 0.4;
+  const y = box.y + box.height * 0.5;
+  if (viewport.mobile) await page.touchscreen.tap(x, y);
+  else await page.mouse.move(x, y);
+  const hover = panel.locator('[data-details-hover]');
+  await hover.waitFor({ state: 'visible', timeout: 3000 });
+  const text = (await hover.locator('xpath=..').innerText()).replace(/\s+/g, ' ');
+  if (!/[A-Z][a-z]{2} \d{1,2}, \d{4}/.test(text) || !/\d\.\d{2}/.test(text)) throw new Error(`the hover line says "${text}"`);
+  if (!viewport.mobile) await page.mouse.move(box.x - 40, box.y - 40);
+}
+
 const linkCount = (expected) =>
   async function quoteLinks({ page }) {
     const panel = page.locator(DETAILS);
@@ -503,6 +521,7 @@ const DETAILS_ROUTE = {
     { expectVisible: `${DETAILS} >> text=Held in 2 accounts` },
     { expectVisible: `${DETAILS} >> [data-details-chart="ready"]` },
     detailsFit,
+    chartReadsADay,
     linkCount(2),
     { screenshot: 'details' },
     askAiSwapsWithDetails,

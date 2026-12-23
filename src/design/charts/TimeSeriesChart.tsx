@@ -5,6 +5,8 @@ import {
   createChart,
   CrosshairMode,
   LineSeries,
+  LineStyle,
+  type AutoscaleInfo,
   type BarPrice,
   type IChartApi,
   type MouseEventParams,
@@ -49,6 +51,18 @@ interface TimeSeriesChartProps {
    * the hovered date and value outside the canvas. Default undefined.
    */
   onHover?: (point: NetWorthPoint | null) => void;
+  /**
+   * The values are public (a share price), not the user's money: the axis and
+   * the crosshair keep their numbers while amounts are hidden. Default false.
+   */
+  publicValues?: boolean;
+  /**
+   * A dashed level across the chart (the user's average cost on a price
+   * chart). `inScale` stretches the axis to keep it in view. Default none.
+   */
+  priceLine?: { value: number; title?: string; inScale?: boolean } | null;
+  /** Less chrome for a narrow panel: no vertical grid, smaller text. Default false. */
+  compact?: boolean;
 }
 
 /** Lightweight Charts hands the time back as given (string), a unix time, or a business day. */
@@ -74,6 +88,9 @@ export function TimeSeriesChart({
   ariaLabel,
   secondaryData,
   onHover,
+  publicValues = false,
+  priceLine = null,
+  compact = false,
 }: TimeSeriesChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -96,10 +113,10 @@ export function TimeSeriesChart({
         background: { type: ColorType.Solid, color: theme.background },
         textColor: theme.text,
         fontFamily: 'Inter, system-ui, sans-serif',
-        fontSize: 12,
+        fontSize: compact ? 11 : 12,
       },
       grid: {
-        vertLines: { color: theme.grid, style: 0, visible: true },
+        vertLines: { color: theme.grid, style: 0, visible: !compact },
         horzLines: { color: theme.grid, style: 0, visible: true },
       },
       crosshair: {
@@ -136,6 +153,7 @@ export function TimeSeriesChart({
             currency,
             valueFormat,
             indianAxis,
+            publicValues,
           ),
       },
     });
@@ -155,7 +173,7 @@ export function TimeSeriesChart({
     const priceFormat = {
       type: 'custom' as const,
       formatter: (price: number) =>
-        formatExactAxisValue(price, currency, valueFormat),
+        formatExactAxisValue(price, currency, valueFormat, publicValues),
       minMove: valueFormat === 'number' ? 0.0001 : 0.01,
     };
 
@@ -163,6 +181,37 @@ export function TimeSeriesChart({
 
     if (data.length) {
       series.setData(data);
+    }
+
+    const level = priceLine && Number.isFinite(priceLine.value) ? priceLine : null;
+    if (level) {
+      series.createPriceLine({
+        price: level.value,
+        color: theme.text,
+        lineWidth: 1,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: level.title ?? '',
+      });
+      if (level.inScale) {
+        // The level is part of what the chart says, so the axis makes room for it.
+        series.applyOptions({
+          autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => {
+            const info = original();
+            if (!info?.priceRange) return info;
+            const { minValue, maxValue } = info.priceRange;
+            // A little air past the level, so it does not sit on the edge of the chart.
+            const air = (Math.max(maxValue, level.value) - Math.min(minValue, level.value)) * 0.06;
+            return {
+              ...info,
+              priceRange: {
+                minValue: level.value < minValue ? level.value - air : minValue,
+                maxValue: level.value > maxValue ? level.value + air : maxValue,
+              },
+            };
+          },
+        });
+      }
     }
 
     let secondarySeries: ReturnType<typeof chart.addSeries> | null = null;
@@ -261,6 +310,9 @@ export function TimeSeriesChart({
     pointMarkers,
     secondaryData,
     hoverEnabled,
+    publicValues,
+    priceLine,
+    compact,
   ]);
 
   if (!data.length) {

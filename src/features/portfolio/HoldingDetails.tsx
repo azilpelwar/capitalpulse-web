@@ -1,19 +1,19 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppIcon } from '@/design/Icons';
 import { Logo } from '@/design/Logo';
-import { sparklineChange, sparklineLabel } from '@/design/charts';
+import { sparklineChange, sparklineLabel, TimeSeriesChart } from '@/design/charts';
+import type { NetWorthPoint } from '@/types/analytics';
 import { useAmountsHidden } from '@/contexts/useAmountsHidden';
 import { useAskAi } from '@/features/chat/session/askAi';
 import { NO_LINE_REASON, type HoldingSparkline } from '@/hooks/usePortfolioSparklines';
 import type { Holding } from '@/types/portfolio';
 import { formatCurrency } from '@/utils/formatters';
-import { askAboutQuestion, priceChartGeometry, type SecurityDetails } from '@/features/portfolio/securityDetails';
+import { askAboutQuestion, costPlacement, pricePoints, type SecurityDetails } from '@/features/portfolio/securityDetails';
 import { percent, signedMoney, signedPercent, toneClass, wholeMoney } from '@/features/portfolio/holdingsFormat';
 import { COST_UNKNOWN_HINT, quantityText } from '@/features/portfolio/holdingsRowText';
 import { TodayChange } from '@/features/portfolio/HoldingRowViews';
 
-const CHART_W = 388;
-const CHART_H = 132;
+const CHART_H = 200;
 const NOT_KNOWN = 'Not known';
 
 const headerButton =
@@ -30,11 +30,24 @@ function formatDay(isoDate: string | undefined): string {
 }
 
 /**
- * The price over the last year (or as far back as its history goes) with the
- * user's average cost as a dashed line. The price is public; the cost is the
- * user's own, so it is left out while amounts are hidden.
+ * The price over the last year (or as far back as its history goes) on the
+ * same chart as the net worth trend, with the user's average cost as a dashed
+ * line. Hover, or tap on a phone, to read the price of a day. The price is
+ * public and stays readable; the cost is the user's own, so it is left out
+ * while amounts are hidden.
  */
 function PriceChart({ line, details, hidden }: { line: HoldingSparkline; details: SecurityDetails; hidden: boolean }) {
+  const [hovered, setHovered] = useState<NetWorthPoint | null>(null);
+  const ready = line.status === 'ready' ? line : null;
+  const points = useMemo(() => (ready ? pricePoints(ready.closes, ready.dates) : []), [ready]);
+  // The average cost is in the security's own currency, like its prices.
+  const cost = ready && !hidden && ready.currency === details.currency ? details.averageCost : null;
+  const placement = ready ? costPlacement(ready.closes, cost) : null;
+  const priceLine = useMemo(
+    () => (placement === 'in' && cost !== null ? { value: cost, title: 'Avg cost', inScale: true } : null),
+    [placement, cost],
+  );
+
   if (line.status === 'loading') {
     return <div data-details-chart="loading" aria-hidden="true" className="rounded-cp bg-cp-canvas" style={{ height: CHART_H }} />;
   }
@@ -45,59 +58,48 @@ function PriceChart({ line, details, hidden }: { line: HoldingSparkline; details
       </p>
     );
   }
-  // The average cost is in the security's own currency, like its prices.
-  const cost = !hidden && line.currency === details.currency ? details.averageCost : null;
-  const chart = priceChartGeometry(line.closes, cost, CHART_W, CHART_H);
-  if (!chart) return null;
+  if (points.length < 2) return null;
   const change = sparklineChange(line.closes);
-  const stroke = change.direction === 'up' ? 'var(--cp-gain)' : change.direction === 'down' ? 'var(--cp-loss)' : 'var(--cp-text-muted)';
   const tone = change.direction === 'up' ? 'text-cp-gain' : change.direction === 'down' ? 'text-cp-loss' : 'text-cp-muted';
-  const label = `Price ${sparklineLabel(line.closes, line.period)}`;
   return (
     <figure className="m-0" data-details-chart="ready">
-      <figcaption className="mb-1.5 flex items-baseline justify-between gap-3 text-xs text-cp-muted">
-        <span>Price, {line.period}</span>
-        {change.percent !== null && (
-          <span className={`tabular-nums ${tone}`}>{signedPercent(change.percent)}</span>
+      <figcaption className="mb-1.5 flex min-h-4 items-baseline justify-between gap-3 text-xs text-cp-muted" aria-live="off">
+        {hovered ? (
+          <>
+            <span data-details-hover>{formatDay(hovered.time)}</span>
+            <span className="tabular-nums text-cp-text">{formatCurrency(hovered.value, line.currency, { reveal: true })}</span>
+          </>
+        ) : (
+          <>
+            <span>Price, {line.period}</span>
+            {change.percent !== null && <span className={`tabular-nums ${tone}`}>{signedPercent(change.percent)}</span>}
+          </>
         )}
       </figcaption>
-      <svg
-        role="img"
-        aria-label={label}
-        viewBox={`0 0 ${CHART_W} ${CHART_H}`}
-        preserveAspectRatio="none"
-        className="block h-[132px] w-full overflow-visible"
-      >
-        <title>{label}</title>
-        <path d={chart.area} fill={stroke} opacity={0.08} stroke="none" />
-        {chart.costY !== null && (
-          <line
-            data-cost-line
-            x1={0}
-            x2={CHART_W}
-            y1={chart.costY}
-            y2={chart.costY}
-            stroke="var(--cp-text-muted)"
-            strokeWidth={1}
-            strokeDasharray="4 4"
-            vectorEffect="non-scaling-stroke"
-          />
-        )}
-        <path d={chart.path} fill="none" stroke={stroke} strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-      </svg>
-      <div className="mt-1 flex justify-between gap-3 text-[11px] tabular-nums text-cp-muted">
-        <span>{formatDay(line.from)}</span>
-        <span>{formatDay(line.to)}</span>
-      </div>
-      {cost !== null && (
-        <p className="m-0 mt-2 flex items-center gap-2 text-xs text-cp-muted" data-cost-legend>
+      <TimeSeriesChart
+        data={points}
+        height={CHART_H}
+        positive={change.direction !== 'down'}
+        currency={line.currency}
+        publicValues
+        compact
+        priceLine={priceLine}
+        onHover={setHovered}
+        ariaLabel={`Price ${sparklineLabel(line.closes, line.period)}`}
+      />
+      <p className="m-0 mt-1.5 text-[11px] text-cp-muted">
+        <span className="hidden [@media(hover:hover)]:inline">Hover the chart to read any day.</span>
+        <span className="[@media(hover:hover)]:hidden">Tap the chart to read any day.</span>
+      </p>
+      {cost !== null && placement !== null && (
+        <p className="m-0 mt-1.5 flex items-center gap-2 text-xs text-cp-muted" data-cost-legend>
           <svg width="18" height="2" aria-hidden="true" className="shrink-0 overflow-visible">
             <line x1="0" x2="18" y1="1" y2="1" stroke="currentColor" strokeWidth="1" strokeDasharray="4 4" />
           </svg>
           <span>
             Your average cost {formatCurrency(cost, details.currency)}
-            {chart.costOff === 'above' && ', above this chart'}
-            {chart.costOff === 'below' && ', below this chart'}
+            {placement === 'above' && ', above this chart'}
+            {placement === 'below' && ', below this chart'}
           </span>
         </p>
       )}

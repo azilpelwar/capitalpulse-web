@@ -21,6 +21,31 @@ vi.mock('@/hooks/useInsightPreferences', () => ({
 }));
 const getSparklines = vi.mocked(portfolioService.getSparklines);
 
+// Lightweight Charts draws on a canvas, which the test DOM does not have: a stand-in shows what the chart was given.
+interface ChartProps {
+  data: { time: string; value: number }[];
+  priceLine?: { value: number; inScale?: boolean } | null;
+  publicValues?: boolean;
+  ariaLabel?: string;
+  onHover?: (point: { time: string; value: number } | null) => void;
+}
+vi.mock('@/design/charts/TimeSeriesChart', () => ({
+  TimeSeriesChart: ({ data, priceLine, publicValues, ariaLabel, onHover }: ChartProps) => (
+    <div
+      role="img"
+      aria-label={ariaLabel}
+      data-testid="price-chart"
+      data-points={data.map((point) => `${point.time}:${point.value}`).join(' ')}
+      data-cost-line={priceLine ? String(priceLine.value) : undefined}
+      data-public={String(Boolean(publicValues))}
+    >
+      <button type="button" onClick={() => onHover?.(data[1] ?? null)}>
+        hover second point
+      </button>
+    </div>
+  ),
+}));
+
 /** Invented holdings: one stock in two accounts with two sites, one fund with no page, one stock with no cost. */
 const LINKS = [
   { id: 'first', label: 'First Quotes', url: 'https://first.example/q?s=AAA' },
@@ -148,16 +173,29 @@ describe('holding details', () => {
     expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ symbol: 'CCC' }));
   });
 
-  it('draws the price with the average cost line, and hides the cost with amounts', async () => {
+  it('draws the stored prices with the average cost line, and reads a day on hover', async () => {
     renderPage();
     await open('AAA');
-    await waitFor(() => expect(panel().querySelector('[data-details-chart="ready"]')).toBeInTheDocument());
-    expect(within(panel()).getByRole('img', { name: /^Price up 25.0% in/ })).toBeInTheDocument();
-    expect(panel().querySelector('[data-cost-line]')).toBeInTheDocument();
+    const chart = await within(panel()).findByTestId('price-chart');
+    expect(chart).toHaveAccessibleName(/^Price up 25.0% in/);
+    expect(chart).toHaveAttribute('data-points', '2025-12-26:120 2026-06-26:180 2026-12-18:150');
+    // The price is public: its axis stays readable while amounts are hidden.
+    expect(chart).toHaveAttribute('data-public', 'true');
+    expect(chart).toHaveAttribute('data-cost-line', '175');
     expect(panel().querySelector('[data-cost-legend]')).toHaveTextContent('Your average cost C$175.00');
 
+    await userEvent.click(within(chart).getByRole('button', { name: 'hover second point' }));
+    expect(panel().querySelector('[data-details-hover]')).toHaveTextContent('Jun 26, 2026');
+    expect(within(panel()).getByText('C$180.00')).toBeInTheDocument();
+  });
+
+  it('hides the cost with amounts, and keeps the public price', async () => {
+    renderPage();
+    await open('AAA');
+    await within(panel()).findByTestId('price-chart');
     setAmountsHidden(true);
-    await waitFor(() => expect(panel().querySelector('[data-cost-line]')).not.toBeInTheDocument());
+    await waitFor(() => expect(within(panel()).getByTestId('price-chart')).not.toHaveAttribute('data-cost-line'));
+    expect(panel().querySelector('[data-cost-legend]')).not.toBeInTheDocument();
     const details = within(panel());
     // The price is public and stays; value, cost and share counts are the user's own.
     expect(details.getByText('C$150.00')).toBeInTheDocument();
