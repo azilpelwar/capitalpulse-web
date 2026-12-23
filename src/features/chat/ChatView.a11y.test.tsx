@@ -568,6 +568,8 @@ describe('ChatView accessibility and empty state', () => {
     const heading = screen.getByRole('heading', { name: /portfolio ai assistant/i });
     const scroller = heading.parentElement?.parentElement?.parentElement?.nextElementSibling;
     expect(scroller).toBeInstanceOf(HTMLElement);
+    // jsdom has no layout: say the list has something above to scroll up to.
+    Object.defineProperty(scroller, 'scrollTop', { configurable: true, value: 200 });
     scroller!.dispatchEvent(new WheelEvent('wheel', { deltaY: -80 }));
     scrollTo.mockClear();
 

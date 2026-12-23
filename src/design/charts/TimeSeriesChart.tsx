@@ -252,6 +252,28 @@ export function TimeSeriesChart({
       chart.subscribeClick(reportHover);
     }
 
+    // The TradingView logo is a link lying over the plot. The pointer "leaves" the
+    // canvas there, so the crosshair and the hovered day would drop out and come
+    // back around it. Keep reading the day under the pointer; the link still works.
+    const valueByTime = new Map(data.map((point) => [timeKey(point.time), point.value]));
+    const onOverlayMove = (event: MouseEvent) => {
+      const overlay = event.target instanceof Element ? event.target.closest('a') : null;
+      if (!overlay) return;
+      const time = chart.timeScale().coordinateToTime(event.clientX - el.getBoundingClientRect().left);
+      const day = timeKey(time);
+      const value = valueByTime.get(day);
+      if (time == null || day == null || value == null) return;
+      // Placing the crosshair ourselves raises no crosshair event, so report it too.
+      chart.setCrosshairPosition(value, time, series);
+      onHoverRef.current?.({ time: day, value });
+    };
+    const onLeave = () => {
+      chart.clearCrosshairPosition();
+      onHoverRef.current?.(null);
+    };
+    el.addEventListener('mousemove', onOverlayMove);
+    el.addEventListener('mouseleave', onLeave);
+
     const ro = new ResizeObserver(() => {
       if (!containerRef.current || !chartRef.current) return;
       chartRef.current.applyOptions({ width: containerRef.current.clientWidth });
@@ -296,6 +318,8 @@ export function TimeSeriesChart({
     return () => {
       window.removeEventListener('cp-themechange', onTheme);
       window.removeEventListener(AMOUNTS_EVENT, onAmounts);
+      el.removeEventListener('mousemove', onOverlayMove);
+      el.removeEventListener('mouseleave', onLeave);
       ro.disconnect();
       chart.remove();
       chartRef.current = null;

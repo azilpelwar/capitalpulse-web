@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { Link } from 'react-router-dom';
 import { AppIcon } from '@/design/Icons';
+import { Select } from '@/design/Select';
 import { getPalette } from '@/design/tokens';
 import { Button } from '@/components/ui/Button';
 import type { ChartPayload } from '@/features/chat/contract';
@@ -102,18 +103,18 @@ export function ChartCard({ chart: initialChart }: ChartCardProps) {
         {showCurrency ? (
           <label className="flex items-center gap-2 text-[13px] text-cp-muted">
             <span>Currency</span>
-            <select
+            <Select
               aria-label="Currency"
               value={currency}
               onChange={(e) => setCurrency(e.target.value)}
-              className="min-h-11 bg-cp-canvas border border-cp-border rounded-cp px-2 py-1 text-cp-text text-[13px] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-300"
+              className="min-h-11 focus-visible:ring-2 focus-visible:ring-primary-300"
             >
               {keys.map((key) => (
                 <option key={key} value={key}>
                   {formatCurrencyCode(key)}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         ) : null}
 

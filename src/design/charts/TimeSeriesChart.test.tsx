@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, cleanup } from '@testing-library/react';
+import { fireEvent, render, cleanup } from '@testing-library/react';
 import { setAmountsHidden } from '@/design/amountVisibility';
 
 const seriesApplyOptions = vi.fn();
@@ -22,6 +22,10 @@ const addSeries = vi.fn((_def: unknown, opts: unknown) => {
 const subscribeCrosshairMove = vi.fn();
 const subscribeClick = vi.fn();
 
+const setCrosshairPosition = vi.fn();
+const clearCrosshairPosition = vi.fn();
+const coordinateToTime = vi.fn((x: number) => (x >= 0 && x < 100 ? '2026-12-02' : null));
+
 const createChart = vi.fn((_el: unknown, opts: unknown) => {
   void _el;
   void opts;
@@ -30,7 +34,9 @@ const createChart = vi.fn((_el: unknown, opts: unknown) => {
     subscribeClick,
     addSeries,
     applyOptions: chartApplyOptions,
-    timeScale: () => ({ fitContent }),
+    setCrosshairPosition,
+    clearCrosshairPosition,
+    timeScale: () => ({ fitContent, coordinateToTime }),
     remove,
   };
 });
@@ -326,5 +332,43 @@ describe('TimeSeriesChart backward-compatible defaults', () => {
       cleanup();
       setAmountsHidden(false);
     }
+  });
+});
+
+describe('TimeSeriesChart under the logo link', () => {
+  const data = [
+    { time: '2026-12-01', value: 10 },
+    { time: '2026-12-02', value: 20 },
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockMatchMedia();
+    global.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+  });
+  afterEach(cleanup);
+
+  it('keeps the crosshair on the day under the pointer, and clears it on leaving the chart', () => {
+    const onHover = vi.fn();
+    const { container } = render(<TimeSeriesChart data={data} onHover={onHover} />);
+    const el = container.firstElementChild!;
+    // Lightweight Charts puts its logo link inside the container.
+    const logo = document.createElement('a');
+    el.appendChild(logo);
+
+    fireEvent.mouseMove(logo, { clientX: 40 });
+    expect(setCrosshairPosition).toHaveBeenCalledWith(20, '2026-12-02', expect.anything());
+    expect(onHover).toHaveBeenLastCalledWith({ time: '2026-12-02', value: 20 });
+
+    fireEvent.mouseMove(el, { clientX: 40 });
+    expect(setCrosshairPosition).toHaveBeenCalledTimes(1);
+
+    fireEvent.mouseLeave(el);
+    expect(clearCrosshairPosition).toHaveBeenCalled();
+    expect(onHover).toHaveBeenLastCalledWith(null);
   });
 });

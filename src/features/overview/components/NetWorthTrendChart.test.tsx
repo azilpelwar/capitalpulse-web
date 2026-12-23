@@ -58,7 +58,8 @@ describe('NetWorthTrendChart', () => {
     await screen.findByTestId('series');
     expect(screen.getByTestId('trend-headline')).toHaveTextContent('C$50,434');
     expect(screen.getByText(/\+C\$10,434 \(26\.1%\)/)).toBeInTheDocument();
-    expect(screen.getByText(/^since .*2026.*deposits and withdrawals included$/)).toBeInTheDocument();
+    expect(screen.getByTestId('trend-dates')).toHaveTextContent(/^since .*2026$/);
+    expect(screen.getByText(/ · Deposits and withdrawals included$/)).toBeInTheDocument();
   });
 
   it('shows the hovered day in the headline, flags an estimated point, and goes back to today', async () => {
@@ -77,6 +78,9 @@ describe('NetWorthTrendChart', () => {
     expect(screen.getByTestId('trend-headline')).toHaveTextContent('C$1,500');
     expect(screen.getByText(/\+C\$500 \(50\.0%\)/)).toBeInTheDocument();
     expect(screen.getByText('Estimated')).toBeInTheDocument();
+    // The date and the flag share one line that never wraps, so the chart does not move under the pointer.
+    expect(screen.getByTestId('trend-dates')).toHaveClass('h-6', 'whitespace-nowrap');
+    expect(screen.getByTestId('trend-dates')).toHaveTextContent(/ to .*Estimated$/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Back to today' }));
     expect(screen.getByTestId('trend-headline')).toHaveTextContent('C$2,000');

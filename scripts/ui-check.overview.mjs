@@ -62,6 +62,36 @@ async function trendChartReadsADay({ page, viewport, expect }) {
   );
 }
 
+/**
+ * Reading the chart never moves it, and the TradingView logo lying over the plot
+ * does not interrupt the reading. Either one makes the headline flicker.
+ */
+async function trendChartHoldsStillUnderThePointer({ page, viewport }) {
+  if (viewport.mobile) return;
+  const headline = page.getByTestId('trend-headline').first();
+  const chart = page.getByRole('img', { name: /^Investments over/ }).first();
+  await chart.scrollIntoViewIfNeeded();
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(150);
+  const today = (await headline.textContent())?.trim();
+  const rest = await chart.boundingBox();
+  const logo = await chart.locator('a').first().boundingBox();
+  if (!rest || !logo) throw new Error('the trend chart or its logo is not there');
+  const y = logo.y + logo.height / 2;
+  for (let x = logo.x - 4; x <= logo.x + logo.width + 60; x += 3) {
+    await page.mouse.move(x, y);
+    await page.waitForTimeout(20);
+    if ((await headline.textContent())?.trim() === today) {
+      throw new Error(`the headline fell back to today ${Math.round(x - logo.x)}px from the start of the logo`);
+    }
+    const now = await chart.boundingBox();
+    if (Math.abs(now.y - rest.y) > 0.5) throw new Error(`the chart moved ${now.y - rest.y}px while it was being read`);
+  }
+  await page.mouse.move(5, 5);
+  await page.waitForTimeout(150);
+  if ((await headline.textContent())?.trim() !== today) throw new Error('the headline did not go back to today');
+}
+
 /** A map box opens its tooltip on tap / hover, inside the viewport. */
 async function mapTileOpensTooltip({ page, viewport, expect, shot }) {
   const tile = page.locator('[data-tile]').first();
@@ -430,6 +460,7 @@ export const OVERVIEW_ROUTES = [
       pick('Chart range', '6M'),
       { wait: 400 },
       trendChartReadsADay,
+      trendChartHoldsStillUnderThePointer,
       pick('Chart range', '1Y'),
       // Where the money sits.
       pick('Split by', 'Institution'),

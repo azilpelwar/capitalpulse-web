@@ -268,7 +268,14 @@ describe('ChartCard', () => {
     expect(screen.getByText('$42,000.00')).toBeInTheDocument();
     expect(screen.queryByText('+$42,000.00')).toBeNull();
     expect(screen.queryByText('−$42,000.00')).toBeNull();
-    expect(document.querySelector('svg')).toBeNull();
+    expect(document.querySelector('li svg')).toBeNull();
+  });
+
+  it('draws its own arrow on the currency dropdown, so the browser one cannot cover the text', () => {
+    renderCard(holdingsBarChart);
+    const select = screen.getByLabelText('Currency');
+    expect(select).toHaveClass('appearance-none', 'pr-9');
+    expect(select.nextElementSibling?.querySelector('svg')).toBeTruthy();
   });
 
   it('masks pie legend, pie total and bar values when amounts are hidden, but keeps names and shares', async () => {

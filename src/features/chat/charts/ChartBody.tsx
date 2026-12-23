@@ -115,7 +115,10 @@ export function ChartBody({ chart, currency }: ChartBodyProps) {
     });
     const total = slices.reduce((sum, slice) => sum + slice.value, 0);
     return (
-      <div className="flex flex-col sm:flex-row sm:items-center gap-4 min-w-0">
+      // The legend goes beside the donut only where the card has room for its names
+      // and amounts; otherwise it wraps below. Card width decides, not the screen:
+      // the Ask AI drawer is narrow on a wide screen.
+      <div className="flex min-w-0 flex-wrap items-center justify-center gap-4">
         <DonutChart
           data={slices}
           valueKey="value"
@@ -123,7 +126,7 @@ export function ChartBody({ chart, currency }: ChartBodyProps) {
           formatValue={(value) => formatChartValue(value, formatOpts)}
           size={160}
         />
-        <ul className="w-full min-w-0 divide-y divide-cp-border">
+        <ul className="min-w-0 flex-[1_1_260px] divide-y divide-cp-border">
           {slices.map((slice, index) => (
             <li key={`${slice.name}-${index}`} className="flex items-center gap-2 py-1.5 text-[13px]">
               <SectorIcon name={slice.name} slot={slice.slot} />

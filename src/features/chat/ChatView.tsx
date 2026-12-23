@@ -6,6 +6,7 @@ import {
   useState,
   type ChangeEvent,
   type KeyboardEvent,
+  type Ref,
   type RefObject,
 } from 'react';
 import type { ReactNode } from 'react';
@@ -72,8 +73,8 @@ export interface ChatViewProps {
   setInputMessage: (v: string) => void;
   isStreaming: boolean;
   messagesEndRef: RefObject<HTMLDivElement | null>;
-  messageListRef?: RefObject<HTMLDivElement | null>;
-  messageContentRef?: RefObject<HTMLDivElement | null>;
+  messageListRef?: Ref<HTMLDivElement>;
+  messageContentRef?: Ref<HTMLDivElement>;
   sendMessage: (text?: string) => void;
   stop: () => void;
   retry: (assistantId: string) => void;
