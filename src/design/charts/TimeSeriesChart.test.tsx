@@ -322,6 +322,8 @@ describe('TimeSeriesChart backward-compatible defaults', () => {
       const format = seriesApplyOptions.mock.calls.map((call) => call[0] as { priceFormat?: { formatter: (price: number) => string } }).find((o) => o.priceFormat);
       expect(format?.priceFormat?.formatter(120)).toBe('$120.00');
     } finally {
+      // Unmount first: the chart listens for this change.
+      cleanup();
       setAmountsHidden(false);
     }
   });
