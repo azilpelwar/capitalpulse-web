@@ -28,7 +28,7 @@ CapitalPulse is a multi-currency (USD / CAD / INR) portfolio tracker with an AI 
 
 `git push` runs these checks first (`.githooks/pre-push`, installed by the install command) and stops if they fail. It takes one to two minutes. Give the push command a timeout of 10 minutes. Open a pull request only after the checks passed.
 
-Tests: `.test.tsx` files run in jsdom, `.test.ts` files in plain Node. A `.ts` test that needs the DOM starts with `// @vitest-environment jsdom`.
+Tests: `.test.tsx` files run in jsdom, `.test.ts` files in plain Node. A `.ts` test that needs the DOM starts with `// @vitest-environment jsdom`. Tests run in UTC and US English on every machine; `TZ=Asia/Kolkata npm test` tries another time zone, and the suite must pass in any.
 
 Env vars (see `.env.example`; only `src/config/env.ts` reads them): `REACT_APP_API_BASE_URL`, `REACT_APP_CLERK_PUBLISHABLE_KEY`, `REACT_APP_PLAID_ENV`.
 
