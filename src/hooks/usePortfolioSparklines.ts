@@ -54,7 +54,7 @@ export const NO_LINE_REASON = {
 export type NoLineReason = keyof typeof NO_LINE_REASON;
 
 export type HoldingSparkline =
-  | { status: 'ready'; closes: number[]; currency: string; days: number; /** The span the closes cover, in words. */ period: string; /** Dates of the first and last close (YYYY-MM-DD). */ from?: string; to?: string; /** First stored close, when history starts inside the window. */ since?: string }
+  | { status: 'ready'; closes: number[]; currency: string; days: number; /** The span the closes cover, in words. */ period: string; /** Dates of the first and last close (YYYY-MM-DD). */ from?: string; to?: string; /** The date of each close (YYYY-MM-DD), in step with `closes`. */ dates?: string[]; /** First stored close, when history starts inside the window. */ since?: string }
   | { status: 'none'; reason: NoLineReason }
   | { status: 'loading' };
 
@@ -138,6 +138,7 @@ export function sparklineOf(
       period: periodLabel(covered),
       from: String(points[0]?.date ?? '').slice(0, 10),
       to: String(points[points.length - 1]?.date ?? '').slice(0, 10),
+      dates: points.map((point) => String(point?.date ?? '').slice(0, 10)),
       ...(covered < windowDays && points[0]?.date ? { since: points[0].date.slice(0, 10) } : {}),
     };
   }

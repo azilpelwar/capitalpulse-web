@@ -14,7 +14,7 @@ import { visibleInsights } from '@/design/insights';
 import { useDisplayCurrency } from '@/hooks/useDisplayCurrency';
 import { useElementWidth } from '@/hooks/useElementWidth';
 import { useInsightPreferences } from '@/hooks/useInsightPreferences';
-import { periodLabel, usePortfolioSparklines } from '@/hooks/usePortfolioSparklines';
+import { periodLabel, usePortfolioSparklines, type HoldingSparkline } from '@/hooks/usePortfolioSparklines';
 import type { CurrencyCode } from '@/types/currency';
 import type { Holding } from '@/types/portfolio';
 import {
@@ -197,6 +197,12 @@ export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete, onSet
 
   // One request for every price line on the page; none while there is nothing to draw them for.
   const sparklines = usePortfolioSparklines(all.length > 0);
+  // Kept between renders: the chart is rebuilt only when the prices change.
+  const openPriceKey = openDetails?.priceKey ?? null;
+  const openLine = useMemo<HoldingSparkline>(
+    () => (sparklines.available ? sparklines.of(openPriceKey) : { status: 'none', reason: 'no_prices' }),
+    [sparklines, openPriceKey],
+  );
 
   // Pages run over the grouped list, group after group.
   const listed = groupedRowCount(groups);
@@ -475,7 +481,7 @@ export function HoldingsWorkspace({ holdings, isLoading, onEdit, onDelete, onSet
       {openDetails && (
         <HoldingDetails
           details={openDetails}
-          line={sparklines.available ? sparklines.of(openDetails.priceKey) : { status: 'none', reason: 'no_prices' }}
+          line={openLine}
           currency={currency}
           onClose={closeDetails}
           onEdit={onEdit}
