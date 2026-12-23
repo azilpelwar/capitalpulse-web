@@ -10,6 +10,7 @@ import HoldingsCard from '@/features/overview/components/HoldingsCard';
 import LargestHoldings from '@/features/overview/components/LargestHoldings';
 import ExportButtons from '@/features/overview/components/ExportButtons';
 import { CardNote, OverviewCard } from '@/features/overview/components/OverviewCard';
+import AccuracyCard from '@/features/overview/components/AccuracyCard';
 import {
   buildLots,
   buildPositions,
@@ -32,6 +33,7 @@ import { SkeletonCard } from '@/components/ui/LoadingSkeleton';
 import { Alert } from '@/components/ui/Alert';
 import CurrencySwitch from '@/components/ui/CurrencySwitch';
 import { useCurrency } from '@/contexts/useCurrency';
+import { useCanConvert } from '@/hooks/useCanConvert';
 import { Button } from '@/components/ui/Button';
 import { PageShell } from '@/design/PageShell';
 import { AppIcon } from '@/design/Icons';
@@ -257,6 +259,7 @@ interface OverviewDashboardProps {
 /** Everything under the header once analytics have loaded. */
 function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps) {
   const { convertAmount } = useCurrency();
+  const canConvert = useCanConvert();
   const { summary, allocation, performance } = data;
 
   const model = useMemo(() => {
@@ -266,6 +269,7 @@ function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps)
       performance,
       displayCurrency: currency,
       convertAmount,
+      canConvert,
     });
     const complete = holdings.status === 'ready';
     const positions = complete
@@ -276,6 +280,7 @@ function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps)
     const lots = complete ? buildLots(holdings.holdings, currency, convertAmount) : null;
     return {
       complete,
+      unconverted: totals.unconverted ?? [],
       positions,
       lots,
       splits: buildSplits(allocation, complete ? positions : [], currency, convertAmount, complete ? holdings.holdings : []),
@@ -288,7 +293,7 @@ function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps)
         today: toDateString(new Date()),
       }),
     };
-  }, [summary, allocation, performance, holdings.status, holdings.holdings, currency, convertAmount]);
+  }, [summary, allocation, performance, holdings.status, holdings.holdings, currency, convertAmount, canConvert]);
 
   // Sentences are written on every render (not memoised) so they follow "hide amounts".
   // A fund's name rather than its internal code, wherever a sentence names a holding.
@@ -360,6 +365,8 @@ function OverviewDashboard({ data, holdings, currency }: OverviewDashboardProps)
           />
         }
       />
+
+      <AccuracyCard accuracy={summary?.accuracy} unconverted={model.unconverted} currency={currency} />
 
       <InsightList insights={insights} max={3} variant="rows" title="Worth a look" ariaLabel="Portfolio insights" />
 

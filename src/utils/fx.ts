@@ -53,3 +53,14 @@ export function convertCurrency(
   }
   return amount;
 }
+
+/**
+ * True when `fromCurrency` can be turned into `toCurrency` with these rates.
+ * `convertCurrency` hands an amount back unchanged when it cannot, so anything
+ * that adds amounts up must ask this first: 5,000,000 INR is not 5,000,000 CAD.
+ */
+export function canConvertCurrency(fromCurrency: string, toCurrency: string, rates: ExchangeRates | null | undefined): boolean {
+  if (fromCurrency === toCurrency) return true;
+  const known = (code: string) => code === 'USD' || (rates?.[code] ?? 0) > 0;
+  return known(fromCurrency) && known(toCurrency);
+}

@@ -6,12 +6,12 @@
  * Scenarios (add `?scenario=` to the preview URL):
  *   sectors          every holding carries a sector (the API does not send one yet)
  *   holdings-error   GET /portfolio fails; the page falls back to analytics data
- *   stale            a few prices are out of date
+ *   stale            a few prices are out of date, and the accuracy checks found problems
  *   many             about 190 holdings with a long tail, the same security in several
  *                    accounts, raw keys, missing account types and unknown cost
  *                    (`manyHoldings.ts`; also works on the Holdings preview)
  */
-import type { NetWorthHistory } from '@/types/analytics';
+import type { AccuracyChecks, NetWorthHistory } from '@/types/analytics';
 import type { Holding, PortfolioResponse } from '@/types/portfolio';
 import { json, type FixtureRequest } from '@/dev/fixtureFetch';
 import { noise } from '@/dev/fixtures/dates';
@@ -64,6 +64,32 @@ export function overviewPortfolioFixture(request: FixtureRequest): PortfolioResp
   };
 }
 
+/** What the accuracy checks send when figures need a look (made-up names and amounts). */
+const ACCURACY_ATTENTION: AccuracyChecks = {
+  status: 'attention',
+  notChecked: [],
+  issues: [
+    {
+      code: 'counted_twice', severity: 'high', title: 'Same position from two sources',
+      detail: 'These holdings arrive from two sources with the same number of units, which is how one position looks when it is counted twice. The amount shown is the extra count.',
+      count: 1, amount: 4200, currency: 'CAD',
+      items: [{ label: 'EXAMPLE.NS', source: 'Example Broker and Statement', detail: '120 units in each', amount: 258000, currency: 'INR' }],
+    },
+    {
+      code: 'connection_behind', severity: 'medium', title: 'Connections that are behind',
+      detail: 'Holdings and cash from these connections are as old as their last successful update. Trades, deposits and withdrawals since then are not in the figures.',
+      count: 1, amount: null, currency: null,
+      items: [{ label: 'Example Bank', detail: 'needs a new sign-in, last updated 2026-01-02' }],
+    },
+    {
+      code: 'no_balance', severity: 'info', title: 'Accounts not in net worth',
+      detail: 'The app sees transactions for these accounts but no balance, so their cash or card debt is not part of net worth.',
+      count: 2, amount: null, currency: null,
+      items: [{ label: 'Example Bank credit card ..34', currency: 'CAD' }, { label: 'Example Bank chequing ..09', currency: 'CAD' }],
+    },
+  ],
+};
+
 /** GET /analytics?action=... */
 export function overviewAnalyticsFixture(request: FixtureRequest): unknown {
   const base = analyticsFixture(request);
@@ -74,7 +100,12 @@ export function overviewAnalyticsFixture(request: FixtureRequest): unknown {
     return { ...history, current: last ? { date: last.date, value: last.value } : null };
   }
   if (action === 'summary' && request.scenario === 'stale') {
-    return { ...SUMMARY, stalePriceCount: 3, lastSync: { status: 'failed', finishedAt: SUMMARY.lastSync?.finishedAt ?? null } };
+    return {
+      ...SUMMARY,
+      stalePriceCount: 3,
+      lastSync: { status: 'failed', finishedAt: SUMMARY.lastSync?.finishedAt ?? null },
+      accuracy: ACCURACY_ATTENTION,
+    };
   }
   return base;
 }

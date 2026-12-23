@@ -45,7 +45,7 @@ interface ExportRow {
  * header stays one tidy row.
  */
 const ExportButtons = ({ analyticsData, currency, extraItems }: ExportButtonsProps) => {
-  const { displayCurrency, convertAmount } = useDisplayCurrency(currency);
+  const { displayCurrency, convertAmount, canConvert } = useDisplayCurrency(currency);
   const [exporting, setExporting] = useState<'csv' | 'pdf' | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -67,6 +67,7 @@ const ExportButtons = ({ analyticsData, currency, extraItems }: ExportButtonsPro
       performance: analyticsData.performance,
       displayCurrency,
       convertAmount,
+      canConvert,
     });
 
     const mapped: ExportRow[] = holdings.map((holding) => {

@@ -12,7 +12,7 @@ import type {
   CurrencySlice,
   Performance,
 } from '@/types/analytics';
-import type { ConvertAmount, CurrencyAmounts } from '@/types/currency';
+import type { CanConvert, ConvertAmount, CurrencyAmounts } from '@/types/currency';
 import type { Holding } from '@/types/portfolio';
 
 /**
@@ -42,6 +42,11 @@ export interface ConvertedMixedTotals {
   dayChangePercentage: number;
   /** Set on the value-ratio fallback. Omitted when each currency is converted on its own. */
   conversionRatio?: number;
+  /**
+   * Currencies with money in them that have no exchange rate. Their amounts
+   * are left out of every total above. Omitted when everything converted.
+   */
+  unconverted?: string[];
 }
 
 const EMPTY_TOTALS: ConvertedMixedTotals = {
@@ -68,11 +73,32 @@ export function convertCashTotal(
   cash: Allocation['cash'] | undefined,
   displayCurrency: string,
   convertAmount: ConvertAmount,
+  convertible: Convertible = ALWAYS,
 ): number {
   return (cash?.byCurrency || []).reduce(
-    (sum, row) => sum + convertAmount(row.value || 0, row.currency || 'USD', displayCurrency),
+    (sum, row) =>
+      convertible(row.currency || 'USD', row.value || 0)
+        ? sum + convertAmount(row.value || 0, row.currency || 'USD', displayCurrency)
+        : sum,
     0,
   );
+}
+
+/** Says whether a currency's amount may be added to the total, and notes the ones that may not. */
+type Convertible = (currency: string, amount: number) => boolean;
+const ALWAYS: Convertible = () => true;
+
+/**
+ * An amount with no exchange rate is left out and its currency remembered. It
+ * is never added at face value: that would count 5,000,000 INR as 5,000,000 CAD.
+ */
+function trackUnconverted(displayCurrency: string, canConvert: CanConvert | undefined, missing: Set<string>): Convertible {
+  if (!canConvert) return ALWAYS;
+  return (currency, amount) => {
+    if (canConvert(currency, displayCurrency)) return true;
+    if (amount !== 0) missing.add(currency);
+    return false;
+  };
 }
 
 function withReturnPercents(
@@ -100,14 +126,22 @@ export function convertMixedCurrencyTotals({
   performance,
   displayCurrency,
   convertAmount,
+  canConvert,
 }: {
   summary?: AnalyticsSummary;
   allocation?: Allocation;
   performance?: Performance | null;
   displayCurrency: string;
   convertAmount: ConvertAmount;
+  /** From `useCanConvert`. Without it every amount is added, as before rates load. */
+  canConvert?: CanConvert;
 }): ConvertedMixedTotals {
-  const cashValue = convertCashTotal(allocation?.cash, displayCurrency, convertAmount);
+  const missing = new Set<string>();
+  const convertible = trackUnconverted(displayCurrency, canConvert, missing);
+  const done = (totals: ConvertedMixedTotals): ConvertedMixedTotals =>
+    missing.size > 0 ? { ...totals, unconverted: [...missing].sort() } : totals;
+
+  const cashValue = convertCashTotal(allocation?.cash, displayCurrency, convertAmount, convertible);
   const byCurrency = performance?.byCurrency;
   if (byCurrency && byCurrency.length > 0) {
     let totalValue = 0;
@@ -116,43 +150,45 @@ export function convertMixedCurrencyTotals({
     let dayChange = 0;
     for (const item of byCurrency) {
       const currency = item.currency || 'USD';
+      if (!convertible(currency, item.value || 0)) continue;
       totalValue += convertAmount(item.value || 0, currency, displayCurrency);
       totalInvested += convertAmount(item.invested || 0, currency, displayCurrency);
       totalPnl += convertAmount(item.pnl || 0, currency, displayCurrency);
       dayChange += convertAmount(item.dayChange || 0, currency, displayCurrency);
     }
-    return withReturnPercents({ totalValue, totalInvested, totalPnl, dayChange }, cashValue);
+    return done(withReturnPercents({ totalValue, totalInvested, totalPnl, dayChange }, cashValue));
   }
 
   if (!summary) {
-    return { ...EMPTY_TOTALS, cashValue, netWorth: cashValue };
+    return done({ ...EMPTY_TOTALS, cashValue, netWorth: cashValue });
   }
 
   const slices = allocation?.byCurrency;
   if (slices && slices.length > 0) {
-    const totalValue = slices.reduce(
+    const counted = slices.filter((item) => convertible(item.currency, item.value || 0));
+    const totalValue = counted.reduce(
       (sum, item) => sum + convertAmount(item.value || 0, item.currency, displayCurrency),
       0
     );
-    const nativeTotal = slices.reduce((sum, item) => sum + (item.value || 0), 0);
+    const nativeTotal = counted.reduce((sum, item) => sum + (item.value || 0), 0);
     const conversionRatio = nativeTotal > 0 ? totalValue / nativeTotal : 1;
 
-    return withReturnPercents({
+    return done(withReturnPercents({
       totalValue,
       totalInvested: (summary.totalInvested || 0) * conversionRatio,
       totalPnl: (summary.totalPnl || 0) * conversionRatio,
       dayChange: (summary.dayChange || 0) * conversionRatio,
       conversionRatio,
-    }, cashValue);
+    }, cashValue));
   }
 
-  return withReturnPercents({
+  return done(withReturnPercents({
     totalValue: convertAmount(summary.totalValue || 0, 'USD', displayCurrency),
     totalPnl: convertAmount(summary.totalPnl || 0, 'USD', displayCurrency),
     totalInvested: convertAmount(summary.totalInvested || 0, 'USD', displayCurrency),
     dayChange: convertAmount(summary.dayChange || 0, 'USD', displayCurrency),
     conversionRatio: 1,
-  }, cashValue);
+  }, cashValue));
 }
 
 function withPercentages<T extends { value?: number }>(

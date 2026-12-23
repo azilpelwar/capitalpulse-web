@@ -198,6 +198,18 @@ describe('HoldingsWorkspace', () => {
     expect(onDelete).toHaveBeenCalledWith('FND');
   });
 
+  it('offers Delete only for a holding typed in by hand, never for one a connection keeps up to date', () => {
+    stubMatchMedia(false);
+    renderWorkspace('/portfolio', [
+      makeHolding({ symbol: 'MAN', currency: 'CAD', totalInvested: 10, currentValue: 12, accountType: 'manual' }),
+      makeHolding({ symbol: 'LINK', currency: 'CAD', totalInvested: 10, currentValue: 12, accountType: 'tfsa' }),
+    ]);
+    expect(screen.getByRole('button', { name: 'Delete MAN' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete LINK' })).not.toBeInTheDocument();
+    // Notes and tags of a connected holding can still be edited.
+    expect(screen.getByRole('button', { name: 'Edit LINK' })).toBeInTheDocument();
+  });
+
   it('collapses and expands a group', async () => {
     renderWorkspace();
     const group = screen.getByRole('region', { name: 'Kite' });

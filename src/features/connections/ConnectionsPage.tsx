@@ -9,7 +9,7 @@ import { brokerService } from '@/services/broker';
 import { spendingService } from '@/services/spending';
 import KiteConnectionCard from '@/features/brokers/KiteConnectionCard';
 import PlaidInstitutions from '@/features/brokers/PlaidInstitutions';
-import { holdingsSyncedCount } from '@/features/brokers/holdingsSyncedCount';
+import { syncAllNotice } from '@/features/brokers/holdingsSyncedCount';
 import { ConnectionTable } from '@/features/connections/ConnectionTable';
 import {
   ConnectionLogoProvider,
@@ -175,9 +175,8 @@ export default function ConnectionsPage() {
     setNotice(null);
     try {
       const res = await brokerService.syncAllPlaidHoldings();
-      if (!res?.success) throw new Error(res?.message);
-      const count = holdingsSyncedCount(res);
-      setNotice(count > 0 ? `Synced ${count} holding(s).` : res.message || 'Sync finished. Check Holdings for updates.');
+      // Names every institution that was not updated, also when others were.
+      setNotice(syncAllNotice(res));
       setRefreshKey((k) => k + 1);
     } catch {
       setNotice("The holdings sync didn't finish. Try again in a minute.");

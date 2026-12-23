@@ -232,3 +232,69 @@ describe('broker and account-type slices', () => {
     expect(out.byBroker?.[0]?.value).toBeCloseTo(1350, 5);
   });
 });
+
+describe('a currency with no exchange rate', () => {
+  // INR has no rate: convertAmount hands the amount back unchanged.
+  const convertNoInr = (amount: number, from: string, to: string) => {
+    if (from === to) return amount;
+    if (from === 'USD' && to === 'CAD') return amount * 1.4;
+    return amount;
+  };
+  const canConvert = (from: string, to: string) => from === to || (from !== 'INR' && to !== 'INR');
+  const performance = {
+    byCurrency: [
+      { currency: 'CAD', value: 1000, invested: 800, pnl: 200, dayChange: 10 },
+      { currency: 'USD', value: 100, invested: 100, pnl: 0, dayChange: 0 },
+      { currency: 'INR', value: 5000000, invested: 4000000, pnl: 1000000, dayChange: 50000 },
+    ],
+  };
+  const allocation = { cash: { byCurrency: [{ currency: 'INR', value: 70000 }, { currency: 'CAD', value: 50 }], accounts: [] } };
+
+  it('is left out of every total and named, never added at face value', () => {
+    const totals = convertMixedCurrencyTotals({
+      summary: {},
+      allocation: allocation as never,
+      performance: performance as never,
+      displayCurrency: 'CAD',
+      convertAmount: convertNoInr,
+      canConvert,
+    });
+    expect(totals.totalValue).toBeCloseTo(1140, 6);
+    expect(totals.totalPnl).toBeCloseTo(200, 6);
+    expect(totals.cashValue).toBe(50);
+    expect(totals.netWorth).toBeCloseTo(1190, 6);
+    expect(totals.unconverted).toEqual(['INR']);
+  });
+
+  it('names nothing when every currency converts', () => {
+    const totals = convertMixedCurrencyTotals({
+      summary: {},
+      performance: { byCurrency: performance.byCurrency.slice(0, 2) } as never,
+      displayCurrency: 'CAD',
+      convertAmount: convertNoInr,
+      canConvert,
+    });
+    expect(totals.unconverted).toBeUndefined();
+  });
+
+  it('does not name a currency that holds nothing', () => {
+    const totals = convertMixedCurrencyTotals({
+      summary: {},
+      performance: { byCurrency: [{ currency: 'INR', value: 0, invested: 0, pnl: 0, dayChange: 0 }] } as never,
+      displayCurrency: 'CAD',
+      convertAmount: convertNoInr,
+      canConvert,
+    });
+    expect(totals.unconverted).toBeUndefined();
+  });
+
+  it('adds everything as before while rates are still loading (no canConvert yet)', () => {
+    const totals = convertMixedCurrencyTotals({
+      summary: {},
+      performance: { byCurrency: performance.byCurrency.slice(0, 2) } as never,
+      displayCurrency: 'CAD',
+      convertAmount: convertNoInr,
+    });
+    expect(totals.totalValue).toBeCloseTo(1140, 6);
+  });
+});

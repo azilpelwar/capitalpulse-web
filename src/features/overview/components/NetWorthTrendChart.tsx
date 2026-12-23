@@ -63,7 +63,7 @@ function pointSource(point: NetWorthHistoryPoint): NetWorthPointSource {
  * The headline follows the pointer: hover, or tap on a phone, to read a day.
  */
 const NetWorthTrendChart = ({ summary, allocation, performance, currency, embedded = false }: NetWorthTrendChartProps) => {
-  const { displayCurrency, convertAmount } = useDisplayCurrency(currency);
+  const { displayCurrency, convertAmount, canConvert } = useDisplayCurrency(currency);
   const [range, setRange] = useState<HistoryRange>('1Y');
   const [result, setResult] = useState<HistoryRequestResult | null>(null);
   const [hoverDate, setHoverDate] = useState<string | null>(null);
@@ -76,8 +76,9 @@ const NetWorthTrendChart = ({ summary, allocation, performance, currency, embedd
         performance,
         displayCurrency,
         convertAmount,
+        canConvert,
       }),
-    [summary, allocation, performance, displayCurrency, convertAmount],
+    [summary, allocation, performance, displayCurrency, convertAmount, canConvert],
   );
 
   useEffect(() => {
