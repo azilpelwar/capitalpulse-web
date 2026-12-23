@@ -312,80 +312,60 @@ export const getFreshAuthHeaders = async (): Promise<AuthHeaders> => {
   }
 };
 
-// Handle API errors with auth retry logic
-// This is a fallback mechanism - primary token refresh happens proactively in getAuthToken()
+/** A new token from Clerk, shared by every request that was refused at the same time. */
+const refreshAfterRefusal = (): Promise<string | null> => {
+  if (isRefreshingToken && tokenRefreshPromise) return tokenRefreshPromise;
+
+  isRefreshingToken = true;
+  tokenRefreshPromise = (async () => {
+    try {
+      const freshToken = (await window.Clerk?.session?.getToken({ skipCache: true })) ?? null;
+      if (freshToken) {
+        cachedToken = freshToken;
+        const { exp, iat } = getTokenTiming(freshToken);
+        cachedTokenExpiration = exp;
+        cachedTokenIssuedAt = iat;
+      }
+      return freshToken;
+    } catch (refreshError) {
+      console.error('Token refresh failed:', refreshError);
+      clearTokenCache();
+      throw refreshError;
+    } finally {
+      isRefreshingToken = false;
+      tokenRefreshPromise = null;
+    }
+  })();
+  return tokenRefreshPromise;
+};
+
+/**
+ * On a 401/403: get a new token and retry the request once. Primary refresh
+ * happens earlier, in getAuthToken(); this covers a token that expired on the way.
+ *
+ * Never navigates. A refusal does not mean "signed out": the API gateway also
+ * answers 403 for a route it does not have (yet), as it does for a short while
+ * after a deploy. Sending a signed-in user to /login brings them straight back
+ * here, and the page reloads for ever. When the session really has ended, Clerk
+ * says so and ProtectedRoute shows the sign-in page.
+ */
 export const handleApiError = async <T>(
   error: unknown,
   retryFn?: () => Promise<T>,
 ): Promise<T | undefined> => {
   const status = isApiError(error) ? error.status : undefined;
-  // If 401 or 403, token might have expired despite proactive refresh (race condition)
-  // Or token validation failed - try refreshing once as fallback
-  // 403 can occur when token is expired or invalid in some auth systems
-  if (status === 401 || status === 403) {
-    // If already refreshing, wait for existing refresh to complete
-    if (isRefreshingToken && tokenRefreshPromise) {
-      try {
-        await tokenRefreshPromise;
-        // Retry the request once with fresh token
-        if (retryFn) {
-          return await retryFn();
-        }
-      } catch {
-        // Refresh failed, redirect to login
-        window.location.href = '/login';
-        throw new Error('Session expired. Please sign in again.');
-      }
-      return;
-    }
+  if (status !== 401 && status !== 403) throw error;
 
-    // Start a new refresh
-    isRefreshingToken = true;
-    tokenRefreshPromise = (async () => {
-      try {
-        // Force token refresh with cache skip
-        if (window.Clerk?.session) {
-          const freshToken = await window.Clerk.session.getToken({ skipCache: true });
-          // Update cache with fresh token
-          if (freshToken) {
-            cachedToken = freshToken;
-            const { exp, iat } = getTokenTiming(freshToken);
-            cachedTokenExpiration = exp;
-            cachedTokenIssuedAt = iat;
-          }
-          return freshToken;
-        }
-        return null;
-      } catch (refreshError) {
-        console.error('Token refresh failed:', refreshError);
-        // Clear cache on refresh failure
-        cachedToken = null;
-        cachedTokenExpiration = null;
-        cachedTokenIssuedAt = null;
-        throw refreshError;
-      } finally {
-        isRefreshingToken = false;
-        tokenRefreshPromise = null;
-      }
-    })();
-
-    try {
-      await tokenRefreshPromise;
-      // Retry the request once with fresh token
-      if (retryFn) {
-        return await retryFn();
-      }
-    } catch {
-      // Refresh failed, redirect to login
-      window.location.href = '/login';
-      throw new Error('Session expired. Please sign in again.');
-    }
+  let token: string | null;
+  try {
+    token = await refreshAfterRefusal();
+  } catch {
+    // Clerk could not be reached: the request failed, the session may be fine.
+    throw error;
   }
+  if (!token) throw new Error('Session expired. Please sign in again.');
 
-  // If 403 after retry, it's likely a permission issue
-  if (status === 403) {
-    throw new Error('You do not have permission to perform this action.');
-  }
-
+  // A second refusal, or any other failure of the retry, belongs to this one request.
+  if (retryFn) return retryFn();
   throw error;
 };
