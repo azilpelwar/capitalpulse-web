@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
-import type { ReactNode, RefObject } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { useChat, MAX_MESSAGE_LENGTH } from '@/features/chat/useChat';
 import { streamErrorUnknown } from '@/features/chat/mocks/events';
@@ -670,7 +670,9 @@ describe('useChat', () => {
     Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 480 });
     Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 400 });
     Object.defineProperty(scroller, 'scrollTop', { configurable: true, value: 80 });
-    result.current.messageListRef.current = scroller;
+    act(() => {
+      result.current.messageListRef(scroller);
+    });
 
     await act(async () => {
       await result.current.sendMessage('hello');
@@ -697,7 +699,9 @@ describe('useChat', () => {
     Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 4000 });
     Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 400 });
     Object.defineProperty(scroller, 'scrollTop', { configurable: true, value: 0 });
-    result.current.messageListRef.current = scroller;
+    act(() => {
+      result.current.messageListRef(scroller);
+    });
 
     await act(async () => {
       await result.current.sendMessage('How has my money grown this month?');
@@ -774,8 +778,8 @@ function ScrollProbeView({
   messageListRef,
   messageContentRef,
 }: {
-  messageListRef: RefObject<HTMLDivElement | null>;
-  messageContentRef: RefObject<HTMLDivElement | null>;
+  messageListRef: Ref<HTMLDivElement>;
+  messageContentRef: Ref<HTMLDivElement>;
 }) {
   return (
     <div ref={messageListRef} data-testid="scroller">
@@ -784,8 +788,9 @@ function ScrollProbeView({
   );
 }
 
-function ScrollProbe() {
+function ScrollProbe({ shown = true }: { shown?: boolean }) {
   const chat = useChat();
+  if (!shown) return null;
   return (
     <ScrollProbeView
       messageListRef={chat.messageListRef}
@@ -834,6 +839,67 @@ describe('useChat stick-to-bottom', () => {
     });
 
     expect(geometry.scrollTop).toBe(0);
+  });
+
+  it('stays put after a small scroll up that is still near the end', () => {
+    const resize = installResizeObserver();
+    render(<ScrollProbe />, { wrapper });
+    const scroller = screen.getByTestId('scroller');
+    const geometry = bindScroller(scroller);
+    scroller.dispatchEvent(new Event('scroll'));
+
+    scroller.dispatchEvent(new WheelEvent('wheel', { deltaY: -15 }));
+    geometry.setScrollTop(585);
+    scroller.dispatchEvent(new Event('scroll'));
+
+    geometry.setScrollHeight(1200);
+    act(() => {
+      resize.fire();
+    });
+
+    expect(geometry.scrollTop).toBe(585);
+  });
+
+  it('stays put after a scroll up with no wheel or touch (scrollbar, keyboard)', () => {
+    const resize = installResizeObserver();
+    render(<ScrollProbe />, { wrapper });
+    const scroller = screen.getByTestId('scroller');
+    const geometry = bindScroller(scroller);
+    scroller.dispatchEvent(new Event('scroll'));
+
+    geometry.setScrollTop(300);
+    scroller.dispatchEvent(new Event('scroll'));
+    geometry.setScrollHeight(1200);
+    act(() => {
+      resize.fire();
+    });
+
+    expect(geometry.scrollTop).toBe(300);
+  });
+
+  it('listens to a list that appears after the chat started (the Ask AI drawer)', () => {
+    const resize = installResizeObserver();
+    const { rerender } = render(<ScrollProbe shown={false} />, { wrapper });
+    rerender(<ScrollProbe />);
+    const scroller = screen.getByTestId('scroller');
+    const geometry = bindScroller(scroller);
+    scroller.dispatchEvent(new Event('scroll'));
+
+    geometry.setScrollHeight(1500);
+    act(() => {
+      resize.fire();
+    });
+    expect(geometry.scrollTop).toBe(1500);
+
+    geometry.setScrollTop(1100);
+    scroller.dispatchEvent(new WheelEvent('wheel', { deltaY: -200 }));
+    geometry.setScrollTop(500);
+    scroller.dispatchEvent(new Event('scroll'));
+    geometry.setScrollHeight(1800);
+    act(() => {
+      resize.fire();
+    });
+    expect(geometry.scrollTop).toBe(500);
   });
 
   it('follows again after the user scrolls back to the bottom', () => {

@@ -170,8 +170,13 @@ const NetWorthTrendChart = ({ summary, allocation, performance, currency, embedd
         ? 'Loading history…'
         : 'No history yet';
   // Cash balances have no history yet, so the chart and this total are investments only.
-  const subtitle =
-    converted.cashValue !== 0 ? `${baseSubtitle} · Cash balances are not in this line` : baseSubtitle;
+  const subtitle = [
+    baseSubtitle,
+    first ? 'Deposits and withdrawals included' : null,
+    converted.cashValue !== 0 ? 'Cash balances are not in this line' : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <OverviewCard
@@ -192,8 +197,13 @@ const NetWorthTrendChart = ({ summary, allocation, performance, currency, embedd
         />
       }
     >
-      <div className="-mt-1 flex min-h-[52px] flex-col gap-1">
-        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+      {/*
+        Everything here keeps its height while the pointer reads the chart: if a
+        line came or went, the chart would move under the pointer, lose it, move
+        back, and flicker. So the date has a line of its own that never wraps.
+      */}
+      <div className="-mt-1 flex flex-col gap-1">
+        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 sm:flex-nowrap sm:whitespace-nowrap">
           <span
             data-testid="trend-headline"
             className="text-2xl font-medium leading-8 tracking-tight text-cp-text tabular-nums"
@@ -207,25 +217,15 @@ const NetWorthTrendChart = ({ summary, allocation, performance, currency, embedd
               {changePercent != null ? ` (${Math.abs(changePercent).toFixed(1)}%)` : ''}
             </span>
           )}
-          {first && (
-            <span className="text-[13px] text-cp-muted">
-              {shown
-                ? `${formatDay(first.date)} to ${formatDay(shown.date)}`
-                : `since ${formatDay(first.date)}, deposits and withdrawals included`}
-            </span>
-          )}
-          {shown && pointSource(shown) !== 'actual' && <Flag>{SOURCE_LABEL[pointSource(shown)]}</Flag>}
-          {shown && (
-            // Touch screens have no "pointer left the chart", so give a way back.
-            <button
-              type="button"
-              onClick={() => setHoverDate(null)}
-              className="inline-flex min-h-10 items-center rounded-md bg-transparent px-1 text-[13px] font-medium text-cp-accent hover:underline [@media(hover:hover)]:hidden"
-            >
-              Back to today
-            </button>
-          )}
         </div>
+        {first && (
+          <div data-testid="trend-dates" className="flex h-6 items-center gap-2.5 overflow-hidden whitespace-nowrap text-[13px] text-cp-muted">
+            <span className="min-w-0 truncate">
+              {shown ? `${formatDay(first.date)} to ${formatDay(shown.date)}` : `since ${formatDay(first.date)}`}
+            </span>
+            {shown && pointSource(shown) !== 'actual' && <Flag>{SOURCE_LABEL[pointSource(shown)]}</Flag>}
+          </div>
+        )}
         <p className="m-0 text-[13px] leading-5 text-cp-muted">{subtitle}</p>
       </div>
 
@@ -251,10 +251,20 @@ const NetWorthTrendChart = ({ summary, allocation, performance, currency, embedd
             ariaLabel={`Investments over ${range}`}
             onHover={onHover}
           />
-          <p className="m-0 mt-2 text-xs text-cp-muted">
+          <div className="mt-2 flex items-center justify-between gap-3 text-xs text-cp-muted [@media(hover:none)]:min-h-10">
             <span className="hidden [@media(hover:hover)]:inline">Hover the chart to read any day.</span>
             <span className="[@media(hover:hover)]:hidden">Tap the chart to read any day.</span>
-          </p>
+            {shown && (
+              // Touch screens have no "pointer left the chart", so give a way back.
+              <button
+                type="button"
+                onClick={() => setHoverDate(null)}
+                className="inline-flex min-h-10 shrink-0 items-center rounded-md bg-transparent px-1 text-[13px] font-medium text-cp-accent hover:underline [@media(hover:hover)]:hidden"
+              >
+                Back to today
+              </button>
+            )}
+          </div>
         </div>
       )}
     </OverviewCard>

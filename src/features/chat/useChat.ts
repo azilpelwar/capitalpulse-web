@@ -3,6 +3,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type RefCallback,
   type RefObject,
 } from 'react';
 import {
@@ -23,6 +24,7 @@ import {
   type UserMessage,
 } from '@/features/chat/chatState';
 import type { ChatPageContext, ConfirmRequest, DisplayCurrency } from '@/features/chat/contract';
+import { useStickToBottom } from '@/features/chat/useStickToBottom';
 import { useDisplayCurrency } from '@/hooks/useDisplayCurrency';
 import { isAbortError } from '@/lib/api/errors';
 import {
@@ -40,8 +42,6 @@ import { messagesFromHistory } from '@/features/chat/conversations/history';
 import { conversationTitleFromMessage } from '@/features/chat/conversations/useConversations';
 
 const MAX_MESSAGE_LENGTH = 4000;
-/** Auto-scroll when the user is within this many px of the bottom (D8). */
-const NEAR_BOTTOM_PX = 120;
 
 const WELCOME_TEXT =
   "Hi! I'm your AI portfolio assistant. I can analyze your investments across USD, CAD, and INR currencies. Try asking me about your portfolio performance or investment insights!";
@@ -77,9 +77,9 @@ export type UseChatResult = {
   retry: (assistantId: string) => Promise<void>;
   messagesEndRef: RefObject<HTMLDivElement | null>;
   /** Message-list scroller. Auto-scroll targets only this element. */
-  messageListRef: RefObject<HTMLDivElement | null>;
+  messageListRef: RefCallback<HTMLDivElement>;
   /** Content wrapper inside the scroller. Observed so late-sizing charts still follow. */
-  messageContentRef: RefObject<HTMLDivElement | null>;
+  messageContentRef: RefCallback<HTMLDivElement>;
   inputError: string | null;
   notice: ChatNotice | null;
   dismissNotice: () => void;
@@ -126,16 +126,12 @@ export function useChat(options: UseChatOptions = {}): UseChatResult {
   const [notice, setNotice] = useState<ChatNotice | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
-  const messageListRef = useRef<HTMLDivElement | null>(null);
-  const messageContentRef = useRef<HTMLDivElement | null>(null);
-  /**
-   * User intent, not the distance after a render. A chart or chip row can
-   * grow the list by more than NEAR_BOTTOM_PX in one frame; measuring then
-   * would stop following a turn the user never scrolled away from.
-   */
-  const stickToBottomRef = useRef(true);
-  /** Depth of scrollTo calls we issued, so their scroll events are not user intent. */
-  const programmaticScrollDepthRef = useRef(0);
+  const {
+    listRef: messageListRef,
+    contentRef: messageContentRef,
+    follow: followStream,
+    scrollToBottom: scrollListToBottom,
+  } = useStickToBottom();
   const conversationIdRef = useRef<string | undefined>(undefined);
   const openRequestRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
@@ -145,7 +141,6 @@ export function useChat(options: UseChatOptions = {}): UseChatResult {
   const fetchImplRef = useRef(options.fetchImpl);
   const getTokenRef = useRef(options.getToken);
   const getContextRef = useRef(options.getContext);
-  const mountedRef = useRef(true);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -162,143 +157,6 @@ export function useChat(options: UseChatOptions = {}): UseChatResult {
   useEffect(() => {
     getContextRef.current = options.getContext;
   }, [options.getContext]);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const scrollListToBottom = useCallback(() => {
-    const scroller = messageListRef.current;
-    if (!scroller || !stickToBottomRef.current || !mountedRef.current) {
-      return;
-    }
-    if (typeof scroller.scrollTo !== 'function') {
-      return;
-    }
-    // Instant while following. Smooth restarts on every delta and loses the
-    // bottom when a chart or the chip row lands in one frame.
-    programmaticScrollDepthRef.current += 1;
-    scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'auto' });
-    window.requestAnimationFrame(() => {
-      programmaticScrollDepthRef.current = Math.max(
-        0,
-        programmaticScrollDepthRef.current - 1,
-      );
-    });
-  }, []);
-
-  useEffect(() => {
-    const scroller = messageListRef.current;
-    const content = messageContentRef.current;
-    if (!scroller) {
-      return undefined;
-    }
-
-    let lastScrollTop = scroller.scrollTop;
-    let pointerId: number | null = null;
-
-    const distanceFromBottom = () =>
-      scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
-
-    const onScroll = () => {
-      if (programmaticScrollDepthRef.current > 0) {
-        lastScrollTop = scroller.scrollTop;
-        return;
-      }
-      // A shrinking row (tool trace collapsing, a chart replacing a placeholder)
-      // clamps scrollTop without the user doing anything. Only a scrollbar drag
-      // counts as a user scroll here.
-      const draggedUp =
-        pointerId !== null && scroller.scrollTop < lastScrollTop;
-      if (draggedUp) {
-        stickToBottomRef.current = false;
-      } else if (distanceFromBottom() <= NEAR_BOTTOM_PX) {
-        stickToBottomRef.current = true;
-      }
-      lastScrollTop = scroller.scrollTop;
-    };
-
-    const onPointerDown = (event: PointerEvent) => {
-      if (event.button !== 0) {
-        return;
-      }
-      pointerId = event.pointerId;
-    };
-
-    const onPointerUp = (event: PointerEvent) => {
-      if (pointerId === event.pointerId) {
-        pointerId = null;
-      }
-    };
-
-    const onWheel = (event: WheelEvent) => {
-      if (event.deltaY < 0 && !event.ctrlKey) {
-        stickToBottomRef.current = false;
-      }
-    };
-
-    let lastTouchY: number | null = null;
-    const onTouchStart = (event: TouchEvent) => {
-      lastTouchY = event.touches[0]?.clientY ?? null;
-    };
-    const onTouchMove = (event: TouchEvent) => {
-      const y = event.touches[0]?.clientY;
-      if (y == null || lastTouchY == null) {
-        return;
-      }
-      // Finger moving down scrolls the content upward.
-      if (y > lastTouchY + 2) {
-        stickToBottomRef.current = false;
-      }
-      lastTouchY = y;
-    };
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target;
-      if (
-        target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLInputElement ||
-        (target instanceof HTMLElement && target.isContentEditable)
-      ) {
-        return;
-      }
-      if (event.key === 'PageUp' || event.key === 'ArrowUp' || event.key === 'Home') {
-        stickToBottomRef.current = false;
-      }
-    };
-
-    scroller.addEventListener('scroll', onScroll);
-    scroller.addEventListener('pointerdown', onPointerDown);
-    scroller.addEventListener('wheel', onWheel, { passive: true });
-    scroller.addEventListener('touchstart', onTouchStart, { passive: true });
-    scroller.addEventListener('touchmove', onTouchMove, { passive: true });
-    window.addEventListener('pointerup', onPointerUp);
-    window.addEventListener('pointercancel', onPointerUp);
-    window.addEventListener('keydown', onKeyDown);
-
-    let observer: ResizeObserver | null = null;
-    if (content && typeof ResizeObserver !== 'undefined') {
-      observer = new ResizeObserver(() => {
-        scrollListToBottom();
-      });
-      observer.observe(content);
-    }
-
-    return () => {
-      scroller.removeEventListener('scroll', onScroll);
-      scroller.removeEventListener('pointerdown', onPointerDown);
-      scroller.removeEventListener('wheel', onWheel);
-      scroller.removeEventListener('touchstart', onTouchStart);
-      scroller.removeEventListener('touchmove', onTouchMove);
-      window.removeEventListener('pointerup', onPointerUp);
-      window.removeEventListener('pointercancel', onPointerUp);
-      window.removeEventListener('keydown', onKeyDown);
-      observer?.disconnect();
-    };
-  }, [scrollListToBottom]);
 
   useEffect(() => {
     scrollListToBottom();
@@ -492,12 +350,12 @@ export function useChat(options: UseChatOptions = {}): UseChatResult {
     setActiveConversationId(undefined);
     setIsOpeningConversation(false);
     setIsStreaming(false);
-    stickToBottomRef.current = true;
+    followStream();
     setInputMessage('');
     setInputError(null);
     setNotice(null);
     setMessages([welcomeMessage()]);
-  }, []);
+  }, [followStream]);
 
   const openConversation = useCallback(async (id: string) => {
     const requestId = openRequestRef.current + 1;
@@ -521,7 +379,7 @@ export function useChat(options: UseChatOptions = {}): UseChatResult {
         return;
       }
       const loaded = messagesFromHistory(page.messages);
-      stickToBottomRef.current = true;
+      followStream();
       setMessages(loaded.length > 0 ? loaded : [welcomeMessage()]);
     } catch (error: unknown) {
       if (openRequestRef.current !== requestId || isAbortError(error)) {
@@ -541,7 +399,7 @@ export function useChat(options: UseChatOptions = {}): UseChatResult {
         setIsOpeningConversation(false);
       }
     }
-  }, []);
+  }, [followStream]);
 
   const sendMessage = useCallback(
     async (textArg?: string) => {
@@ -560,7 +418,7 @@ export function useChat(options: UseChatOptions = {}): UseChatResult {
       }
 
       inFlightRef.current = true;
-      stickToBottomRef.current = true;
+      followStream();
 
       setInputError(null);
       setNotice(null);
@@ -588,7 +446,7 @@ export function useChat(options: UseChatOptions = {}): UseChatResult {
         ...(context ? { context } : {}),
       });
     },
-    [inputMessage, isOpeningConversation, runStream],
+    [followStream, inputMessage, isOpeningConversation, runStream],
   );
 
   const stop = useCallback(() => {
@@ -613,7 +471,7 @@ export function useChat(options: UseChatOptions = {}): UseChatResult {
       if (!assistant || !assistant.requestText) return;
 
       inFlightRef.current = true;
-      stickToBottomRef.current = true;
+      followStream();
 
       const reset = resetAssistantForRetry(assistant);
       setMessages((prev) =>
@@ -627,7 +485,7 @@ export function useChat(options: UseChatOptions = {}): UseChatResult {
         seed: assistant,
       });
     },
-    [runStream],
+    [followStream, runStream],
   );
 
   const decideAction = useCallback(

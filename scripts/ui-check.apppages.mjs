@@ -652,3 +652,77 @@ export const ASK_AI_SPENDING_ROUTE = {
     view('ask-ai-spending'),
   ],
 };
+
+/** No text of a chart card is cut off or squeezed to nothing, whatever the chart kind. */
+async function chartsAreReadableInTheDrawer({ page }) {
+  const problems = await askAiDrawer(page).evaluate((drawer) => {
+    const found = [];
+    for (const figure of drawer.querySelectorAll('figure')) {
+      const edge = figure.getBoundingClientRect().right;
+      for (const node of figure.querySelectorAll('h3, p, span, option, td, button')) {
+        const text = node.textContent.trim();
+        if (!text || node.children.length > 0 || node.closest('.sr-only, option')) continue;
+        const box = node.getBoundingClientRect();
+        if (box.width < 8 && text.length > 1) found.push(`"${text}" has no room`);
+        if (box.right > edge + 1) found.push(`"${text}" is cut off on the right`);
+      }
+      for (const select of figure.querySelectorAll('select')) {
+        const style = getComputedStyle(select);
+        if (style.appearance !== 'none' || style.backgroundImage !== 'none' && parseFloat(style.paddingRight) < 28) {
+          found.push('the dropdown arrow can cover its text');
+        }
+      }
+    }
+    return found;
+  });
+  if (problems.length) throw new Error(problems.slice(0, 5).join('; '));
+}
+
+/** While an answer streams, one small scroll up holds the list where the reader put it. */
+async function scrollingUpWhileStreamingHolds({ page, viewport }) {
+  if (isMobile(viewport)) return; // No wheel on a phone; touch is covered by the unit tests.
+  const drawer = askAiDrawer(page);
+  const list = drawer.locator('.overflow-y-auto').first();
+  const top = () => list.evaluate((node) => node.scrollTop);
+  const height = () => list.evaluate((node) => node.scrollHeight);
+  await drawer.getByRole('textbox', { name: 'Message' }).fill('And once more');
+  await drawer.getByRole('button', { name: 'Send message' }).click();
+  await drawer.getByRole('button', { name: 'Stop generating' }).waitFor({ state: 'visible', timeout: 5000 });
+  await list.hover();
+  await page.mouse.wheel(0, -40);
+  await page.waitForTimeout(150);
+  const held = await top();
+  const before = await height();
+  await drawer.getByRole('button', { name: 'Stop generating' }).waitFor({ state: 'hidden', timeout: 15000 });
+  await page.waitForTimeout(200);
+  if ((await height()) <= before) throw new Error('the answer did not grow after the scroll, so this proves nothing');
+  const after = await top();
+  if (Math.abs(after - held) > 2) throw new Error(`the list jumped from ${Math.round(held)} to ${Math.round(after)} while streaming`);
+}
+
+/** Every chart kind the chat can draw, at the drawer's width. */
+export const ASK_AI_CHART_ROUTES = [
+  ['pie', 'chartPie'],
+  ['bar', 'chartBar'],
+  ['line', 'chart'],
+  ['benchmark', 'chartBenchmark'],
+  ['inr', 'chartInrLarge'],
+  ['multi', 'chartMulti'],
+  ['spending', 'chartSpending'],
+].map(([id, scenario]) => ({
+  name: `ask-ai-chart-${id}`,
+  path: `/dev/app/spending?mockChat=${scenario}`,
+  steps: [
+    openAskAi,
+    async function askForTheChart({ page, viewport }) {
+      const drawer = askAiDrawer(page);
+      await drawer.getByRole('textbox', { name: 'Message' }).fill('Show me the chart');
+      await press(page, viewport, drawer.getByRole('button', { name: 'Send message' }));
+      await drawer.locator('figure').first().waitFor({ state: 'visible', timeout: 15000 });
+      await drawer.getByText('Suggested follow-ups').waitFor({ state: 'visible', timeout: 15000 });
+    },
+    chartsAreReadableInTheDrawer,
+    view(`ask-ai-chart-${id}`),
+    ...(id === 'multi' ? [scrollingUpWhileStreamingHolds] : []),
+  ],
+}));
