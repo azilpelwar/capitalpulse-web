@@ -57,6 +57,10 @@ export interface SecurityDetails {
   sector: string | null;
   /** One line per account, largest first. */
   accounts: SecurityAccountLine[];
+  /** Oldest statement behind the position (YYYY-MM-DD); null when it does not come from a statement. */
+  statementDate: string | null;
+  /** A newer statement leaves it out and nothing shows a sale: counted, but not proven. */
+  unconfirmed: boolean;
   /** The rows whose cost is not on record (the edit form adds it). */
   costMissing: HoldingRow[];
   /** Public pages, the main one first. Empty: nowhere to send the user. */
@@ -119,6 +123,12 @@ export function summarizeSecurity(rows: readonly HoldingRow[]): SecurityDetails 
         gainPercent: row.gainPercent,
       }))
       .sort((a, b) => b.valueBase - a.valueBase),
+    statementDate:
+      rows
+        .map((row) => row.holding.statementDate)
+        .filter((date): date is string => typeof date === 'string' && date !== '')
+        .sort()[0] ?? null,
+    unconfirmed: rows.some((row) => row.holding.unconfirmed === true),
     costMissing,
     links: usableLinks(withLinks?.holding.quoteLinks),
   };

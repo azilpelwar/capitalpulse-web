@@ -153,6 +153,8 @@ describe('OverviewSummary', () => {
     expect(screen.getByRole('region', { name: 'Net worth' })).toHaveTextContent(
       '5 holdings · 4 securities · 1 currency · 2 brokers · 1 with cost unknown',
     );
+    // The gain never reads as covering the holding whose cost is unknown.
+    expect(screen.getByRole('group', { name: 'Total gain' })).toHaveTextContent('invested · 4 of 5 holdings');
   });
 
   it('masks every amount when amounts are hidden', () => {

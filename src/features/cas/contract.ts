@@ -32,7 +32,23 @@ export interface CasImport {
   positions: number;
 }
 
-export type CasAttention = 'confirm_accounts' | 'wrong_password' | 'no_statements_found' | 'statements_stale';
+export type CasAttention =
+  | 'confirm_accounts'
+  | 'wrong_password'
+  | 'no_statements_found'
+  | 'statements_stale'
+  | 'statement_mismatch'
+  | 'unconfirmed_funds';
+
+/** A fund a newer statement leaves out, with nothing on record showing it was sold. It is still counted. */
+export interface CasUnconfirmedFund {
+  name: string | null;
+  units: number;
+  /** In rupees, at the last known price. */
+  value: number | null;
+  /** Date of the last statement that lists it. */
+  lastSeen: string | null;
+}
 
 export interface CasStatus {
   identity: { panLast4: string; holds: CasHolds; hasDob: boolean; hasCamsPassword: boolean } | null;
@@ -43,6 +59,10 @@ export interface CasStatus {
   otherInvestorStatements: number;
   running: boolean;
   lastStatementDate: string | null;
+  /** Ids of accounts whose newest statement does not add up to the total printed on it. Newer servers only. */
+  mismatchedAccounts?: number[];
+  /** Newer servers only. */
+  unconfirmedFunds?: CasUnconfirmedFund[];
   attention: CasAttention[];
 }
 

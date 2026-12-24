@@ -22,6 +22,44 @@ export interface AnalyticsSummary {
   /** YYYY-MM-DD */
   lastSnapshotDate?: string | null;
   lastSync?: LastSync | null;
+  /** Can these figures be trusted, and if not why. Absent from an older backend. */
+  accuracy?: AccuracyChecks | null;
+}
+
+export type AccuracySeverity = 'high' | 'medium' | 'info';
+
+/** One affected holding, account or connection. Money is always a number field, never part of a text. */
+export interface AccuracyItem {
+  label: string;
+  source?: string;
+  detail?: string;
+  amount?: number | null;
+  currency?: string | null;
+  /** value_mismatch: the stored value and units x price. */
+  stored?: number | null;
+  computed?: number | null;
+  /** account_total: what the institution reports and what the app adds up to. */
+  reported?: number | null;
+  counted?: number | null;
+}
+
+export interface AccuracyIssue {
+  code: string;
+  severity: AccuracySeverity;
+  title: string;
+  detail: string;
+  count: number;
+  /** In the summary's display currency. Null when no amount can be put on it. */
+  amount: number | null;
+  currency: string | null;
+  items: AccuracyItem[];
+}
+
+export interface AccuracyChecks {
+  status: 'ok' | 'attention' | 'unchecked';
+  issues: AccuracyIssue[];
+  /** Codes of checks that could not run. */
+  notChecked: string[];
 }
 export interface CurrencySlice {
   currency: string;

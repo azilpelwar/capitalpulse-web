@@ -167,6 +167,22 @@ describe('CasCard', () => {
     await waitFor(() => expect(svc.dismissCasImport).toHaveBeenCalledWith('i1'));
   });
 
+  it('names funds a newer statement leaves out, and a statement that does not add up', async () => {
+    svc.getCasStatus.mockResolvedValue(
+      status({
+        attention: ['statement_mismatch', 'unconfirmed_funds'],
+        mismatchedAccounts: [1],
+        unconfirmedFunds: [{ name: 'Example Balanced Fund', units: 70, value: 700, lastSeen: '2025-06-30' }],
+      }),
+    );
+    renderCard();
+    const funds = await screen.findByTestId('cas-unconfirmed');
+    expect(funds).toHaveTextContent('1 fund is not in your newest statement');
+    expect(funds).toHaveTextContent('still counted');
+    expect(funds).toHaveTextContent('Example Balanced Fund · last listed Jun 30, 2025');
+    expect(screen.getByTestId('cas-mismatch')).toHaveTextContent("doesn't add up to the total printed on it");
+  });
+
   it('explains what to do when no CAS email arrives', async () => {
     svc.getCasStatus.mockResolvedValue(status({ accounts: [], lastStatementDate: null, attention: ['no_statements_found'] }));
     renderCard();

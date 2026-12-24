@@ -49,6 +49,9 @@ export interface HoldingsSyncResponse extends SuccessResponse {
   sync?: { holdingsSynced?: number };
   /** sync_all: total across institutions */
   total_holdings_synced?: number;
+  /** sync_all: institutions that were not updated. `success` is false when none was. */
+  items_failed?: number;
+  failed?: { institution: string; needsLogin?: boolean }[];
   data?: { totalHoldings?: number; holdings?: unknown[] };
 }
 

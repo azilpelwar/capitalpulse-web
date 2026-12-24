@@ -45,7 +45,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
  * display currency.
  */
 export function OverviewSummary({ summary, allocation, performance, positions, lots, currency, chart }: OverviewSummaryProps) {
-  const { displayCurrency, convertAmount } = useDisplayCurrency(currency);
+  const { displayCurrency, convertAmount, canConvert } = useDisplayCurrency(currency);
   if (!summary) return null;
 
   const totals = convertMixedCurrencyTotals({
@@ -54,6 +54,7 @@ export function OverviewSummary({ summary, allocation, performance, positions, l
     performance,
     displayCurrency,
     convertAmount,
+    canConvert,
   });
   const hasCash = (allocation?.cash?.accounts?.length ?? 0) > 0;
   const headline = hasCash ? totals.netWorth : totals.totalValue;
@@ -107,6 +108,8 @@ export function OverviewSummary({ summary, allocation, performance, positions, l
             </StatValue>
             <StatNote>
               {formatSignedPercent(totals.returnPercentage)} on {formatMoney(totals.totalInvested, displayCurrency)} invested
+              {/* Gain covers only holdings whose cost is known: say how many, so it never reads as the whole portfolio. */}
+              {standing.unknown > 0 && ` · ${holdingsCount - standing.unknown} of ${holdingsCount} holdings`}
             </StatNote>
           </Stat>
         </dl>

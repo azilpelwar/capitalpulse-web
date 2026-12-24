@@ -53,7 +53,23 @@ function rowClick(row: HoldingRow, ctx: RowContext) {
 }
 
 /** The headline of a holding: a real button when the details can be opened, so the keyboard reaches it. */
-function HoldingTitle({ row, ctx, className }: { row: HoldingRow; ctx: RowContext; className: string }) {
+function HoldingTitle(props: { row: HoldingRow; ctx: RowContext; className: string }) {
+  if (props.row.holding.unconfirmed !== true) return <HoldingTitleText {...props} />;
+  return (
+    <>
+      <HoldingTitleText {...props} />
+      <span
+        className="block w-full text-xs text-cp-loss"
+        data-testid="unconfirmed-holding"
+        title="A newer statement leaves this holding out, and nothing on record shows a sale. It is still counted in your totals."
+      >
+        Not in your newest statement
+      </span>
+    </>
+  );
+}
+
+function HoldingTitleText({ row, ctx, className }: { row: HoldingRow; ctx: RowContext; className: string }) {
   if (!ctx.onOpen) {
     return (
       <span className={className} title={row.title}>
@@ -149,6 +165,11 @@ function ShareBar({ row, scale }: { row: HoldingRow; scale: DataColorScale }) {
 
 function RowActions({ row, ctx, size }: { row: HoldingRow; ctx: RowContext; size: 'touch' | 'compact' | 'snug' }) {
   const box = size === 'touch' ? 'h-10 w-10' : size === 'snug' ? 'h-7 w-7' : 'h-8 w-8';
+  // A holding that a connection or a statement keeps up to date would come
+  // back on its next sync, so only one typed in by hand can be deleted. An
+  // older server sends no account type: the button stays, the server decides.
+  const type = row.holding.accountType;
+  const canDelete = type == null || type === 'manual';
   return (
     <span className="inline-flex items-center gap-0.5">
       <button
@@ -160,15 +181,17 @@ function RowActions({ row, ctx, size }: { row: HoldingRow; ctx: RowContext; size
       >
         <AppIcon name="edit" size={16} color="currentColor" />
       </button>
-      <button
-        type="button"
-        onClick={() => ctx.onDelete(row.symbol)}
-        aria-label={`Delete ${row.title}`}
-        title="Delete holding"
-        className={`inline-flex ${box} items-center justify-center rounded-cp bg-transparent text-cp-muted transition-colors hover:bg-cp-canvas hover:text-cp-loss`}
-      >
-        <AppIcon name="trash" size={16} color="currentColor" />
-      </button>
+      {canDelete && (
+        <button
+          type="button"
+          onClick={() => ctx.onDelete(row.symbol)}
+          aria-label={`Delete ${row.title}`}
+          title="Delete holding"
+          className={`inline-flex ${box} items-center justify-center rounded-cp bg-transparent text-cp-muted transition-colors hover:bg-cp-canvas hover:text-cp-loss`}
+        >
+          <AppIcon name="trash" size={16} color="currentColor" />
+        </button>
+      )}
     </span>
   );
 }
