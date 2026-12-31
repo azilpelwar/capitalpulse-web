@@ -73,6 +73,23 @@ describe('SpendingPage', () => {
     listWidgetTokens.mockResolvedValue({ tokens: [] });
   });
 
+  it('names Plaid only on a bank linked through Plaid', async () => {
+    getSpendingSummary.mockResolvedValue(
+      makeSummary({
+        sources: [
+          { source: 'plaid', institution: 'Example Bank', lastSyncAt: '2026-12-14T14:00:00.000Z', status: 'ok' },
+          { source: 'gmail', institution: 'Gmail bank alerts', lastSyncAt: '2026-12-14T14:00:00.000Z', status: 'ok' },
+        ],
+      }),
+    );
+    renderPage();
+    await screen.findByTestId('month-total');
+    const lines = Array.from(screen.getByRole('list', { name: 'Data sources' }).querySelectorAll('li')).map((li) => li.textContent ?? '');
+    expect(lines.find((l) => l.includes('Example Bank'))).toContain('Example Bank (Plaid): synced');
+    expect(lines.find((l) => l.includes('Gmail bank alerts'))).toContain('Gmail bank alerts: synced');
+    expect(lines.join(' ')).not.toContain('alerts (Plaid)');
+  });
+
   it('shows totals, breakdowns, the daily chart, recent purchases and freshness', async () => {
     getSpendingSummary.mockResolvedValue(makeSummary());
     renderPage();

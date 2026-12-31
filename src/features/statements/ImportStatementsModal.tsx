@@ -3,9 +3,8 @@ import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { AppIcon } from '@/design/Icons';
 import { isApiError } from '@/lib/api/errors';
-import { catalogEntry } from '@/features/connections/catalog';
-import { useCatalog } from '@/features/connections/useCatalog';
-import { formatKey, headerIsShareable } from '@/features/gmail/bankProfiles';
+import { catalogEntry, type CatalogEntry } from '@/features/connections/catalog';
+import { loadCatalog, useCatalog } from '@/features/connections/useCatalog';
 import { friendlyError } from '@/features/gmail/friendlyError';
 import type { CsvMapping } from '@/features/gmail/statementCsv';
 import { gmailService } from '@/services/gmail';
@@ -14,7 +13,7 @@ import { ColumnsPanel } from './ColumnsPanel';
 import { ImportDone } from './ImportDone';
 import { ImportReview } from './ImportReview';
 import { MAX_IMPORT_FILES, type AccountAnswer, type AccountKind, type ImportAccount, type StatementImport } from './contract';
-import { columnsToAccount, readStatementFile, type PendingColumns, type SavedMapping } from './readFile';
+import { columnsToAccounts, layoutKey, readStatementFile, readWithSaved, type PendingColumns, type SavedMapping } from './readFile';
 import { accountTitle, fileErrorText, formatRange, formatWhen, kindLabel, plural } from './wording';
 
 interface ImportStatementsModalProps {
@@ -67,13 +66,13 @@ export function ImportStatementsModal({ open, onClose, onChanged, bankHint, resu
   const [showAllFiles, setShowAllFiles] = useState(false);
   const importId = useRef<Promise<string> | null>(null);
   const savedMappings = useRef<Promise<SavedMapping[]>>(Promise.resolve([]));
+  const banks = useRef<Promise<CatalogEntry[]>>(Promise.resolve([]));
   /** Files are sent one after another, so a large drop doesn't flood the server. */
   const queue = useRef<Promise<void>>(Promise.resolve());
   const alive = useRef(true);
 
   const catalog = useCatalog(open && Boolean(bankHint));
   const hintEntry = bankHint ? catalogEntry(bankHint, catalog.entries) : null;
-  const hintName = hintEntry?.name ?? null;
 
   const refresh = useCallback(async (): Promise<StatementImport | null> => {
     if (!importId.current) return null;
@@ -92,6 +91,8 @@ export function ImportStatementsModal({ open, onClose, onChanged, bankHint, resu
   useEffect(() => {
     if (!open) return;
     savedMappings.current = gmailService.listCsvMappings().catch(() => []);
+    // Without the list a file is still read; its bank is asked instead of recognised.
+    banks.current = loadCatalog().catch(() => []);
     statementImportService
       .listAccountKinds()
       .then((k) => {
@@ -164,7 +165,12 @@ export function ImportStatementsModal({ open, onClose, onChanged, bankHint, resu
         if (!alive.current) return;
         let reading;
         try {
-          reading = await readStatementFile(file, { savedMappings: await savedMappings.current, bankHint: hintName });
+          const list = await banks.current;
+          reading = await readStatementFile(file, {
+            savedMappings: await savedMappings.current,
+            bankHint: bankHint ? (catalogEntry(bankHint, list)?.name ?? null) : null,
+            banks: list,
+          });
         } catch {
           patchLocal(localId, { state: 'error', message: "This file couldn't be read." });
           return;
@@ -183,15 +189,20 @@ export function ImportStatementsModal({ open, onClose, onChanged, bankHint, resu
     }
   };
 
-  const confirmColumns = (f: LocalFile, mapping: CsvMapping) => {
+  const confirmColumns = (f: LocalFile, mapping: CsvMapping, bankName: string | null) => {
     if (!f.columns) return;
-    const pending = f.columns;
-    const { account } = columnsToAccount(pending, mapping, hintName);
-    if (pending.hasHeader && headerIsShareable(pending.header)) {
-      // Remembered for the next file with the same columns (best effort).
-      void gmailService.saveCsvMapping(formatKey(pending.header), (hintName ?? '').slice(0, 100), mapping).catch(() => undefined);
+    const answer: SavedMapping = { formatKey: layoutKey(f.columns), bankName: bankName ?? '', mapping };
+    // Remembered for the next file with the same columns (best effort).
+    savedMappings.current = savedMappings.current.then((list) => [answer, ...list.filter((m) => m.formatKey !== answer.formatKey)]);
+    void gmailService.saveCsvMapping(answer.formatKey, answer.bankName.slice(0, 100), mapping).catch(() => undefined);
+    const { accounts } = columnsToAccounts(f.columns, mapping, bankName);
+    void send(f.localId, f.name, (id) => statementImportService.addCsvFile(id, f.name, accounts));
+    // The same answer settles the other files of this layout that are waiting.
+    for (const other of local) {
+      if (other.localId === f.localId || other.state !== 'columns' || !other.columns || layoutKey(other.columns) !== answer.formatKey) continue;
+      const read = readWithSaved(other.columns, answer);
+      if (read) void send(other.localId, other.name, (id) => statementImportService.addCsvFile(id, other.name, read.accounts));
     }
-    void send(f.localId, f.name, (id) => statementImportService.addCsvFile(id, f.name, [account]));
   };
 
   const openWithPassword = (f: LocalFile, password: string) => {
@@ -406,7 +417,7 @@ export function ImportStatementsModal({ open, onClose, onChanged, bankHint, resu
                       </p>
                     ) : null}
                     {f.state === 'columns' && f.columns ? (
-                      <ColumnsPanel fileName={f.name} pending={f.columns} onConfirm={(m) => confirmColumns(f, m)} />
+                      <ColumnsPanel fileName={f.name} pending={f.columns} onConfirm={(m, bank) => confirmColumns(f, m, bank)} />
                     ) : null}
                     {f.state === 'password' ? <PasswordRow file={f} onOpen={(pw) => openWithPassword(f, pw)} /> : null}
                   </li>

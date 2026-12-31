@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { Button } from '@/components/ui/Button';
 import { AppIcon } from '@/design/Icons';
 import { usePalette } from '@/contexts/useTheme';
+import { useCatalog } from '@/features/connections/useCatalog';
 import type { CurrencyCode } from '@/types/currency';
 import { isCurrencyCode } from '@/utils/currency';
 import type { Holding, HoldingInput } from '@/types/portfolio';
@@ -78,7 +79,9 @@ const HoldingForm = ({
   const p = usePalette();
 
   const currencies: CurrencyCode[] = ['USD', 'CAD', 'INR'];
-  const brokers = ['Zerodha', 'Wealthsimple', 'Questrade', 'Manual'];
+  // Suggestions only: any broker can be typed.
+  const catalog = useCatalog(isOpen);
+  const brokers = catalog.entries.filter((e) => e.group === 'brokers' && !e.name.includes(',')).map((e) => e.name);
 
   // BUG-02: seed form from initialValues when opening in edit mode.
   // Adjust during render (React docs) instead of setState-in-effect.
@@ -127,7 +130,7 @@ const HoldingForm = ({
         shares,
         averagePurchasePrice,
         currency: formData.currency,
-        broker: formData.broker,
+        broker: formData.broker.trim() || 'Manual',
         totalInvested: shares * averagePurchasePrice,
         notes: formData.notes || undefined,
       };
@@ -336,17 +339,20 @@ const HoldingForm = ({
                 <label className="block text-sm font-medium text-cp-muted mb-1">
                   Broker
                 </label>
-                <select
+                <input
+                  type="text"
+                  list="holding-brokers"
+                  aria-label="Broker"
+                  maxLength={50}
                   value={formData.broker}
                   onChange={(e) => handleInputChange('broker', e.target.value)}
                   className={inputClass(false)}
-                >
-                  {brokers.map((broker) => (
-                    <option key={broker} value={broker}>
-                      {broker}
-                    </option>
+                />
+                <datalist id="holding-brokers">
+                  {[...brokers, 'Manual'].map((broker) => (
+                    <option key={broker} value={broker} />
                   ))}
-                </select>
+                </datalist>
               </div>
             </div>
 

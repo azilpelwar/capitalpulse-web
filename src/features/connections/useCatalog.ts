@@ -5,7 +5,8 @@ import { toCatalog, type CatalogEntry } from './catalog';
 /** Loaded once per page load and shared; the list rarely changes. */
 let cached: Promise<CatalogEntry[]> | null = null;
 
-function load(): Promise<CatalogEntry[]> {
+/** The same list as a promise, for work that has to wait for it. */
+export function loadCatalog(): Promise<CatalogEntry[]> {
   if (!cached) {
     cached = institutionsService.getInstitutions().then(toCatalog);
     cached.catch(() => {
@@ -33,7 +34,7 @@ export function useCatalog(enabled = true): {
   useEffect(() => {
     if (!enabled) return;
     let live = true;
-    load().then(
+    loadCatalog().then(
       (list) => {
         if (!live) return;
         setEntries(list);

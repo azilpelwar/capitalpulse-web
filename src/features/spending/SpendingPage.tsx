@@ -114,9 +114,11 @@ function CustomCategoryList({
 }
 
 function sourceLine(source: SpendingSource, now: number): string {
-  if (source.status === 'login_required') return `${source.institution} (Plaid): reconnect needed`;
-  if (source.status === 'error') return `${source.institution} (Plaid): last sync failed`;
-  return `${source.institution} (Plaid): synced ${formatAgo(source.lastSyncAt, now)}`;
+  // Only a bank linked through Plaid is named with it; email alerts and any later source keep their own name.
+  const name = source.source === 'plaid' ? `${source.institution} (Plaid)` : source.institution;
+  if (source.status === 'login_required') return `${name}: reconnect needed`;
+  if (source.status === 'error') return `${name}: last sync failed`;
+  return `${name}: synced ${formatAgo(source.lastSyncAt, now)}`;
 }
 
 /**

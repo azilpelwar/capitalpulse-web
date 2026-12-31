@@ -49,6 +49,8 @@ export interface ImportAccount {
   to: string;
   gaps: StatementGap[];
   balance: { match: number; mismatch: number; unknown: number };
+  /** Files that did not add up, oldest first: printed closing balance minus the one the rows give. Absent from an older server. */
+  unbalanced?: Array<{ fileName: string; from: string; to: string; difference: number | null }>;
   targetAccountId: string | null;
   skipped: boolean;
   needs: Array<'kind' | 'bank' | 'currency'>;

@@ -164,6 +164,24 @@ describe('ImportStatementsModal', () => {
     await waitFor(() => expect(svc.answerAccount).toHaveBeenCalledWith('imp-1', ['p1'], { kind: 'line_of_credit' }));
   });
 
+  it('names each file that does not add up, and by how much', async () => {
+    const card = account({
+      balance: { match: 1, mismatch: 2, unknown: 0 },
+      unbalanced: [
+        { fileName: 'march.pdf', from: '2026-03-01', to: '2026-03-31', difference: -12.5 },
+        { fileName: 'april.pdf', from: '2026-04-01', to: '2026-04-30', difference: null },
+      ],
+    });
+    svc.getImport.mockResolvedValue(imp({ status: 'ready', accounts: [card], preview: { accounts: [outcome()], added: 3, known: 0, from: null, to: null } }));
+    show({ resumeId: 'imp-1' });
+    await screen.findByTestId('found-accounts');
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+    const review = await screen.findByTestId('step-review');
+    expect(review).toHaveTextContent('2 files did not add up');
+    expect(review).toHaveTextContent(/march\.pdf \(.*\): off by .*12\.50/);
+    expect(review).toHaveTextContent(/april\.pdf \(.*\): does not add up/);
+  });
+
   it('says plainly that an investment statement adds nothing', async () => {
     const tfsa = account({ key: 'n:7777:CAD', last4: '7777', kind: 'investment', treatment: 'investment', outcome: 'investment' });
     svc.getImport.mockResolvedValue(imp({ status: 'ready', accounts: [tfsa], preview: null }));
@@ -208,6 +226,47 @@ describe('ImportStatementsModal', () => {
     await waitFor(() => expect(svc.addCsvFile).toHaveBeenCalledTimes(2));
     expect(svc.addCsvFile.mock.calls[1]![2]).toEqual([expect.objectContaining({ bankName: null, kind: null, kindStated: false, rows: [expect.objectContaining({ amount: 40 })] })]);
     expect(saveCsvMapping).toHaveBeenCalled();
+  });
+
+  it('settles every waiting file of a layout with one answer, bank included', async () => {
+    svc.getImport.mockResolvedValue(imp({}));
+    show();
+    const csv = (day: string) => `Txn Date,Narration,Amount\n2026-03-${day},EXAMPLE GROCER,-40.00\n`;
+    drop(file('march-a.csv', csv('02')), file('march-b.csv', csv('09')));
+    await waitFor(() => expect(screen.getAllByTestId('columns-panel')).toHaveLength(2));
+    const panel = screen.getAllByTestId('columns-panel')[0]!;
+    fireEvent.change(within(panel).getByLabelText('Bank or card'), { target: { value: 'Fabrikam' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Use these columns' }));
+    await waitFor(() => expect(svc.addCsvFile).toHaveBeenCalledTimes(2));
+    for (const call of svc.addCsvFile.mock.calls) expect(call[2]).toEqual([expect.objectContaining({ bankName: 'Fabrikam' })]);
+    expect(saveCsvMapping).toHaveBeenCalledWith(expect.any(String), 'Fabrikam', expect.anything());
+  });
+
+  it('does not go on with dates that read both ways until the format is chosen', async () => {
+    svc.getImport.mockResolvedValue(imp({}));
+    show();
+    drop(file('bank.csv', 'Txn Date,Narration,Amount\n03/04/2026,EXAMPLE GROCER,-40.00\n'));
+    const panel = await screen.findByTestId('columns-panel');
+    expect(within(panel).getByTestId('date-question')).toBeInTheDocument();
+    const go = within(panel).getByRole('button', { name: 'Use these columns' });
+    expect(go).toBeDisabled();
+    fireEvent.change(within(panel).getByLabelText('Date format'), { target: { value: 'DMY' } });
+    fireEvent.click(go);
+    await waitFor(() => expect(svc.addCsvFile).toHaveBeenCalledTimes(1));
+    expect(svc.addCsvFile.mock.calls[0]![2][0].rows[0].date).toBe('2026-04-03');
+  });
+
+  it('lets the bank and currency be corrected on the review screen', async () => {
+    svc.getImport.mockResolvedValue(imp({ status: 'ready', accounts: [account({ targetAccountId: 'ba_9' })], preview: { accounts: [outcome()], added: 3, known: 0, from: null, to: null } }));
+    show({ resumeId: 'imp-1' });
+    await screen.findByTestId('found-accounts');
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Change bank or currency' }));
+    const form = screen.getByTestId('account-details');
+    fireEvent.change(within(form).getByLabelText('Bank or card'), { target: { value: 'Fabrikam' } });
+    fireEvent.change(within(form).getByLabelText('Currency (3 letters)'), { target: { value: 'usd' } });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(svc.answerAccount).toHaveBeenCalledWith('imp-1', ['p1'], { bankName: 'Fabrikam', currency: 'USD', targetAccountId: null }));
   });
 
   it('says when a file waits for the reading limit, and that it is kept', async () => {
