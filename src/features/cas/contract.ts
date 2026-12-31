@@ -13,6 +13,10 @@ export interface CasAccount {
   suggested: string | null;
   lastStatementDate: string | null;
   holdings: number;
+  /** Share of this account's shares that Kite also holds (0 to 1); null when none. Newer servers only. */
+  kiteOverlap?: number | null;
+  /** Counted from statements while most of its shares are in Kite too: it may be counted twice. Newer servers only. */
+  kiteQuestion?: boolean;
 }
 
 export type CasImportStatus = 'queued' | 'running' | 'imported' | 'history' | 'wrong_password' | 'not_cas' | 'failed';
@@ -30,10 +34,15 @@ export interface CasImport {
   fileName: string | null;
   accounts: number;
   positions: number;
+  /** Who sent the email, as a domain (camsonline.com). Newer servers only. */
+  senderDomain?: string | null;
+  /** Could not be opened, and a newer imported statement already replaces it. Newer servers only. */
+  superseded?: boolean;
 }
 
 export type CasAttention =
   | 'confirm_accounts'
+  | 'kite_overlap'
   | 'wrong_password'
   | 'no_statements_found'
   | 'statements_stale'
@@ -58,6 +67,8 @@ export interface CasStatus {
   /** Statements in the same inbox for another investor (HUF, spouse): skipped. */
   otherInvestorStatements: number;
   running: boolean;
+  /** Unopened statements a newer imported one replaces, including any beyond the ones listed. Newer servers only. */
+  supersededStatements?: number;
   lastStatementDate: string | null;
   /** Ids of accounts whose newest statement does not add up to the total printed on it. Newer servers only. */
   mismatchedAccounts?: number[];

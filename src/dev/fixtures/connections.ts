@@ -149,7 +149,10 @@ export function casStatusFixture({ scenario }: FixtureRequest): CasStatus {
     ],
     imports: [
       { id: 'imp-1', source: 'upload', issuer: 'CAMS', status: 'imported', errorCode: null, periodFrom: null, periodTo: isoTimeAgo(24 * 9).slice(0, 10), receivedAt: isoTimeAgo(24 * 9), createdAt: isoTimeAgo(24 * 9), fileName: 'cas-sample.pdf', accounts: 2, positions: 4 },
+      // Old emails that never opened: a newer statement replaces them, so they are set aside.
+      ...[400, 610].map((days, n) => ({ id: `imp-old-${n}`, source: 'gmail' as const, issuer: null, status: 'wrong_password', errorCode: 'WRONG_PASSWORD', periodFrom: null, periodTo: null, receivedAt: isoTimeAgo(24 * days), createdAt: isoTimeAgo(24 * 9), fileName: null, accounts: 0, positions: 0, senderDomain: n ? 'fundregistrar.example' : 'statements.example', superseded: true })),
     ],
+    supersededStatements: 2,
     lastStatementDate: isoTimeAgo(24 * 9).slice(0, 10),
   };
 }

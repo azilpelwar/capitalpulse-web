@@ -99,6 +99,65 @@ describe('CasCard', () => {
     await waitFor(() => expect(svc.setCasAccountCoverage).toHaveBeenCalledWith(9, 'kite'));
   });
 
+  it('offers "Kite covers this" only where Kite holds some of the account, and asks when most of it is in Kite', async () => {
+    const acc = (id: number, last4: string, over: object) =>
+      ({ id, kind: 'demat' as const, depository: 'CDSL', brokerName: `Broker ${id}`, accountLast4: last4, coveredBy: 'cas' as const, suggested: null, lastStatementDate: '2026-09-30', holdings: 5, ...over });
+    svc.getCasStatus.mockResolvedValue(
+      status({
+        attention: ['kite_overlap'],
+        accounts: [
+          acc(1, '0001', { kiteOverlap: 0.9, kiteQuestion: true }),
+          acc(2, '0002', { kiteOverlap: null, kiteQuestion: false }),
+          acc(3, '0003', { brokerName: null, coveredBy: 'kite' }),
+        ],
+      }),
+    );
+    svc.setCasAccountCoverage.mockResolvedValue(undefined);
+    renderCard();
+    // Opens by itself: the shares may be counted twice until the user answers.
+    expect(await screen.findByText(/may be counted twice/)).toBeInTheDocument();
+    const list = screen.getByRole('list', { name: 'India accounts' });
+    const rows = within(list).getAllByRole('listitem');
+    expect(within(rows[0]!).getByRole('button', { name: 'Kite covers this' })).toBeInTheDocument();
+    // Kite holds none of this account: leaving it to Kite would only remove its shares from the totals.
+    expect(within(rows[1]!).queryByRole('button')).toBeNull();
+    // A broker name the statement didn't give in full is not shown as a wrong name.
+    expect(rows[2]).toHaveTextContent('Demat account ••0003');
+    expect(within(rows[2]!).getByRole('button', { name: 'Import from statement' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'No, import from statement' }));
+    await waitFor(() => expect(svc.setCasAccountCoverage).toHaveBeenCalledWith(1, 'cas'));
+  });
+
+  it('tells unopened emails apart, and sets aside the ones a newer statement replaces', async () => {
+    const mail = (id: string, over: object) =>
+      ({ id, source: 'gmail' as const, issuer: null, status: 'wrong_password', errorCode: 'WRONG_PASSWORD', periodFrom: null, periodTo: null, receivedAt: null, createdAt: '2026-12-31T10:00:00Z', fileName: null, accounts: 0, positions: 0, ...over });
+    svc.getCasStatus.mockResolvedValue(
+      status({
+        supersededStatements: 12,
+        imports: [
+          mail('up', { source: 'upload', issuer: 'CAMS', status: 'imported', errorCode: null, periodTo: '2026-12-30' }),
+          mail('new', { senderDomain: 'camsonline.com', receivedAt: '2026-12-31T08:00:00Z', superseded: false }),
+          mail('old1', { senderDomain: 'kfintech.com', receivedAt: '2023-03-25T08:00:00Z', superseded: true }),
+          mail('old2', { senderDomain: 'camsonline.com', receivedAt: '2022-07-08T08:00:00Z', superseded: true }),
+        ],
+      }),
+    );
+    svc.dismissCasImport.mockResolvedValue(undefined);
+    renderCard();
+    await screen.findByText('India investments');
+    open();
+    const recent = screen.getByRole('list', { name: 'Recent statements', hidden: true });
+    expect(within(recent).getAllByRole('listitem', { hidden: true }).map((li) => li.textContent)).toEqual([
+      'CAMS to Dec 30, 2026Imported',
+      "Email from camsonline.com · received Dec 31, 2026Couldn't open: password neededDismiss",
+    ]);
+    const older = screen.getByTestId('cas-superseded');
+    expect(older).toHaveTextContent("12 older emails couldn't be opened. Nothing to do");
+    expect(within(older).getByText('Email from kfintech.com · received Mar 25, 2023')).toBeInTheDocument();
+    fireEvent.click(within(older).getByRole('button', { name: 'Dismiss Email from camsonline.com · received Jul 8, 2022', hidden: true }));
+    await waitFor(() => expect(svc.dismissCasImport).toHaveBeenCalledWith('old2'));
+  });
+
   it('creates a CAMS password and shows it once', async () => {
     svc.getCasStatus.mockResolvedValue(status());
     svc.createCamsPassword.mockResolvedValue('Kx7pQ2m9a#');
