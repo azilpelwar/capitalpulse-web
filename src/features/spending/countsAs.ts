@@ -1,0 +1,82 @@
+/** Words for how a transaction counts, why, and what it can be changed to. */
+import type { TreatAs } from '@/features/spending/contract';
+import { formatMoney } from '@/features/spending/format';
+import type { CountsAs, SpendingTransactionItem, TransactionType } from '@/features/spending/transactionContract';
+
+export const COUNTS_AS_LABEL: Record<CountsAs, string> = {
+  spending: 'Spending',
+  refund: 'Refund',
+  income: 'Income',
+  transfer: 'Transfer',
+  investment: 'Investment',
+  unsure: 'Not sure',
+};
+
+export const TYPE_LABEL: Record<TransactionType, string> = {
+  all: 'All',
+  spending: 'Spending',
+  income: 'Income',
+  transfer: 'Transfers',
+  investment: 'Investments',
+  unsure: 'Not sure',
+};
+
+const GENERAL: Record<CountsAs, string> = {
+  spending: 'Money paid to a shop, a bill or a person counts as spending.',
+  refund: 'Money back for something you paid. It lowers your spending.',
+  income: 'Money you earned or were given, such as pay or interest.',
+  transfer: 'Money between your own accounts, or a card payment. It is neither spending nor income.',
+  investment: 'Money in your own investments is still yours, so it is neither spending nor income.',
+  unsure: 'Nothing says what this was, so it is not counted yet.',
+};
+
+const BY_REASON: Record<string, string> = {
+  card_payment: 'This pays a card. The purchases on the card are what count.',
+  own_name: 'It carries your own name, so it is taken as a move between your own accounts.',
+  investing: 'It names a fund or a broker. Money in your own investments is still yours, so it is not counted.',
+  people_off: 'You chose not to count payments to people.',
+  account_kind: 'This moves money on a card or a loan. Nothing was bought.',
+  unknown_transfer: 'None of your other accounts has the other half, and there is no name to go by. It is not counted yet.',
+  unknown_card: "It pays a card that isn't among your accounts, so its purchases can't be seen. It is not counted yet.",
+};
+
+/** One sentence on why it counts the way it does. */
+export function whyItCounts(tx: Pick<SpendingTransactionItem, 'countsAs' | 'reason' | 'pairedWith'>): string {
+  if (tx.reason === 'matched') {
+    const other = tx.pairedWith?.cardLabel;
+    return other
+      ? `Matched with the other half on ${other}, so it is money moving between your own accounts.`
+      : 'Matched with the other half on another of your accounts.';
+  }
+  if (tx.reason === 'you') return `You chose this. ${GENERAL[tx.countsAs]}`;
+  return BY_REASON[tx.reason] ?? GENERAL[tx.countsAs];
+}
+
+export interface CountChoice {
+  countsAs: CountsAs;
+  treatAs: TreatAs;
+  label: string;
+}
+
+const OUT: CountChoice[] = [
+  { countsAs: 'spending', treatAs: 'count', label: 'Spending' },
+  { countsAs: 'transfer', treatAs: 'leave_out', label: 'My own account' },
+  { countsAs: 'investment', treatAs: 'investment', label: 'Investment' },
+];
+const IN: CountChoice[] = [
+  { countsAs: 'income', treatAs: 'count', label: 'Income' },
+  { countsAs: 'refund', treatAs: 'refund', label: 'Refund' },
+  { countsAs: 'transfer', treatAs: 'leave_out', label: 'My own account' },
+  { countsAs: 'investment', treatAs: 'investment', label: 'Investment' },
+];
+
+export const countChoices = (direction: 'out' | 'in'): readonly CountChoice[] => (direction === 'out' ? OUT : IN);
+
+type Counted = Pick<SpendingTransactionItem, 'countsAs'>;
+/** In the spending or the income total. */
+export const isCounted = (tx: Counted) => tx.countsAs === 'spending' || tx.countsAs === 'refund' || tx.countsAs === 'income';
+export const hasCategory = (tx: Counted) => tx.countsAs === 'spending' || tx.countsAs === 'refund';
+
+export function signedAmount(tx: SpendingTransactionItem): string {
+  return formatMoney(tx.amount, tx.currency, { signed: tx.direction === 'in' });
+}

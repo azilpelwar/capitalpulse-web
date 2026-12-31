@@ -12,7 +12,6 @@ import {
   type LeftOut,
   type LeftOutPayee,
   type MatchDecision,
-  type SpendingMatch,
   type SpendingMatches,
   type RecategorizeResponse,
   type MerchantCategoryResponse,
@@ -84,7 +83,10 @@ export async function listMatches(signal?: AbortSignal): Promise<SpendingMatches
 }
 
 /** Say whether two transactions are one. The answer also guides later matches. */
-export async function decideMatch(match: SpendingMatch, decision: MatchDecision): Promise<void> {
+export async function decideMatch(
+  match: { a: { id: string }; b: { id: string } | null },
+  decision: MatchDecision,
+): Promise<void> {
   await apiRequest('/spending/matches', {
     method: 'PUT',
     body: { a: match.a.id, b: match.b?.id ?? null, decision },

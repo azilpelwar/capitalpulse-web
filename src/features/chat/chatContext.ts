@@ -12,7 +12,7 @@ export const CHAT_PAGE_NAMES: Record<ChatPageContext['page'], string> = {
   other: 'CapitalPulse',
 };
 
-/** "Spending · Activity · This month · Groceries": the page, then the values that narrow it. */
+/** "Spending · Transactions · December 2026 · Groceries": the page, then the values that narrow it. */
 export function describeChatContext(context: ChatPageContext): string {
   return [CHAT_PAGE_NAMES[context.page], ...context.items.map((item) => item.value)].join(' · ');
 }

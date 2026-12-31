@@ -1,6 +1,6 @@
 /**
  * Invented data for the redesign spending endpoints in the DEV preview:
- * `GET /spending/period`, `GET /spending/monthly`, `GET /spending/recurring`, `POST /spending/recurring/cancel-plan`.
+ * `GET /spending/period`, `GET /spending/review`, `GET /spending/monthly`, `GET /spending/recurring`, `POST /spending/recurring/cancel-plan`.
  * Merchants, banks and cards are made up. One pool of purchases covers the
  * last 14 months, so every date range answers with consistent numbers.
  *
@@ -18,6 +18,8 @@ import type {
   RecurringSeries,
   SpendingMonthly,
   SpendingPeriod,
+  SpendingReview,
+  StatementHole,
 } from '@/features/spending/periodContract';
 import { json, type FixtureRequest } from '@/dev/fixtureFetch';
 import { withoutHiddenSeries } from '@/features/spending/spendingInsights';
@@ -133,21 +135,30 @@ function buildPool(): PeriodTransaction[] {
   add(4, 'Foreign currency conversion fee', 'fees', 3.05, CARD_B, { id: 'bt_fx_3' });
   // A refund.
   add(6, 'Pinecone Outfitters', 'shopping', -40, CARD_B, { id: 'bt_refund_1' });
+  add(1, 'Harbour Health Insurance', 'health', -120, { id: 'acc-cheq', label: 'Northgate Bank ••2201' });
 
   return rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? -1 : 1));
 }
 
 let pool: PeriodTransaction[] | null = null;
-const getPool = () => (pool ??= buildPool());
+/** Every invented purchase, newest first. */
+export const getPool = () => (pool ??= buildPool());
 
-const DEPOSITS: [number, string, number][] = [
+/** The account the invented deposits land on. */
+export const CHEQUING_ID = 'acc-cheq';
+let leftOut: string[] = [];
+/** `?exclude=`: accounts left out of the answer being built. */
+const setLeftOut = (url: URL) => {
+  leftOut = (url.searchParams.get('exclude') ?? '').split(',');
+};
+const shownPool = () => getPool().filter((tx) => !leftOut.includes(tx.cardId));
+const shownDeposits = () => (leftOut.includes(CHEQUING_ID) ? [] : DEPOSITS);
+
+export const DEPOSITS: [number, string, number][] = [
   [6, 'Payroll deposit, Brightwater Studio', 3300],
   [11, 'e-Transfer from Sam Rivera', 300],
   [20, 'Payroll deposit, Brightwater Studio', 3300],
-  [34, 'Payroll deposit, Brightwater Studio', 3300],
-  [48, 'Payroll deposit, Brightwater Studio', 3300],
-  [62, 'Payroll deposit, Brightwater Studio', 3300],
-  [76, 'Payroll deposit, Brightwater Studio', 3300],
+  ...Array.from({ length: 28 }, (_, i): [number, string, number] => [34 + i * 14, 'Payroll deposit, Brightwater Studio', 3300]),
 ];
 
 function monthStart(day: string): string {
@@ -200,8 +211,8 @@ function resolveRanges(
 const inRange = (day: string, range: DateRange) => day >= range.from && day <= range.to;
 
 function totalsFor(range: DateRange): PeriodTotals {
-  const rows = getPool().filter((tx) => inRange(tx.date, range));
-  const deposits = DEPOSITS.filter(([age]) => inRange(isoDaysAgo(age), range));
+  const rows = shownPool().filter((tx) => inRange(tx.date, range));
+  const deposits = shownDeposits().filter(([age]) => inRange(isoDaysAgo(age), range));
   return {
     spend: round2(rows.reduce((sum, tx) => sum + tx.amount, 0)),
     count: rows.length,
@@ -213,7 +224,7 @@ function totalsFor(range: DateRange): PeriodTotals {
 
 function dailyFor(range: DateRange): { date: string; total: number }[] {
   const totals = new Map<string, number>();
-  for (const tx of getPool()) {
+  for (const tx of shownPool()) {
     if (inRange(tx.date, range)) totals.set(tx.date, (totals.get(tx.date) ?? 0) + tx.amount);
   }
   return Array.from({ length: range.days }, (_, i) => {
@@ -239,8 +250,8 @@ function buildPeriod(preset: PeriodPreset, from: string | null, to: string | nul
   const { period, previous } = resolveRanges(preset, from, to);
   const historyStart = isoDaysAgo(HISTORY_DAYS);
   const coverage = empty || previous.to < historyStart ? 'none' : previous.from < historyStart ? 'partial' : 'full';
-  const rows = empty ? [] : getPool().filter((tx) => inRange(tx.date, period));
-  const previousRows = coverage === 'none' ? [] : getPool().filter((tx) => inRange(tx.date, previous));
+  const rows = empty ? [] : shownPool().filter((tx) => inRange(tx.date, period));
+  const previousRows = coverage === 'none' ? [] : shownPool().filter((tx) => inRange(tx.date, previous));
   const has = coverage !== 'none';
 
   const categories = grouped(rows, (tx) => tx.category);
@@ -284,7 +295,7 @@ function buildPeriod(preset: PeriodPreset, from: string | null, to: string | nul
     transactionsTruncated: rows.length > 2000,
     moneyIn: empty
       ? []
-      : DEPOSITS.filter(([age]) => inRange(isoDaysAgo(age), period)).map(([age, description, amount], i) => ({
+      : shownDeposits().filter(([age]) => inRange(isoDaysAgo(age), period)).map(([age, description, amount], i) => ({
           id: `in-${i}`,
           date: isoDaysAgo(age),
           description,
@@ -302,15 +313,79 @@ const notDeployed = () => json({ error: { code: 'NOT_FOUND', message: 'Not found
 /** GET /spending/period */
 export function spendingPeriodFixture({ url, scenario }: FixtureRequest): SpendingPeriod | Response {
   if (scenario === 'legacy') return notDeployed();
+  setLeftOut(url);
   const from = url.searchParams.get('from');
   const to = url.searchParams.get('to');
   const preset = (url.searchParams.get('preset') ?? (from && to ? 'custom' : 'this_month')) as PeriodPreset;
   return buildPeriod(preset, from, to, scenario === 'empty');
 }
 
+/** The one hole in the invented records: a card statement nobody uploaded. */
+const holesIn = (from: string, to: string): StatementHole[] => {
+  const hole = { from: isoDaysAgo(150), to: isoDaysAgo(121) };
+  if (leftOut.includes(CARD_B.id) || hole.from > to || hole.to < from) return [];
+  return [{ accountId: CARD_B.id, label: CARD_B.label, kind: 'gap', from: hole.from > from ? hole.from : from, to: hole.to < to ? hole.to : to }];
+};
+
+/** GET /spending/review: from the same purchases and deposits as the period. */
+export function spendingReviewFixture({ url, scenario }: FixtureRequest): SpendingReview | Response {
+  if (scenario === 'legacy') return notDeployed();
+  setLeftOut(url);
+  const from = url.searchParams.get('from') ?? today();
+  const to = url.searchParams.get('to') ?? today();
+  const range = { from, to, days: dayCount(from, to) };
+  const empty = scenario === 'empty';
+  const rows = empty ? [] : shownPool().filter((tx) => inRange(tx.date, range));
+  const sources = new Map<string, { total: number; count: number }>();
+  for (const [age, name, amount] of empty ? [] : shownDeposits()) {
+    if (!inRange(isoDaysAgo(age), range)) continue;
+    const source = sources.get(name) ?? { total: 0, count: 0 };
+    sources.set(name, { total: source.total + amount, count: source.count + 1 });
+  }
+  const months = range.days / 30.4;
+  const invested = empty || leftOut.includes(CHEQUING_ID) ? 0 : round2(450 * Math.max(1, Math.round(months)));
+  const [bought, sold, prices] = [invested + round2(210 * months), round2(95 * months), round2(620 * months)];
+  const start = 84200 - round2(1400 * months);
+  // A broker without past trades: known only for the last half year.
+  const known = from >= isoDaysAgo(180);
+  const compareFrom = url.searchParams.get('compareFrom');
+  const compareTo = url.searchParams.get('compareTo');
+  return {
+    from,
+    to,
+    currency: 'CAD',
+    invested,
+    investedCount: invested > 0 ? Math.max(1, Math.round(months)) : 0,
+    largest: rows
+      .filter((tx) => tx.amount > 0)
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 40)
+      .map(({ id, date, merchant, merchantKey, amount, category, cardLabel }) => ({ id, date, merchant, merchantKey, amount, category, cardLabel })),
+    incomeSources: [...sources].map(([name, s]) => ({ key: key(name), name, ...s })).sort((a, b) => b.total - a.total),
+    investments: empty
+      ? null
+      : {
+          currency: 'CAD',
+          start: { date: from, value: start },
+          end: { date: to, value: round2(start + bought - sold + prices) },
+          change: round2(bought - sold + prices),
+          bought,
+          sold,
+          income: round2(38 * months),
+          priceChange: known ? prices : null,
+          cashChange: 0,
+          unknownSources: known ? [] : ['Lakeside Brokerage'],
+          missingRates: [],
+        },
+    missingStatements: empty ? [] : holesIn(from, to),
+    compareComplete: empty || !compareFrom || !compareTo || holesIn(compareFrom, compareTo).length === 0,
+  };
+}
+
 /** GET /spending/monthly: a total per month and category, from the same purchases as the period. */
 export function spendingMonthlyFixture({ url, scenario }: FixtureRequest): SpendingMonthly | Response {
   if (scenario === 'legacy') return notDeployed();
+  setLeftOut(url);
   const count = Math.min(24, Math.max(2, Number(url.searchParams.get('months') ?? 12) || 12));
   const now = today();
   const months: string[] = [];
@@ -319,7 +394,7 @@ export function spendingMonthlyFixture({ url, scenario }: FixtureRequest): Spend
     months.unshift(cursor.slice(0, 7));
     cursor = monthStart(addDays(cursor, -1));
   }
-  const rows = scenario === 'empty' ? [] : getPool();
+  const rows = scenario === 'empty' ? [] : shownPool();
   const earliest = monthStart(isoDaysAgo(HISTORY_DAYS));
   // Finished months the history covers from their first day.
   const averaged = months.slice(0, -1).filter((month) => `${month}-01` > earliest);
@@ -345,6 +420,9 @@ export function spendingMonthlyFixture({ url, scenario }: FixtureRequest): Spend
     months,
     averagedMonths: scenario === 'empty' ? 0 : averaged.length,
     totals: totals.map(round2),
+    income: months.map((month) =>
+      scenario === 'empty' ? 0 : shownDeposits().reduce((sum, [age, , amount]) => sum + (isoDaysAgo(age).startsWith(month) ? amount : 0), 0),
+    ),
     monthlyAverage: scenario === 'empty' ? null : averageOf(totals),
     categories: [...byCategory.entries()].map(([category, entry]) => ({
       category,

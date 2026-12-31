@@ -60,94 +60,6 @@ const SHOW = 'role=button[name="Show amounts"] >> visible=true';
 const isoDay = (daysAgo) => new Date(Date.now() - daysAgo * 86400000).toISOString().slice(0, 10);
 
 
-/** Text of a chart's read-out row, on one line. */
-async function readoutText(page, chart) {
-  return (await page.locator(`${chart} >> [data-testid="chart-readout"]`).innerText()).replace(/\s+/g, ' ').trim();
-}
-
-/**
- * Desktop: move a real mouse across the plot and expect the read-out to name a
- * different day at each stop, then to go back to the summary when the mouse
- * leaves. Phone: a tap selects a day, a sideways drag moves it, and it stays.
- */
-function chartReadoutFollowsPointer(chart) {
-  return async function chartReadoutFollowsPointer({ page, viewport }) {
-    const canvas = page.locator(`${chart} >> [data-chart-canvas]`);
-    await canvas.scrollIntoViewIfNeeded();
-    const box = await canvas.boundingBox();
-    if (!box) throw new Error('the chart canvas is not on screen');
-    const idle = await readoutText(page, chart);
-    const y = box.y + box.height / 2;
-    const at = (share) => box.x + box.width * share;
-    const settle = () => page.waitForTimeout(120);
-
-    if (!viewport.mobile) {
-      await page.mouse.move(at(0.15), y, { steps: 5 });
-      await settle();
-      const first = await readoutText(page, chart);
-      await page.mouse.move(at(0.6), y, { steps: 8 });
-      await settle();
-      const second = await readoutText(page, chart);
-      if (first === idle) throw new Error(`hovering the chart did not change the read-out: "${idle}"`);
-      if (second === first) throw new Error(`moving the mouse along the chart did not change the read-out: "${first}"`);
-      if (!/\d/.test(second)) throw new Error(`the read-out has no figures: "${second}"`);
-      // Leave the plot: the summary of the whole range comes back.
-      await page.mouse.move(box.x + box.width / 2, box.y - 150, { steps: 4 });
-      await settle();
-      const after = await readoutText(page, chart);
-      if (after !== idle) throw new Error(`the read-out did not return to the summary after the mouse left: "${after}"`);
-      // Hover again for the screenshot that follows.
-      await page.mouse.move(at(0.6), y, { steps: 4 });
-      await settle();
-      return;
-    }
-
-    await page.touchscreen.tap(at(0.2), y);
-    await settle();
-    const tapped = await readoutText(page, chart);
-    if (tapped === idle) throw new Error(`tapping the chart did not change the read-out: "${idle}"`);
-    // Drag sideways with a finger held down.
-    const client = await page.context().newCDPSession(page);
-    const touch = (type, x) =>
-      client.send('Input.dispatchTouchEvent', {
-        type,
-        touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(x), y: Math.round(y) }],
-      });
-    await touch('touchStart', at(0.2));
-    for (const share of [0.3, 0.4, 0.5, 0.6]) await touch('touchMove', at(share));
-    await settle();
-    const dragged = await readoutText(page, chart);
-    await touch('touchEnd', at(0.6));
-    await settle();
-    const lifted = await readoutText(page, chart);
-    await client.detach();
-    if (dragged === tapped) throw new Error(`dragging along the chart did not change the read-out: "${tapped}"`);
-    if (lifted !== dragged) throw new Error(`the read-out changed when the finger lifted: "${dragged}" -> "${lifted}"`);
-  };
-}
-
-/** Arrow keys on the focused chart walk the days; Escape returns to the summary. */
-function chartReadoutFollowsKeyboard(chart) {
-  return async function chartReadoutFollowsKeyboard({ page }) {
-    const group = page.locator(`${chart} >> [aria-roledescription="chart"]`);
-    await group.focus();
-    await page.keyboard.press('Escape');
-    const idle = await readoutText(page, chart);
-    await page.keyboard.press('Home');
-    const first = await readoutText(page, chart);
-    await page.keyboard.press('ArrowRight');
-    const second = await readoutText(page, chart);
-    if (first === idle || second === first) {
-      throw new Error(`arrow keys did not move the read-out: "${idle}" / "${first}" / "${second}"`);
-    }
-    const announced = (await page.locator(`${chart} >> [data-testid="chart-announcement"]`).textContent()) ?? '';
-    if (!announced.trim()) throw new Error('the keyboard selection was not announced');
-    await page.keyboard.press('Escape');
-    if ((await readoutText(page, chart)) !== idle) throw new Error('Escape did not clear the chart selection');
-    await group.blur();
-  };
-}
-
 /**
  * Recurring table: every header label sits over its column in every row
  * (right edges for the right-aligned amounts and actions, left edges for the
@@ -216,84 +128,186 @@ async function openSidePanel({ page, viewport }) {
 }
 
 const TAB = (name) => `role=radiogroup[name="Spending sections"] >> role=radio[name=/${name}/]`;
-const PURCHASES = '[data-testid="purchases"]';
-
-/** The purchase list shows a page, never everything; its pager moves through the rest. */
-async function purchasesComeInPages({ page }) {
-  const rows = page.locator('[data-testid="purchases"] [data-testid="purchase-card"]');
-  const first = await rows.count();
-  if (first === 0 || first > 25) throw new Error(`the first page lists ${first} purchases, expected 1 to 25`);
-  const text = (await page.locator(PURCHASES).innerText()).replace(/\s+/g, ' ');
-  const match = text.match(/Showing 1 to (\d+) of (\d+)/);
-  if (!match) throw new Error('the purchases have no "Showing 1 to N of M" line');
-  if (Number(match[2]) > 25 && Number(match[1]) !== 25) throw new Error(`page one ends at ${match[1]} of ${match[2]}`);
-}
+const LIST = '[data-testid="transactions"]';
+const ROW = '[data-testid="transaction-row"]';
+const DETAILS = '[data-testid="transaction-details"]';
+const ASK = '[data-testid="needs-answer"]';
 
 const SPENDING_STEPS = [
-  // Hide amounts masks the headline, the insight sentences and the chart axis; then restore.
+  // Hide amounts masks the figures, the questions and the chart axis; then restore.
   { tap: HIDE },
   { expectText: '••••' },
   async function noAmountLeftOnScreen({ page }) {
     const text = await page.locator('main, body').first().innerText();
-    const leak = text.match(/\$\s?\d[\d,]*(\.\d\d)?/);
+    const leak = text.match(/[$₹]\s?\d[\d,]*(\.\d\d)?/);
     if (leak) throw new Error(`amount still visible with hide amounts on: "${leak[0]}"`);
   },
-  { screenshot: 'amounts-hidden' },
   { tap: SHOW },
 
-  // Date range: a preset, then a custom range, then back.
-  { tap: '[data-preset="last_month"]' },
+  // Unchecking an account hides it from the whole page, which says so; the choice survives a reload.
+  { tap: 'role=button[name="All accounts"]' },
+  async function hidingAnAccountChangesTheFigures({ page, viewport }) {
+    const total = () => page.locator('[data-testid="month-total"]').innerText();
+    const before = await total();
+    const list = page.getByRole('group', { name: 'Accounts on this page' });
+    const box = await list.boundingBox();
+    if (!box || box.x < 0 || box.x + box.width > page.viewportSize().width + 0.5) throw new Error('the account list runs off the screen');
+    await page.screenshot({ path: `ui-check-output/view-spending-accounts-${viewport.name}.png` }).catch(() => {});
+    // The account with the most spending comes first in the invented data's card list.
+    const boxes = list.getByRole('checkbox');
+    for (let i = 0; i < (await boxes.count()) - 1; i += 1) {
+      await boxes.nth(i).click();
+      await page.waitForTimeout(400);
+    }
+    if ((await total()) === before) throw new Error('hiding accounts did not change what was spent');
+    if (!(await boxes.last().isDisabled())) throw new Error('the last account can be hidden');
+    await page.keyboard.press('Escape');
+    await page.reload();
+    await page.locator('[data-testid="accounts-left-out"]').waitFor({ state: 'visible', timeout: 10000 });
+    await page.screenshot({ path: `ui-check-output/view-spending-accounts-hidden-${viewport.name}.png` }).catch(() => {});
+    await page.getByRole('button', { name: 'Show all accounts' }).click();
+    await page.waitForFunction((text) => document.querySelector('[data-testid="month-total"]')?.textContent === text, before, { timeout: 8000 });
+  },
+  { expectHidden: '[data-testid="accounts-left-out"]' },
+
+  // One month at a time; other dates are behind the month's name.
+  { tap: 'role=button[name="Previous month"]' },
   { expectText: 'Spent in ' },
+  { tap: 'role=button[name="Next month"]' },
+  { expectText: 'Spent so far in ' },
+  { tap: '[title="Pick other dates"]' },
   { tap: '[data-preset="custom"]' },
   { expectVisible: 'role=form[name="Custom date range"]' },
-  { screenshot: 'custom-range' },
   async function pickCustomRange({ page }) {
     await page.locator('input[type="date"]').nth(0).fill(isoDay(40));
     await page.locator('input[type="date"]').nth(1).fill(isoDay(10));
   },
+  { screenshot: 'custom-range' },
   { tap: 'role=button[name="Apply"]' },
   { expectText: 'Spent, ' },
-  { expectHidden: 'role=form[name="Custom date range"]' },
-  { tap: '[data-preset="custom"]' },
-  { tap: 'role=button[name="Cancel"]' },
-  { expectHidden: 'role=form[name="Custom date range"]' },
   { tap: '[data-preset="this_month"]' },
-  { expectText: 'Spent so far in ' },
-  { expectVisible: '[data-testid="left-over"]' },
+  { tap: '[title="Pick other dates"]' },
+  { expectHidden: '[data-testid="date-range"]' },
 
-  // One chart in the hero. The running total leads, with the crosshair and read-out.
-  { scroll: '[data-testid="running-total"]' },
-  chartReadoutFollowsPointer('[data-testid="running-total"]'),
-  { screenshot: 'running-total-readout' },
-
-  // The purchases come before everything but the hero, a page at a time.
-  async function purchasesAreNearTheTop({ page, viewport }) {
-    const box = await page.locator(PURCHASES).boundingBox();
+  // What needs an answer sits right under the figures, three at a time.
+  async function questionsAreNearTheTop({ page, viewport }) {
+    const box = await page.locator(ASK).boundingBox();
     const y = (box?.y ?? Infinity) + (await page.evaluate(() => window.scrollY));
-    const limit = viewport.mobile ? 1500 : 800;
-    if (!(y < limit)) throw new Error(`the purchases start at ${Math.round(y)}px, expected above ${limit}px`);
+    const limit = viewport.mobile ? 900 : 620;
+    if (!(y < limit)) throw new Error(`the questions start at ${Math.round(y)}px, expected above ${limit}px`);
+    if ((await page.locator(`${ASK} li`).count()) > 3) throw new Error('more than three questions before "Show more"');
   },
-  purchasesComeInPages,
-  { scroll: `${PURCHASES} >> role=button[name="Next page"]` },
-  { tap: `${PURCHASES} >> role=button[name="Next page"]` },
-  { expectText: /Showing 26 to \d+ of \d+/ },
+  { tap: `${ASK} >> role=button[name=/^Investment: What was the .* on /]` },
+  { wait: 600 },
+  { expectNoText: 'What was the ₹48,000' },
+  { tap: `${ASK} >> role=button[name="See it"] >> nth=0` },
+  { expectVisible: DETAILS },
+  { expectVisible: `${TAB('Transactions')}[checked]` },
+  { screenshot: 'question-opened' },
+  { tap: TAB('Overview') },
 
-  // Chips: one card, pending only, larger purchases.
-  { scroll: '[data-testid="purchase-chips"]' },
-  { expectVisible: '[data-testid="purchase-chips"] >> [data-logo="image"]' },
-  { expectVisible: '[data-testid="purchase-chips"] >> [data-logo="initial"]' },
-  { tap: '[data-testid="purchase-chips"] >> role=button[name=/^Pending/]' },
-  { expectText: /\d+ of \d+ purchases/ },
-  { screenshot: 'pending-only' },
-  { tap: '[data-testid="purchase-chips"] >> role=button[name=/^Pending/]' },
-  { tap: '[data-testid="purchase-chips"] >> role=button[name=/^Over /]' },
-  { expectVisible: '[data-testid="purchase-chips"] >> role=button[name=/^Over /][pressed]' },
-  { tap: '[data-testid="purchase-chips"] >> role=button[name=/^Over /]' },
-  { tap: '[data-testid="purchase-chips"] >> role=button[name=/Juniper/]' },
-  { expectNoText: 'Greenfield Market PENDING' },
-  { tap: '[data-testid="purchase-chips"] >> role=button[name="All cards"]' },
+  // Top spending: categories, merchants, single purchases.
+  { scroll: '[data-testid="top-spending"]' },
+  async function categoriesAreCapped({ page }) {
+    const rows = await page.getByRole('list', { name: 'Spending by category' }).locator('> li').count();
+    if (rows > 8) throw new Error(`Top spending lists ${rows} rows before "Show N more"`);
+  },
+  { tap: 'role=radio[name="Merchants"]' },
+  { expectVisible: 'role=list[name="Spending by merchant"]' },
+  { tap: 'role=radio[name="Biggest purchases"]' },
+  { expectText: 'Single purchases. Rent and other payments that repeat are left out.' },
+  async function repeatingChargesAreNotBiggestPurchases({ page }) {
+    const text = await page.getByRole('list', { name: 'Biggest purchases' }).innerText();
+    if (text.includes('Granite Mutual')) throw new Error('an insurance payment that repeats is listed as a single purchase');
+  },
+  { screenshot: 'biggest-purchases' },
+  { tap: '[data-testid="top-spending"] >> role=radio[name="Categories"]' },
 
-  // Insights in the side rail: three, the rest behind Show all; menu, dismiss, undo.
+  // Last year: months, a missing statement to upload, no comparison, investments with an unknown past.
+  { scroll: '[data-testid="period-picker"]' },
+  { tap: '[title="Pick other dates"]' },
+  { tap: '[data-preset="year_to_date"]' },
+  { expectVisible: 'role=group[name="Spending and income by month"]' },
+  { expectText: 'has no statement for' },
+  { expectText: 'At least this much: statements are missing' },
+  { expectVisible: '[data-testid="investments-unknown"]' },
+  { expectHidden: '[data-testid="investments-steps"]' },
+  { screenshot: 'year' },
+  { scroll: '[data-testid="spending-trend"]' },
+  { tap: '[data-testid="spending-trend"] >> role=radio[name="Weeks"]' },
+  { expectVisible: 'role=group[name="Spending by week"]' },
+  { scroll: '[data-testid="period-picker"]' },
+  { tap: '[data-preset="last_year"]' },
+  { expectText: /Spent in \d{4}/ },
+  { tap: '[data-preset="this_month"]' },
+  { tap: '[title="Pick other dates"]' },
+  { expectHidden: '[data-testid="date-range"]' },
+  { expectVisible: '[data-testid="investments-steps"]' },
+  { scroll: '[data-testid="spending-trend"]' },
+  { expectVisible: 'role=group[name="Spending by day"]' },
+
+  // A category opens in place, then its transactions with its months above them.
+  { scroll: '[data-testid="top-spending"]' },
+  { tap: 'role=list[name="Spending by category"] >> role=button >> nth=1' },
+  { screenshot: 'category-in-place' },
+  { tap: 'role=button[name=/^See (this|these [0-9,]+) transactions?$/]' },
+  { expectVisible: '[data-testid="category-months"]' },
+  { expectVisible: '[data-testid="category-average-line"]' },
+  { screenshot: 'category-opened' },
+  { tap: '[data-testid="category-detail"] >> role=group >> role=button >> nth=0' },
+  { expectVisible: '[data-testid="category-detail"] >> role=group >> role=button[pressed]' },
+  { tap: 'role=button[name="Clear filters"]' },
+  { expectHidden: '[data-testid="category-detail"]' },
+
+  // The list: types with counts, a page at a time, search over every date.
+  async function listComesInPages({ page }) {
+    const count = await page.locator(`${LIST} ${ROW}`).count();
+    if (count === 0 || count > 50) throw new Error(`the list shows ${count} transactions, expected 1 to 50`);
+  },
+  { tap: 'role=group[name="Show"] >> role=button[name=/^Transfers/]' },
+  { wait: 500 },
+  { expectText: 'Juniper card payment' },
+  { expectNoText: 'Greenfield Market' },
+  { tap: 'role=group[name="Show"] >> role=button[name=/^All/]' },
+  { fill: ['role=searchbox[name="Search transactions"]', 'transit'] },
+  { wait: 500 },
+  { expectText: 'Metro Transit' },
+  { expectNoText: 'Greenfield Market' },
+  { expectText: /Showing 1 to 50 of \d+/ },
+  { scroll: 'role=button[name="Next page"]' },
+  { tap: 'role=button[name="Next page"]' },
+  { expectText: /Showing 51 to \d+ of \d+/ },
+  { tap: 'role=button[name="Clear filters"]' },
+
+  // Details: how it counts, the category, the bank's own text.
+  { fill: ['role=searchbox[name="Search transactions"]', 'harbourfront 42.10'] },
+  { wait: 500 },
+  { tap: `${ROW} >> nth=0` },
+  { expectVisible: `${DETAILS} >> role=button[name="Spending"][pressed]` },
+  { expectVisible: `${DETAILS} >> [data-logo]` },
+  { expectText: 'HARBOURFRONT BISTRO #0412' },
+  { screenshot: 'details' },
+  { tap: `${DETAILS} >> role=radio[name="Just this one"]` },
+  { tap: `${DETAILS} >> role=button[name="My own account"]` },
+  { wait: 600 },
+  { expectText: 'You chose this.' },
+  { tap: `${DETAILS} >> role=button[name="Spending"]` },
+  { wait: 600 },
+  { expectVisible: `${DETAILS} >> role=button[name="Spending"][pressed]` },
+  { tap: 'role=button[name="Close details"]' },
+  { expectHidden: DETAILS },
+  { tap: 'role=button[name="Clear filters"]' },
+
+  // Rules and matches: the last control clears the bottom bar.
+  { scroll: '[data-testid="spending-rules"]' },
+  { expectVisible: 'role=checkbox[name="Count payments to people as spending"]' },
+  { tap: 'text=/Matched automatically or by you/' },
+  { expectVisible: 'role=button[name="Undo match for SAMPLE TRANSIT FARE"]' },
+  { scroll: 'bottom' },
+
+  // Insights: three, the rest behind Show all; menu, dismiss, undo, and the charges they are about.
+  { scroll: 'role=radiogroup[name="Spending sections"]' },
+  { tap: TAB('Overview') },
   { scroll: '[data-testid="worth-a-look"]' },
   { expectText: /3 of \d+/ },
   { tap: '[data-testid="worth-a-look"] >> role=button[name="More options"] >> nth=0' },
@@ -306,69 +320,13 @@ const SPENDING_STEPS = [
   { expectNoText: '1 hidden' },
   { tap: '[data-testid="worth-a-look"] >> role=button[name="Show all"]' },
   { tap: '[data-testid="worth-a-look"] >> role=button[name="Show fewer"]' },
-
-  // Category: a ring and the top five; picking one opens it above its purchases.
-  { scroll: '[data-testid="category-ring"]' },
-  async function categoriesAreCapped({ page }) {
-    const rows = await page.getByRole('list', { name: 'Spending by category' }).locator('li').count();
-    if (rows > 5) throw new Error(`By category lists ${rows} rows before "+N more"`);
-  },
-  { tap: 'role=list[name="Spending by category"] >> role=button >> nth=1' },
-  { expectVisible: '[data-testid="category-detail"]' },
-  { expectVisible: '[data-testid="category-months"]' },
-  { expectVisible: '[data-testid="category-average-line"]' },
-  { expectVisible: '[aria-label="Active filters"]' },
-  { scroll: '[data-testid="category-detail"]' },
-  { screenshot: 'category-opened' },
-  // Inside it: a merchant narrows the purchases further.
-  { tap: '[data-testid="category-detail"] >> role=group >> role=button >> nth=0' },
-  { expectVisible: '[data-testid="category-detail"] >> role=group >> role=button[pressed]' },
-  { tap: '[data-testid="category-detail"] >> role=group >> role=button >> nth=0' },
-
-  // The other face of the chart: day by day, for the opened category. Mouse, touch and arrow keys.
-  { scroll: 'role=radiogroup[name="Chart"]' },
-  { tap: 'role=radio[name="Day by day"]' },
-  { scroll: '[data-testid="daily-chart"]' },
-  { expectText: 'Showing ' },
-  chartReadoutFollowsPointer('[data-testid="daily-chart"]'),
-  { screenshot: 'chart-readout' },
-  chartReadoutFollowsKeyboard('[data-testid="daily-chart"]'),
-  { tap: 'role=radio[name="Weeks"]' },
-  { expectVisible: 'role=radio[name="Weeks"][checked]' },
-  { tap: 'role=radio[name="Days"]' },
-  { tap: 'role=radio[name="Running total"]' },
-  { scroll: '[data-testid="category-detail"]' },
-  { tap: '[data-testid="category-detail"] >> role=button[name="Clear"]' },
-  { expectHidden: '[data-testid="category-detail"]' },
-  { expectHidden: '[aria-label="Active filters"]' },
-
-  // Insight action: filters the purchases to the two charges and scrolls there.
-  { scroll: '[data-testid="worth-a-look"]' },
   { tap: 'role=button[name="See the charges"] >> nth=0' },
   { wait: 600 },
-  { expectText: '2 of ' },
+  { expectText: '2 transactions' },
   { screenshot: 'insight-filter' },
-  { tap: '[aria-label="Active filters"] >> role=button >> nth=0' },
-
-  // Search narrows the list.
-  { fill: ['role=searchbox[name="Search purchases"]', 'transit'] },
-  { expectText: 'Metro Transit' },
-  { expectNoText: 'Greenfield Market PENDING' },
-  { fill: ['role=searchbox[name="Search purchases"]', ''] },
-
-  // Banks and card issuers carry their logo wherever a card or account is named.
+  { scroll: 'role=radiogroup[name="Spending sections"]' },
+  { tap: TAB('Overview') },
   { expectVisible: 'role=list[name="Data sources"] >> [data-logo="image"]' },
-  { scroll: PURCHASES },
-  async function purchaseRowsShowTheCardLogoInsideTheRow({ page }) {
-    const cards = page.locator('[data-testid="purchase-card"]');
-    if ((await cards.count()) === 0) throw new Error('no purchase row names its card');
-    if ((await page.locator('[data-testid="purchase-card"] [data-logo="image"]').count()) === 0) {
-      throw new Error('no purchase row shows a bank logo');
-    }
-    const viewport = page.viewportSize();
-    const box = await cards.first().boundingBox();
-    if (box && viewport && box.x + box.width > viewport.width + 1) throw new Error('the card label runs off the screen');
-  },
 
   // Coming up: three, then the Recurring tab.
   { scroll: '[data-testid="coming-up"]' },
@@ -408,26 +366,6 @@ const SPENDING_STEPS = [
   { tap: 'role=button[name="Undo cancel plan Lumen Streaming"]' },
   { expectVisible: 'role=button[name="Plan to cancel Lumen Streaming"]' },
   { scroll: 'bottom' },
-
-  // To review tab: matches, money in, not counted; the last row clears the bottom bar.
-  { scroll: 'role=radiogroup[name="Spending sections"]' },
-  { tap: TAB('To review') },
-  { expectVisible: '[data-testid="money-in"]' },
-  { screenshot: 'to-review' },
-  { scroll: 'bottom' },
-  async function lastControlIsReachable({ page }) {
-    const rows = page.locator('[data-testid="left-out"]').locator('li, label').last();
-    await rows.scrollIntoViewIfNeeded();
-    const box = await rows.boundingBox();
-    const nav = await page.locator('nav').last().boundingBox();
-    const viewport = page.viewportSize();
-    if (box && nav && viewport && nav.y > viewport.height / 2 && box.y + box.height > nav.y + 1) {
-      throw new Error('the last row is under the bottom navigation');
-    }
-  },
-  { scroll: 'role=radiogroup[name="Spending sections"]' },
-  { tap: TAB('Activity') },
-  { expectVisible: PURCHASES },
 ];
 // ---- Spending (redesign/spending): end ----
 
@@ -598,37 +536,22 @@ export const ROUTES = [
   {
     name: 'spending',
     path: '/dev/app/spending',
-    waitFor: '[data-testid="purchases"]',
+    waitFor: '[data-testid="month-total"]',
     steps: SPENDING_STEPS,
-  },
-  {
-    name: 'spending-matches',
-    path: '/dev/app/spending',
-    waitFor: '[data-testid="purchases"]',
-    steps: [
-      { tap: TAB('To review') },
-      { scroll: '[data-testid="matches"]' },
-      { tap: 'text=/Matched automatically or by you/' },
-      { expectVisible: 'role=button[name="Undo match for SAMPLE TRANSIT FARE"]' },
-      { tap: 'role=button[name="Yes, match TRASPASO A AHORRO"]' },
-      { expectHidden: '[data-testid="matches"] >> role=alert' },
-      { scroll: '[data-testid="left-out"]' },
-      { expectVisible: 'role=checkbox[name="Count payments to people as spending"]' },
-    ],
   },
   // A backend without /spending/period and /spending/recurring: the page falls back to the summary.
   {
     name: 'spending-legacy',
     path: '/dev/app/spending?scenario=legacy',
-    waitFor: '[data-testid="purchases"]',
+    waitFor: '[data-testid="month-total"]',
     steps: [
-      { expectHidden: '[data-testid="date-range"]' },
+      { expectHidden: '[data-testid="period-picker"]' },
       { expectHidden: TAB('Recurring') },
       { expectHidden: '[data-testid="coming-up"]' },
       { expectHidden: '[data-testid="worth-a-look"]' },
-      { expectVisible: '[data-testid="today-total"]' },
-      { scroll: '[data-testid="daily-chart"]' },
-      chartReadoutFollowsPointer('[data-testid="daily-chart"]'),
+      { expectHidden: '[data-testid="investments-card"]' },
+      { expectHidden: 'role=radio[name="Merchants"]' },
+      { expectVisible: 'role=group[name="Spending by day"]' },
       { scroll: 'bottom' },
     ],
   },
@@ -636,7 +559,7 @@ export const ROUTES = [
     // "Not a subscription" is saved with the dismissed insights: Settings > Restore dismissed insights brings it back.
     name: 'spending-not-subscription',
     path: '/dev/app/spending',
-    waitFor: '[data-testid="purchases"]',
+    waitFor: '[data-testid="month-total"]',
     steps: [
       { tap: TAB('Recurring') },
       { scroll: '[data-testid="savings-finder"]' },

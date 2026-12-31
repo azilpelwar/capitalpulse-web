@@ -26,15 +26,6 @@ export interface DayTotal {
   total: number;
 }
 
-export interface CardTotal {
-  cardId: string;
-  label: string;
-  /** Institution and such; empty when not known. */
-  detail: string;
-  total: number;
-  count: number;
-}
-
 export interface MoneyInView {
   total: number;
   count: number;
@@ -58,6 +49,7 @@ export interface SpendingView {
   refunds: number | null;
   /** null: nothing to compare with. */
   previousSpend: number | null;
+  previousIncome: number | null;
   daily: DayTotal[];
   previousDaily: DayTotal[] | null;
   /** Legend names of the two daily series. */
@@ -65,16 +57,13 @@ export interface SpendingView {
   compareLabel: string;
   byCategory: PeriodCategoryTotal[];
   byMerchant: PeriodMerchantTotal[];
-  byCard: CardTotal[];
   transactions: PeriodTransaction[];
   /** True when `transactions` is not every purchase of the range. */
   transactionsPartial: boolean;
   moneyIn: MoneyInView | null;
   otherCurrencies: { currency: string; spend: number }[];
+  converted: NonNullable<SpendingPeriod['converted']>;
   customCategories: CustomCategoryLabel[];
-  /** Legacy only: the summary's "today" and "last 7 days". */
-  today: { total: number; count: number } | null;
-  week: { total: number; count: number } | null;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -153,6 +142,62 @@ export const PRESET_LABELS: Record<Exclude<PeriodPreset, 'custom'>, string> = {
   year_to_date: 'This year',
 };
 
+const lastDayOf = (month: string) => {
+  const [year, number] = month.split('-').map(Number);
+  return new Date(Date.UTC(year ?? 1970, number ?? 1, 0)).toISOString().slice(0, 10);
+};
+
+/** 'YYYY-MM' when the range is one calendar month, start to end. */
+export function wholeMonth(range: Pick<DateRange, 'from' | 'to'>): string | null {
+  const month = range.from.slice(0, 7);
+  return range.from === `${month}-01` && range.to === lastDayOf(month) ? month : null;
+}
+
+/** 'YYYY' when the range is one calendar year, start to end. */
+export function wholeYear(range: Pick<DateRange, 'from' | 'to'>): string | null {
+  const year = range.from.slice(0, 4);
+  return range.from === `${year}-01-01` && range.to === `${year}-12-31` ? year : null;
+}
+
+/** Last calendar year. */
+export function lastYearSelection(today: string = localToday()): PeriodSelection & { preset: 'custom' } {
+  const year = Number(today.slice(0, 4)) - 1;
+  return { preset: 'custom', from: `${year}-01-01`, to: `${year}-12-31` };
+}
+
+/** The month a selection stands for; null for any other range. */
+export function selectedMonth(selection: PeriodSelection, today: string = localToday()): string | null {
+  if (selection.preset === 'this_month') return today.slice(0, 7);
+  if (selection.preset === 'last_month') return shiftMonth(today.slice(0, 7), -1);
+  return selection.preset === 'custom' ? wholeMonth(selection) : null;
+}
+
+/** 'YYYY-MM' moved by whole months. */
+export function shiftMonth(month: string, by: number): string {
+  const [year, number] = month.split('-').map(Number);
+  return new Date(Date.UTC(year ?? 1970, (number ?? 1) - 1 + by, 1)).toISOString().slice(0, 7);
+}
+
+/** What to ask the API for to see one month. */
+export function monthSelection(month: string, today: string = localToday()): PeriodSelection {
+  const current = today.slice(0, 7);
+  if (month >= current) return { preset: 'this_month' };
+  if (month === shiftMonth(current, -1)) return { preset: 'last_month' };
+  return { preset: 'custom', from: `${month}-01`, to: lastDayOf(month) };
+}
+
+/** "December 2026" */
+export function monthTitle(month: string, locale?: string): string {
+  return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(toUtc(`${month}-01`));
+}
+
+/** What the period control says: the month, or the name or dates of another range. */
+export function selectionTitle(selection: PeriodSelection, today: string = localToday()): string {
+  const month = selectedMonth(selection, today);
+  if (month) return monthTitle(month);
+  return selection.preset === 'custom' ? (wholeYear(selection) ?? formatRange(selection.from, selection.to)) : PRESET_LABELS[selection.preset as keyof typeof PRESET_LABELS];
+}
+
 function headlineLabel(preset: PeriodPreset, period: DateRange): string {
   switch (preset) {
     case 'this_month':
@@ -165,49 +210,30 @@ function headlineLabel(preset: PeriodPreset, period: DateRange): string {
       return 'Spent in the last 90 days';
     case 'year_to_date':
       return `Spent so far in ${period.from.slice(0, 4)}`;
-    default:
-      return `Spent, ${formatRange(period.from, period.to)}`;
+    default: {
+      const month = wholeMonth(period);
+      return month || wholeYear(period) ? `Spent in ${month ? monthTitle(month) : wholeYear(period)}` : `Spent, ${formatRange(period.from, period.to)}`;
+    }
   }
 }
 
 function seriesLabel(preset: PeriodPreset, period: DateRange): string {
-  if (preset === 'this_month' || preset === 'last_month') return monthName(period.from);
-  if (preset === 'year_to_date') return period.from.slice(0, 4);
+  if (preset === 'this_month' || preset === 'last_month' || wholeMonth(period)) return monthName(period.from);
+  if (preset === 'year_to_date' || wholeYear(period)) return period.from.slice(0, 4);
   return formatShortRange(period.from, period.to);
 }
 
 function compareLabel(preset: PeriodPreset, previous: DateRange | null): string {
   if (!previous) return 'Previous period';
-  if (preset === 'this_month' || preset === 'last_month') return monthName(previous.from);
-  if (preset === 'year_to_date') return previous.from.slice(0, 4);
+  if (preset === 'this_month' || preset === 'last_month' || wholeMonth(previous)) return monthName(previous.from);
+  if (preset === 'year_to_date' || wholeYear(previous)) return previous.from.slice(0, 4);
   return formatShortRange(previous.from, previous.to);
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Spend per card or account, from the purchases themselves. Largest first. */
-export function cardTotals(transactions: readonly PeriodTransaction[]): CardTotal[] {
-  const byCard = new Map<string, CardTotal>();
-  for (const tx of transactions) {
-    const key = tx.cardId || tx.cardLabel;
-    const row = byCard.get(key) ?? { cardId: key, label: tx.cardLabel, detail: '', total: 0, count: 0 };
-    row.total += tx.amount;
-    row.count += 1;
-    byCard.set(key, row);
-  }
-  return [...byCard.values()]
-    .map((row) => ({ ...row, total: round2(row.total) }))
-    .sort((a, b) => b.total - a.total);
-}
-
-export function viewFromPeriod(data: SpendingPeriod, summary: SpendingSummary | null = null): SpendingView {
+export function viewFromPeriod(data: SpendingPeriod): SpendingView {
   const hasPrevious = data.previous != null && data.previous.coverage !== 'none' && data.previousTotals != null;
-  // Per-card totals need every purchase. When the list was cut, the summary's
-  // month-to-date split is only right for "this month".
-  let byCard: CardTotal[] = [];
-  if (!data.transactionsTruncated) byCard = cardTotals(data.transactions);
-  else if (data.preset === 'this_month' && summary) byCard = legacyCards(summary);
-
   const moneyInOther = data.otherCurrencies
     .filter((o) => o.moneyIn > 0)
     .map((o) => ({ currency: o.currency, total: o.moneyIn }));
@@ -223,13 +249,13 @@ export function viewFromPeriod(data: SpendingPeriod, summary: SpendingSummary | 
     count: data.totals.count,
     refunds: data.totals.refunds,
     previousSpend: hasPrevious ? (data.previousTotals?.spend ?? null) : null,
+    previousIncome: hasPrevious ? (data.previousTotals?.moneyIn ?? null) : null,
     daily: data.daily,
     previousDaily: hasPrevious ? data.previousDaily : null,
     seriesLabel: seriesLabel(data.preset, data.period),
     compareLabel: compareLabel(data.preset, data.previous),
     byCategory: data.byCategory,
     byMerchant: data.byMerchant,
-    byCard,
     transactions: data.transactions,
     transactionsPartial: data.transactionsTruncated,
     moneyIn:
@@ -242,20 +268,9 @@ export function viewFromPeriod(data: SpendingPeriod, summary: SpendingSummary | 
           }
         : null,
     otherCurrencies: data.otherCurrencies.filter((o) => o.spend !== 0).map((o) => ({ currency: o.currency, spend: o.spend })),
+    converted: data.converted ?? [],
     customCategories: data.customCategories ?? [],
-    today: null,
-    week: null,
   };
-}
-
-function legacyCards(summary: SpendingSummary): CardTotal[] {
-  return summary.byCard.map((card) => ({
-    cardId: card.cardId,
-    label: card.last4 ? `${card.label} ••${card.last4}` : card.label,
-    detail: card.institution,
-    total: card.total,
-    count: card.count,
-  }));
 }
 
 /** The older summary endpoint drawn in the new layout: this month, no per-category comparison. */
@@ -274,13 +289,13 @@ export function viewFromSummary(summary: SpendingSummary): SpendingView {
     count: summary.month.count,
     refunds: null,
     previousSpend: summary.month.previousMonthToDateTotal,
+    previousIncome: null,
     daily: summary.daily,
     previousDaily: null,
     seriesLabel: 'Last 30 days',
     compareLabel: 'Previous period',
     byCategory: summary.byCategory.map((c) => ({ ...c, previousTotal: null })),
     byMerchant: [],
-    byCard: legacyCards(summary),
     transactions: summary.recent.map((tx) => ({
       ...tx,
       merchantKey: tx.merchant.trim().toUpperCase(),
@@ -297,9 +312,8 @@ export function viewFromSummary(summary: SpendingSummary): SpendingView {
           }
         : null,
     otherCurrencies: summary.otherCurrencies.map((o) => ({ currency: o.currency, spend: o.monthTotal })),
+    converted: [],
     customCategories: custom,
-    today: summary.today,
-    week: summary.week,
   };
 }
 

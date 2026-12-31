@@ -541,7 +541,7 @@ async function drawerFitsBesideThePage({ page, viewport }) {
 async function chipFollowsThePage({ page, viewport }) {
   const chip = askAiDrawer(page).getByTestId('looking-at');
   const text = (await chip.innerText()).replace(/\s+/g, ' ');
-  if (!/Looking at Spending · Activity · This month/.test(text)) throw new Error(`the chip says "${text}"`);
+  if (!/Looking at Spending · Overview · /.test(text)) throw new Error(`the chip says "${text}"`);
   await press(page, viewport, chip.getByRole('button', { name: 'Don’t use' }));
   await chip.getByText('Not using what you have open').waitFor({ state: 'visible', timeout: 3000 });
   await press(page, viewport, chip.getByRole('button', { name: 'Use it' }));
@@ -553,7 +553,7 @@ async function questionKeepsItsContext({ page, viewport }) {
   await press(page, viewport, drawer.getByRole('button', { name: 'Send message' }));
   await drawer.getByText('Suggested follow-ups').waitFor({ state: 'visible', timeout: 15000 });
   const asked = (await drawer.getByTestId('asked-on').first().innerText()).replace(/\s+/g, ' ');
-  if (!asked.startsWith('Asked on Spending · Activity · This month')) throw new Error(`the question is labelled "${asked}"`);
+  if (!asked.startsWith('Asked on Spending · Overview · ')) throw new Error(`the question is labelled "${asked}"`);
 }
 
 /** Moving to another page keeps the conversation and the unsent draft; the chip changes. */

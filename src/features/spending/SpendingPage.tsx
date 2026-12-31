@@ -1,47 +1,37 @@
 import { useEffect, useMemo, useState } from 'react';
 import { gmailService } from '@/services/gmail';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { PageShell } from '@/design/PageShell';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import EmptyState from '@/components/ui/EmptyState';
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner';
 import { AppIcon } from '@/design/Icons';
+import { browserTimeZone, formatAgo, formatMoney, formatShortDate } from '@/features/spending/format';
+import { hasSpendingData, sourcesNeedingAttention } from '@/features/spending/freshness';
+import { ALL_PEOPLE } from '@/features/spending/contract';
 import type {
   CategoryKey,
   CustomCategory,
   LeftOut,
-  LeftOutPayee,
   MatchDecision,
   SpendingMatch,
   SpendingMatches,
   SpendingSource,
-  TreatAs,
 } from '@/features/spending/contract';
 import { ApiError } from '@/lib/api/errors';
-import { RecentTransactions } from '@/features/spending/RecentTransactions';
-import { browserTimeZone, formatAgo, formatMoney } from '@/features/spending/format';
-import { hasSpendingData } from '@/features/spending/freshness';
 import { createDataColorScale } from '@/design/dataColors';
 import { useAmountsHidden } from '@/contexts/useAmountsHidden';
-import { CategoryBreakdown } from '@/features/spending/CategoryBreakdown';
 import { CategoryDetail } from '@/features/spending/CategoryDetail';
 import { ComingUp } from '@/features/spending/ComingUp';
-import { downloadPurchasesCsv } from '@/features/spending/exportPurchasesCsv';
 import { Segmented } from '@/design/Segmented';
 import type { CategoryVisuals } from '@/features/spending/categoryVisualsContext';
-import { DailySpendChart } from '@/features/spending/DailySpendChart';
-import { DateRangeControl } from '@/features/spending/DateRangeControl';
-import { LeftOutPanel } from '@/features/spending/LeftOutPanel';
 import { MatchesPanel } from '@/features/spending/MatchesPanel';
 import { Logo } from '@/design/Logo';
 import { useInstitutionLogos } from '@/features/connections/useInstitutionLogos';
-import { MoneyInPanel } from '@/features/spending/MoneyInPanel';
 import { useAskAiItems } from '@/features/chat/session/askAi';
 import type { PeriodSelection, RecurringSeries } from '@/features/spending/periodContract';
-import { PurchasesFrame } from '@/features/spending/PurchasesFrame';
 import { SavingsFinder } from '@/features/spending/SavingsFinder';
-import { SpendingHeadline } from '@/features/spending/SpendingHeadline';
 import {
   flagsToInsights,
   notSubscriptionKey,
@@ -53,15 +43,29 @@ import { buildSpendingFactPack } from '@/features/spending/spendingFactPack';
 import { mergeSmartInsights } from '@/features/insights/smartInsights';
 import { useSmartInsights } from '@/features/insights/useSmartInsights';
 import {
-  DEFAULT_SELECTION,
   displayCategoryLabel,
-  formatRange,
+  selectionTitle,
   viewFromPeriod,
   viewFromSummary,
-  PRESET_LABELS,
 } from '@/features/spending/spendingView';
-import { usePurchaseList, type PurchaseFocus } from '@/features/spending/usePurchaseList';
-import { useRecurring, useSpendingMonthly, useSpendingPeriod } from '@/features/spending/useSpendingPeriod';
+import { useRecurring, useSpendingMonthly, useSpendingPeriod, useSpendingReview } from '@/features/spending/useSpendingPeriod';
+import { AccountFilter, AccountsLeftOut } from '@/features/spending/AccountFilter';
+import { useExcludedAccounts } from '@/features/spending/useExcludedAccounts';
+import { NeedsAnswer } from '@/features/spending/NeedsAnswer';
+import { PeriodPicker } from '@/features/spending/PeriodPicker';
+import { IncomeSources } from '@/features/spending/IncomeSources';
+import { InvestmentsCard } from '@/features/spending/InvestmentsCard';
+import { OverviewFigures } from '@/features/spending/OverviewFigures';
+import { lateStatements } from '@/features/spending/overviewMath';
+import { TopSpending } from '@/features/spending/TopSpending';
+import { SpendingTrend } from '@/features/spending/SpendingTrend';
+import type { Attention, CountsAsRequest } from '@/features/spending/transactionContract';
+import { TransactionDetails, type TransactionActions } from '@/features/spending/TransactionDetails';
+import { applyFilters, fromAddress, NO_FILTERS, toQuery, type TransactionFilters } from '@/features/spending/transactionFilters';
+import { TransactionRow } from '@/features/spending/TransactionRow';
+import { TransactionsPanel } from '@/features/spending/TransactionsPanel';
+import { useSettled, useTransactions } from '@/features/spending/useTransactions';
+import { spendingTransactionsService } from '@/services/spendingTransactions';
 import { SectionCard } from '@/features/spending/SectionCard';
 import { WorthALook } from '@/features/spending/WorthALook';
 import { spendingPeriodService } from '@/services/spendingPeriod';
@@ -130,10 +134,9 @@ function sourceLine(source: SpendingSource, now: number): string {
  * page draws this month from `GET /spending/summary`; without the second the recurring and
  * insight sections are left out.
  */
-const NO_TRANSACTIONS: never[] = [];
-
-type SpendingTab = 'activity' | 'recurring' | 'review';
-const TAB_NAMES: Record<SpendingTab, string> = { activity: 'Activity', recurring: 'Recurring', review: 'To review' };
+type SpendingTab = 'overview' | 'transactions' | 'recurring';
+const TAB_NAMES: Record<SpendingTab, string> = { overview: 'Overview', transactions: 'Transactions', recurring: 'Recurring' };
+const LATEST = 5;
 
 function scrollToElement(id: string) {
   // After the state change that reveals or filters the target has rendered.
@@ -147,17 +150,20 @@ function scrollToElement(id: string) {
 
 export default function SpendingPage() {
   const { summary, loading, error, refetch: refetchSummary } = useSpendingSummary();
-  const [selection, setSelection] = useState<PeriodSelection>(DEFAULT_SELECTION);
-  const period = useSpendingPeriod(selection);
-  const recurring = useRecurring();
-  /** Category picked in the breakdown: filters the chart and the purchase list. */
-  const [category, setCategory] = useState<string | null>(null);
-  const [focus, setFocus] = useState<PurchaseFocus | null>(null);
+  const [params] = useSearchParams();
+  const [linked] = useState(() => fromAddress(params));
+  const [selection, setSelection] = useState<PeriodSelection>(linked.selection);
+  const [excluded, setExcluded] = useExcludedAccounts();
+  const period = useSpendingPeriod(selection, excluded);
+  const recurring = useRecurring(excluded);
+  const [filters, setFilters] = useState<TransactionFilters>(linked.filters);
+  /** The transaction whose details are open. */
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [openSeriesId, setOpenSeriesId] = useState<string | null>(null);
-  const [pickedTab, setTab] = useState<SpendingTab>('activity');
-  const tab: SpendingTab = pickedTab === 'recurring' && recurring.missing ? 'activity' : pickedTab;
+  const [pickedTab, setTab] = useState<SpendingTab>(linked.onList ? 'transactions' : 'overview');
+  const tab: SpendingTab = pickedTab === 'recurring' && recurring.missing ? 'overview' : pickedTab;
   // Month-by-month totals: an open category shows them, and the insights are worded from them.
-  const monthly = useSpendingMonthly(true);
+  const monthly = useSpendingMonthly(excluded);
   const preferences = useInsightPreferences();
   // Bank and card issuer logos, from the connections catalog; the initial shows until (or unless) it loads.
   const institutionLogo = useInstitutionLogos();
@@ -173,30 +179,35 @@ export default function SpendingPage() {
   const [leftOut, setLeftOut] = useState<LeftOut | null>(null);
   /** null: not loaded, or the backend doesn't offer matches yet. */
   const [matches, setMatches] = useState<SpendingMatches | null>(null);
-  const loadLeftOut = (signal?: AbortSignal) =>
-    spendingService
-      .listLeftOut(signal)
-      .then((list) => {
-        if (!signal?.aborted) setLeftOut(list);
-      })
-      .catch(() => undefined);
-  const loadMatches = (signal?: AbortSignal) =>
-    spendingService
-      .listMatches(signal)
-      .then((list) => {
-        if (!signal?.aborted) setMatches(list);
-      })
-      .catch(() => undefined);
+  /** null: not loaded, or an older backend. */
+  const [attention, setAttention] = useState<Attention | null>(null);
+  /** Goes up when something was saved: the transaction list asks again. */
+  const [version, setVersion] = useState(0);
+  const loadReview = (signal?: AbortSignal) => {
+    const keep = <T,>(ask: Promise<T>, set: (value: T) => void) =>
+      ask
+        .then((value) => {
+          if (!signal?.aborted) set(value);
+        })
+        .catch(() => undefined);
+    return Promise.all([
+      keep(spendingService.listLeftOut(signal), setLeftOut),
+      keep(spendingService.listMatches(signal), setMatches),
+      keep(spendingTransactionsService.getAttention(excluded, signal), setAttention),
+    ]);
+  };
   useEffect(() => {
     const ctrl = new AbortController();
-    void loadLeftOut(ctrl.signal);
-    void loadMatches(ctrl.signal);
+    void loadReview(ctrl.signal);
     return () => ctrl.abort();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadReview: a new function each render, over `excluded` alone
+  }, [excluded]);
 
   /** Reload everything on the page. */
   const refetch = async () => {
-    await Promise.all([refetchSummary(), period.refetch(), recurring.refetch(), loadLeftOut(), loadMatches()]);
+    setVersion((n) => n + 1);
+    await Promise.all([refetchSummary(), period.refetch(), recurring.refetch(), loadReview()]);
+    await monthly.refetch();
   };
 
   const handleSync = async () => {
@@ -221,9 +232,25 @@ export default function SpendingPage() {
     await refetch();
   };
 
-  const handleMarkPayee = async (payee: string, direction: LeftOutPayee['direction'], treatAs: TreatAs) => {
-    await spendingService.setPayeeTreatment(payee, direction, treatAs);
+  const handleCount = async (request: CountsAsRequest) => {
+    await spendingTransactionsService.setCountsAs(request);
     await refetch();
+  };
+
+  const handleSeparate = async (id: string, otherId: string) => {
+    await spendingService.decideMatch({ a: { id }, b: { id: otherId } }, 'separate');
+    await refetch();
+  };
+
+  const [peopleError, setPeopleError] = useState(false);
+  const handleCountPeople = async (count: boolean) => {
+    setPeopleError(false);
+    try {
+      await spendingService.setPayeeTreatment(ALL_PEOPLE, 'debit', count ? 'count' : 'leave_out');
+      await refetch();
+    } catch {
+      setPeopleError(true);
+    }
   };
 
   const handleNotTransaction = async (transactionId: string) => {
@@ -299,7 +326,7 @@ export default function SpendingPage() {
 
   const view = useMemo(() => {
     if (!summary) return null;
-    if (period.data) return viewFromPeriod(period.data, summary);
+    if (period.data) return viewFromPeriod(period.data);
     // First load of the period: wait for it rather than flash the fallback.
     if (period.loading) return null;
     return viewFromSummary(summary);
@@ -322,25 +349,21 @@ export default function SpendingPage() {
   // What Ask AI is told this page shows: names only, the assistant looks the numbers up itself.
   useAskAiItems([
     { label: 'Section', value: TAB_NAMES[tab] },
-    {
-      label: 'Period',
-      value: selection.preset === 'custom' ? `${selection.from} to ${selection.to}` : PRESET_LABELS[selection.preset],
-    },
-    category !== null && { label: 'Category', value: visuals.label(category) ?? category },
+    { label: 'Period', value: selectionTitle(selection) },
+    filters.category !== null && { label: 'Category', value: visuals.label(filters.category) ?? filters.category },
   ]);
 
-  const list = usePurchaseList({
-    transactions: view?.transactions ?? NO_TRANSACTIONS,
-    category,
-    focus,
-    categoryLabel: visuals.label,
-    selectableCategories: summary?.customCategories,
-  });
+  /** Open the list with these filters and nothing left over from before. */
+  const openTransactions = (change: Partial<TransactionFilters>, transactionId: string | null = null) => {
+    setTab('transactions');
+    setFilters(applyFilters(NO_FILTERS, change));
+    setSelectedId(transactionId);
+    scrollToElement('spending-transactions');
+  };
 
-  /** Open (or close) a category: its detail and only its purchases. A merchant picked inside another one is let go. */
-  const openCategory = (next: string | null) => {
-    setCategory(next);
-    setFocus((current) => (current?.kind === 'merchant' ? null : current));
+  const changeFilters = (change: Partial<TransactionFilters>) => {
+    setFilters((current) => applyFilters(current, change));
+    setSelectedId(null);
   };
 
   const flagActions: FlagActions = {
@@ -349,54 +372,52 @@ export default function SpendingPage() {
       setOpenSeriesId(seriesId);
       scrollToElement(`series-${seriesId}`);
     },
-    showTransactions: (ids, label) => {
-      setCategory(null);
-      setTab('activity');
-      setFocus({ kind: 'transactions', ids, label });
-      // Charges outside the range on screen: widen it so they can be listed.
-      const onScreen = view?.transactions.some((tx) => ids.includes(tx.id)) ?? false;
-      if (!onScreen && !period.missing && selection.preset !== 'last_90_days') {
-        setSelection({ preset: 'last_90_days' });
-      }
-      scrollToElement('spending-purchases');
-    },
-    showMerchant: (merchantKey, label) => {
-      setCategory(null);
-      setTab('activity');
-      setFocus({ kind: 'merchant', merchantKey, label });
-      scrollToElement('spending-purchases');
-    },
+    // Insights look back further than the month on screen, so these cover every date.
+    showTransactions: (ids, label) => openTransactions({ only: { ids, label }, allDates: true }),
+    showMerchant: (key, label) => openTransactions({ merchant: { key, label }, allDates: true }),
     showCategory: (key, range) => {
-      setTab('activity');
-      setFocus(null);
-      setCategory(key);
       if (range && !period.missing) setSelection({ preset: 'custom', from: range.from, to: range.to });
-      scrollToElement('spending-purchases');
+      openTransactions({ category: key });
     },
   };
+
+  const settledQ = useSettled(filters.q);
+  const range = view?.period ?? null;
+  const listQuery = toQuery({ ...filters, q: settledQ }, range, excluded);
+  const transactions = useTransactions(tab === 'transactions' && view ? listQuery : null, version);
+  const latest = useTransactions(
+    tab === 'overview' && view ? { ...(range ? { from: range.from, to: range.to } : {}), exclude: excluded, pageSize: LATEST } : null,
+    version,
+  );
+
+  const previousRange = view?.previous && view.previous.coverage !== 'none' ? view.previous : null;
+  const review = useSpendingReview(tab === 'overview' ? range : null, previousRange, excluded, version);
 
   // Series marked "Not a subscription" (saved with the dismissed insights) leave the list, its totals and the insights.
   const shownRecurring = useMemo(
     () => (recurring.data ? withoutHiddenSeries(recurring.data, preferences.dismissed) : null),
     [recurring.data, preferences.dismissed],
   );
+  /** Merchants whose charges repeat (rent, bills, subscriptions). */
+  const regularKeys = useMemo(() => new Set((shownRecurring?.data.recurring ?? []).map((s) => s.merchantKey)), [shownRecurring]);
   const seriesById = new Map((shownRecurring?.data.recurring ?? []).map((s) => [s.id, s]));
   const ruleInsights = shownRecurring
     ? flagsToInsights(shownRecurring.data.flags, { actions: flagActions, seriesById, categoryLabel: visuals.label })
     : [];
   // Facts for the AI wording. They describe now, so they are only built while the page shows the current month;
   // on another range the last answer stays.
-  const onThisMonth = selection.preset === 'this_month' && period.data?.preset === 'this_month';
+  // The wording is kept for the whole picture, so none is asked for while accounts are left out.
+  const onThisMonth = excluded.length === 0 && selection.preset === 'this_month' && period.data?.preset === 'this_month';
   const recurringFacts = shownRecurring?.data ?? null;
   const thisMonthFacts = onThisMonth ? period.data : null;
   const labelOf = visuals.label;
   const factPack = useMemo(
     () =>
       onThisMonth && recurringFacts
-        ? buildSpendingFactPack({ recurring: recurringFacts, monthly, thisMonth: thisMonthFacts, categoryLabel: labelOf })
+        ? buildSpendingFactPack({ recurring: recurringFacts, monthly: monthly.data, thisMonth: thisMonthFacts, categoryLabel: labelOf })
         : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- labelOf: a new function each render over the same category names
-    [onThisMonth, recurringFacts, monthly, thisMonthFacts],
+    [onThisMonth, recurringFacts, monthly.data, thisMonthFacts],
   );
   // AI-written insights first, then the flags they do not cover. Without an answer: the flags, as before.
   const insights = mergeSmartInsights(ruleInsights, useSmartInsights('spending', factPack), period.data?.currency ?? shownRecurring?.data.currency ?? 'USD');
@@ -423,24 +444,41 @@ export default function SpendingPage() {
     void recurring.refetch();
   };
 
-  const filterCategories = view
-    ? [...new Set([...view.byCategory.filter((c) => c.count > 0).map((c) => c.category), ...(category ? [category] : [])])]
-    : [];
-  const partialNote = !view?.transactionsPartial
-    ? null
-    : view.mode === 'legacy'
-      ? 'These are your most recent purchases; search and filters cover these only.'
-      : 'This range has more purchases than can be listed, so the newest are here. The totals above cover all of them.';
-
+  // The period's categories, and every other one the account has used in a year (the list can cover all dates).
+  const filterCategories = [
+    ...new Set([
+      ...(view?.byCategory ?? []).map((c) => c.category),
+      ...(monthly.data?.categories ?? []).map((c) => c.category),
+      ...(filters.category ? [filters.category] : []),
+    ]),
+  ];
   const recurringCount = shownRecurring?.data.recurring.length ?? 0;
-  const reviewCount = matches?.suggested.length ?? 0;
+  // Every account, the left-out ones too, comes with either list.
+  const accounts = latest.data?.accounts ?? transactions.data?.accounts ?? [];
+  const changeAccounts = (ids: readonly string[]) => {
+    setExcluded(ids);
+    setSelectedId(null);
+    setFilters((current) => applyFilters(current, {}));
+  };
+  const suggested = matches?.suggested ?? [];
+  const inMatch = new Set(suggested.flatMap((m) => [m.a.id, m.b?.id]));
+  // A line that is also half of a suggested match is asked about once, as the match.
+  const questions = (attention?.items ?? []).filter((item) => item.count > 1 || !inMatch.has(item.transactionId));
+  const customCategories = summary?.customCategories ?? [];
+  const detailActions: TransactionActions = {
+    onCount: handleCount,
+    onCategory: handleCategoryChange,
+    onCreateCategory: handleCreateCategory,
+    onSeparate: handleSeparate,
+    onNotTransaction: handleNotTransaction,
+  };
   const tabOptions: { value: SpendingTab; label: string }[] = [
-    { value: 'activity', label: 'Activity' },
+    { value: 'overview', label: 'Overview' },
+    { value: 'transactions', label: 'Transactions' },
     // Without the recurring endpoint there is nothing to put on that tab.
     ...(recurring.missing
       ? []
       : [{ value: 'recurring' as const, label: recurringCount > 0 ? `Recurring · ${recurringCount}` : 'Recurring' }]),
-    { value: 'review', label: reviewCount > 0 ? `To review · ${reviewCount}` : 'To review' },
   ];
 
   return (
@@ -500,43 +538,30 @@ export default function SpendingPage() {
 
         {summary && hasSpendingData(summary) && view ? (
           <>
-            {summary.sources.length > 0 || summary.lastTransactionAt ? (
-              <ul className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-cp-muted" aria-label="Data sources">
-                {summary.sources.map((s) => (
-                  <li key={`${s.source}-${s.institution}`} className="flex items-center gap-1.5">
-                    <span
-                      aria-hidden
-                      className={`inline-block w-1.5 h-1.5 rounded-full ${
-                        s.status === 'ok' ? 'bg-cp-gain' : 'bg-cp-loss'
-                      }`}
-                    />
-                    <Logo src={institutionLogo(s.institution)} name={s.institution} size="xs" />
-                    {sourceLine(s, now)}
-                  </li>
-                ))}
-                {summary.lastTransactionAt ? (
-                  <li data-testid="last-purchase">Last purchase {formatAgo(summary.lastTransactionAt, now)}</li>
-                ) : null}
-              </ul>
-            ) : null}
-
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-              <Segmented<SpendingTab>
-                ariaLabel="Spending sections"
-                value={tab}
-                onChange={setTab}
-                options={tabOptions}
-              />
-              {!period.missing ? (
-                <DateRangeControl
-                  selection={selection}
-                  onChange={setSelection}
-                  period={view.period}
-                  previous={view.previous}
-                  loading={period.loading}
+            <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+              <Segmented<SpendingTab> ariaLabel="Spending sections" value={tab} onChange={setTab} options={tabOptions} />
+              <div className="flex min-w-0 flex-wrap items-start gap-1.5 sm:gap-2">
+                <AccountFilter
+                  accounts={accounts}
+                  excluded={excluded}
+                  onChange={changeAccounts}
+                  institutionLogo={institutionLogo}
                 />
-              ) : null}
+                {!period.missing && tab !== 'recurring' ? (
+                  <PeriodPicker
+                    selection={selection}
+                    onChange={(next) => {
+                      setSelection(next);
+                      changeFilters({ allDates: false });
+                    }}
+                    period={view.period}
+                    previous={view.previous}
+                    loading={period.loading}
+                  />
+                ) : null}
+              </div>
             </div>
+            <AccountsLeftOut accounts={accounts} excluded={excluded} onIncludeAll={() => changeAccounts([])} />
 
             {period.error ? (
               <Alert
@@ -557,114 +582,145 @@ export default function SpendingPage() {
               </Alert>
             ) : null}
 
-            {tab === 'activity' ? (
+            {tab === 'overview' ? (
               <>
-                <SpendingHeadline
+                <OverviewFigures
                   view={view}
-                  dayByDay={
-                    <DailySpendChart
-                      key={`${view.daily[0]?.date ?? ''}:${view.daily.length}`}
-                      view={view}
-                      visuals={visuals}
-                      category={category}
+                  review={review.data}
+                  reviewLoading={review.loading}
+                  someHidden={excluded.length > 0}
+                  onOpen={(type) => openTransactions({ type })}
+                />
+                <NeedsAnswer
+                  items={questions}
+                  matches={suggested}
+                  brokenSources={sourcesNeedingAttention(summary.sources)}
+                  missingStatements={lateStatements(review.data?.missingStatements ?? [])}
+                  onCount={handleCount}
+                  onMatch={handleDecideMatch}
+                  onOpen={(id) => openTransactions({ only: { ids: [id], label: 'Needs your answer' }, allDates: true }, id)}
+                />
+                <SpendingTrend
+                  key={`${view.daily[0]?.date ?? ''}:${view.daily.length}`}
+                  view={view}
+                  review={review.data}
+                  regularKeys={regularKeys}
+                  categoryLabel={visuals.label}
+                />
+                <div className="grid min-w-0 gap-5 lg:grid-cols-2 lg:items-start">
+                  <TopSpending
+                    view={view}
+                    review={review.data}
+                    regularKeys={regularKeys}
+                    visuals={visuals}
+                    onCategory={(category) => openTransactions({ category })}
+                    onMerchant={(key, label) => openTransactions({ merchant: { key, label } })}
+                    onPurchase={(id, label) => openTransactions({ only: { ids: [id], label } }, id)}
+                  />
+                  <div className="flex min-w-0 flex-col gap-5">
+                    {review.data ? (
+                      <IncomeSources review={review.data} onOpen={(key, label) => openTransactions({ type: 'income', merchant: { key, label } })} />
+                    ) : null}
+                    {review.data?.investments ? (
+                      <InvestmentsCard data={review.data.investments} from={review.data.from} someHidden={excluded.length > 0} />
+                    ) : null}
+                    {shownRecurring ? (
+                      <ComingUp upcoming={shownRecurring.data.upcoming} currency={view.currency} onSeeRecurring={() => setTab('recurring')} />
+                    ) : null}
+                  </div>
+                </div>
+                {latest.data && latest.data.total > 0 ? (
+                  <SectionCard
+                    title="Latest transactions"
+                    testId="latest"
+                    actions={
+                      <button type="button" onClick={() => openTransactions({})} className="min-h-10 text-[13px] font-medium text-cp-accent hover:underline">
+                        See all {latest.data.total.toLocaleString()}
+                      </button>
+                    }
+                  >
+                    {latest.data.transactions.map((tx) => (
+                      <TransactionRow key={tx.id} tx={tx} visuals={visuals} day={formatShortDate(tx.date)} onOpen={() => openTransactions({}, tx.id)} />
+                    ))}
+                  </SectionCard>
+                ) : null}
+                {insights.length > 0 ? <WorthALook insights={insights} variant="rows" /> : null}
+              </>
+            ) : null}
+
+            {tab === 'transactions' ? (
+              <>
+                <TransactionsPanel
+                  state={transactions}
+                  query={listQuery}
+                  filters={filters}
+                  onFilters={changeFilters}
+                  periodTitle={period.missing ? 'This month' : selectionTitle(selection)}
+                  categories={filterCategories}
+                  visuals={visuals}
+                  selectedId={selectedId}
+                  onSelect={setSelectedId}
+                  details={(tx) => (
+                    <TransactionDetails
+                      key={tx.id}
+                      tx={tx}
+                      customCategories={customCategories}
+                      institutionLogo={institutionLogo}
+                      actions={detailActions}
+                      onClose={() => setSelectedId(null)}
                     />
+                  )}
+                  categoryDetail={
+                    filters.category && !filters.allDates ? (
+                      <CategoryDetail
+                        key={filters.category}
+                        category={filters.category}
+                        visuals={visuals}
+                        currency={view.currency}
+                        total={view.byCategory.find((row) => row.category === filters.category)?.total ?? 0}
+                        periodSpend={view.spend}
+                        periodLabel={view.headlineLabel}
+                        transactions={view.transactions}
+                        monthly={monthly.data}
+                        merchantKey={filters.merchant?.key ?? null}
+                        onMerchant={(key, label) => changeFilters({ merchant: key === null ? null : { key, label } })}
+                        onClear={() => changeFilters({ category: null, merchant: null })}
+                      />
+                    ) : null
                   }
                 />
 
-                <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
-                  <PurchasesFrame
-                    list={list}
-                    currency={view.currency}
-                    total={view.transactions.length}
-                    visuals={visuals}
-                    categories={filterCategories}
-                    category={category}
-                    onCategoryChange={openCategory}
-                    focus={focus}
-                    onClearFocus={() => setFocus(null)}
-                    rangeLabel={view.period ? formatRange(view.period.from, view.period.to) : null}
-                    partialNote={partialNote}
-                    institutionLogo={institutionLogo}
-                    cards={view.byCard}
-                    onExport={() => downloadPurchasesCsv(list.matching, view.currency, visuals.label)}
-                    detail={
-                      category ? (
-                        <CategoryDetail
-                          key={category}
-                          category={category}
-                          visuals={visuals}
-                          currency={view.currency}
-                          total={view.byCategory.find((row) => row.category === category)?.total ?? 0}
-                          periodSpend={view.spend}
-                          periodLabel={view.headlineLabel}
-                          transactions={view.transactions}
-                          monthly={monthly}
-                          merchantKey={focus?.kind === 'merchant' ? focus.merchantKey : null}
-                          onMerchant={(merchantKey, label) =>
-                            setFocus(merchantKey === null ? null : { kind: 'merchant', merchantKey, label })
-                          }
-                          onClear={() => openCategory(null)}
-                        />
-                      ) : null
-                    }
+                <SectionCard title="Rules and matches" testId="spending-rules">
+                  {leftOut ? (
+                    <>
+                      <label className="flex min-h-10 items-center gap-2 text-sm text-cp-text">
+                        <input type="checkbox" checked={leftOut.countPeople} onChange={(e) => void handleCountPeople(e.target.checked)} />
+                        Count payments to people as spending
+                      </label>
+                      {peopleError ? (
+                        <p role="alert" className="m-0 text-sm text-cp-loss">
+                          Couldn&apos;t save that. Try again.
+                        </p>
+                      ) : null}
+                    </>
+                  ) : null}
+                  {matches && matches.matched.length > 0 ? <MatchesPanel matched={matches.matched} onDecide={handleDecideMatch} /> : null}
+                  <button
+                    type="button"
+                    onClick={() => void handleRecategorize()}
+                    disabled={recategorizing}
+                    title="Re-check purchases you haven't categorized yourself against the latest rules"
+                    className="inline-flex min-h-10 items-center text-sm font-medium text-cp-accent hover:underline disabled:opacity-50"
                   >
-                    <div className="-mt-2 mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-cp-muted">
-                      <p>Changing a category applies to every purchase from that merchant, now and later.</p>
-                      <button
-                        type="button"
-                        onClick={() => void handleRecategorize()}
-                        disabled={recategorizing}
-                        title="Re-check purchases you haven't categorized yourself against the latest rules"
-                        className="inline-flex min-h-10 items-center font-medium text-cp-accent hover:opacity-80 disabled:opacity-50 md:min-h-0"
-                      >
-                        {recategorizing ? 'Re-running…' : 'Re-run auto categories'}
-                      </button>
-                    </div>
-                    {categoryMessage ? (
-                      <p className="mb-3 text-xs text-cp-muted" role="status">
-                        {categoryMessage}
-                      </p>
-                    ) : null}
-                    <RecentTransactions
-                      transactions={list.rows}
-                      currency={summary.currency}
-                      onCategoryChange={handleCategoryChange}
-                      onNotSpending={leftOut ? (merchant, direction) => handleMarkPayee(merchant, direction, 'leave_out') : undefined}
-                      customCategories={summary.customCategories}
-                      onCreateCategory={handleCreateCategory}
-                      onNotTransaction={handleNotTransaction}
-                    />
-                    <CustomCategoryList
-                      categories={summary.customCategories ?? []}
-                      onRemove={handleRemoveCategory}
-                    />
-                  </PurchasesFrame>
-
-                  <aside className="flex min-w-0 flex-col gap-4" aria-label="Spending at a glance">
-                    {insights.length > 0 ? <WorthALook insights={insights} variant="rows" /> : null}
-                    <SectionCard
-                      title="By category"
-                      note={view.byCategory.length > 0 ? 'Pick one to open it' : undefined}
-                    >
-                      <CategoryBreakdown
-                        items={view.byCategory}
-                        currency={view.currency}
-                        visuals={visuals}
-                        compareLabel={view.compareLabel}
-                        selected={category}
-                        onSelect={openCategory}
-                        limit={5}
-                      />
-                    </SectionCard>
-                    {shownRecurring ? (
-                      <ComingUp
-                        upcoming={shownRecurring.data.upcoming}
-                        currency={view.currency}
-                        onSeeRecurring={() => setTab('recurring')}
-                      />
-                    ) : null}
-                  </aside>
-                </div>
+                    {recategorizing ? 'Re-running…' : 'Re-run auto categories'}
+                  </button>
+                  {categoryMessage ? (
+                    <p className="m-0 mt-1 text-xs text-cp-muted" role="status">
+                      {categoryMessage}
+                    </p>
+                  ) : null}
+                  <CustomCategoryList categories={customCategories} onRemove={handleRemoveCategory} />
+                </SectionCard>
               </>
             ) : null}
 
@@ -705,45 +761,29 @@ export default function SpendingPage() {
               )
             ) : null}
 
-            {tab === 'review' ? (
-              <>
-                {matches && matches.suggested.length + matches.matched.length > 0 ? (
-                  <SectionCard title="Matched transactions">
-                    <MatchesPanel matches={matches} onDecide={handleDecideMatch} />
-                  </SectionCard>
-                ) : null}
-
-                {view.moneyIn ? (
-                  <SectionCard title={view.mode === 'legacy' ? 'Money in this month' : 'Money in'}>
-                    <MoneyInPanel
-                      moneyIn={view.moneyIn}
-                      currency={view.currency}
-                      onNotIncome={leftOut ? (payee) => handleMarkPayee(payee, 'credit', 'leave_out') : undefined}
-                      onRefund={leftOut ? (payee) => handleMarkPayee(payee, 'credit', 'refund') : undefined}
-                    />
-                  </SectionCard>
-                ) : null}
-
-                {leftOut ? (
-                  <SectionCard title="Not counted">
-                    <LeftOutPanel leftOut={leftOut} onMark={handleMarkPayee} />
-                  </SectionCard>
-                ) : null}
-
-                {!view.moneyIn && !leftOut && !(matches && matches.suggested.length + matches.matched.length > 0) ? (
-                  <p className="text-sm text-cp-muted">Nothing to review.</p>
-                ) : null}
-              </>
-            ) : null}
-
             {view.otherCurrencies.length > 0 ? (
               <p className="text-xs text-cp-muted" data-testid="other-currencies">
                 Not included above:{' '}
                 {view.otherCurrencies
                   .map((o) => `${formatMoney(o.spend, o.currency)} ${formatCurrencyCode(o.currency)}`)
                   .join(', ')}{' '}
-                {view.mode === 'legacy' ? 'this month' : 'in this period'} in other currencies.
+                {view.mode === 'legacy' ? 'this month' : 'in this period'}, because there is no exchange rate for those days.
               </p>
+            ) : null}
+
+            {summary.sources.length > 0 || summary.lastTransactionAt ? (
+              <ul className="m-0 flex list-none flex-wrap gap-x-5 gap-y-1 p-0 text-xs text-cp-muted" aria-label="Data sources">
+                {summary.sources.map((s) => (
+                  <li key={`${s.source}-${s.institution}`} className="flex items-center gap-1.5">
+                    <span aria-hidden className={`inline-block h-1.5 w-1.5 rounded-full ${s.status === 'ok' ? 'bg-cp-gain' : 'bg-cp-loss'}`} />
+                    <Logo src={institutionLogo(s.institution)} name={s.institution} size="xs" />
+                    {sourceLine(s, now)}
+                  </li>
+                ))}
+                {summary.lastTransactionAt ? (
+                  <li data-testid="last-purchase">Last purchase {formatAgo(summary.lastTransactionAt, now)}</li>
+                ) : null}
+              </ul>
             ) : null}
           </>
         ) : null}

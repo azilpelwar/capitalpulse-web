@@ -54,13 +54,14 @@ Anyone holding a link can read your totals, merchant names and categories (read-
 
 ## Redesigned page: date range, comparison, recurring charges, insights
 
-The `/spending` page now draws from three requests (contract: backend `docs/UI_REDESIGN_API.md`,
+The `/spending` page now draws from four requests (contract: backend `docs/UI_REDESIGN_API.md`,
 types in `src/features/spending/periodContract.ts`, client in `src/services/spendingPeriod.ts`):
 
 | Request | Used for | If it answers 404 (not deployed) | If it fails otherwise |
 | --- | --- | --- | --- |
 | `GET /spending/summary` | freshness line, empty state, the fallback view | n/a | the page's error with "Try again" |
 | `GET /spending/period` | everything about the chosen range and its previous period | the page shows this month from the summary; the date range control is hidden | a notice with "Try again"; this month from the summary meanwhile |
+| `GET /spending/review` | Overview: invested part, biggest purchases, income by payer, investments, missing statements | those parts are left out | same as 404 |
 | `GET /spending/recurring` | "Worth a look" cards, "Recurring and subscriptions" | both sections are left out | a one-line note with "Try again" |
 
 - `spendingView.ts` turns either answer into one `SpendingView`; the components only know that shape.
@@ -77,15 +78,26 @@ types in `src/features/spending/periodContract.ts`, client in `src/services/spen
   `savings`, and lists it in `hidden` (which feeds "Show again"); the page asks for the response again
   after hiding or restoring. `withoutHiddenSeries` still does the same filtering in the web app, for the
   moment before that response and for a backend without `hidden`.
-- Banks and card issuers show their logo (`Logo`, initial as the fallback) in "By card and account", on
-  the data-sources line and on each purchase row. The logo comes from the connections catalog through
-  `useInstitutionLogos` (`features/connections`), which matches a card label such as `Name ••1234` or a
-  longer legal name to the catalog's name or aliases. Merchant logos only come from a `logoUrl` in the
-  response; no outside logo service is called.
-- "Day by day" and the running total under the headline are `TimeBarChart` (Lightweight Charts): the
-  read-out above each plot follows the mouse, a tap or drag, or the arrow keys. Purchases per bar are
-  counted from the purchase list, so they are left out when the list was cut (`transactionsTruncated`).
-- The purchase rows are still `RecentTransactions` (category editing lives there). `PurchasesFrame`
-  adds search, the category filter and paging around it; day headings and the category marker come
-  from `PurchaseRowParts.tsx` through context, so the row list is unchanged outside the page.
+- Three tabs: **Overview** (earned, spent, saved and where the income went, "Needs your answer", trend, top spending, income, investments, latest), **Transactions**
+  (every transaction, how it counts, search and filters, the rules) and **Recurring**.
+- `GET /spending/transactions` feeds the list, the latest ones and, with `view=attention`, the questions
+  (types in `transactionContract.ts`, client in `src/services/spendingTransactions.ts`). `PUT` on the same
+  path saves how one transaction, or everything with its name, counts; the page then reloads its figures.
+  The words for each kind and reason are in `countsAs.ts`; an unknown reason gets the general sentence.
+- "Needs your answer" (`NeedsAnswer.tsx`) holds only what changes a figure: unsure transactions,
+  suggested matches, missing statements and sources that need a reconnect. It is not on the page when there is nothing to ask.
+- A search covers every date. `transactionFilters.ts` turns the filters into the request and reads a link:
+  `/spending?tab=transactions&from=&to=&type=&category=&merchant=`.
+- The account list (`AccountFilter.tsx`) only changes what this page shows. The hidden accounts' ids are kept in this
+  browser (`useExcludedAccounts.ts`) and sent as `exclude` with each request of the page; nothing is saved
+  on the backend. While accounts are hidden the AI wording of the insights is not asked for, because it is kept for
+  the whole picture.
+- Bank logos come from the connections catalog through `useInstitutionLogos` (`features/connections`).
+  Merchant logos only come from a `logoUrl` in the response; no outside logo service is called.
+- The Overview works for any dates. `overviewMath.ts` holds its rules: with a statement missing in the range or
+  the one before, nothing is compared; the parts of the income bar always add up to the income; a statement is
+  asked for when it lies between two others or is more than 35 days late.
+- The trend has bars by day, week or month. By day and week, merchants with a repeating charge are left out and
+  the sum is stated; by month income is drawn too. Bars in which a statement is missing are striped and don't
+  count towards averages.
 - Preview: `/dev/app/spending`, `?scenario=legacy` (endpoints answer 404), `?scenario=empty`.
