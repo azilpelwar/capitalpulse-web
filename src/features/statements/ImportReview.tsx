@@ -178,6 +178,16 @@ function AccountCard({
           missing or misread.
         </p>
       ) : null}
+      {(a.unbalanced?.length ?? 0) > 0 && !a.skipped ? (
+        <ul className="mt-1 space-y-0.5 text-xs text-cp-text">
+          {a.unbalanced!.map((u) => (
+            <li key={`${u.fileName}|${u.from}`}>
+              <span className="break-all">{u.fileName}</span> ({formatRange(u.from, u.to)}):{' '}
+              {u.difference == null ? 'does not add up' : `off by ${money(Math.abs(u.difference))}`}
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       {!asks && !a.skipped && !editing ? (
         <button

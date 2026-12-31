@@ -164,6 +164,24 @@ describe('ImportStatementsModal', () => {
     await waitFor(() => expect(svc.answerAccount).toHaveBeenCalledWith('imp-1', ['p1'], { kind: 'line_of_credit' }));
   });
 
+  it('names each file that does not add up, and by how much', async () => {
+    const card = account({
+      balance: { match: 1, mismatch: 2, unknown: 0 },
+      unbalanced: [
+        { fileName: 'march.pdf', from: '2026-03-01', to: '2026-03-31', difference: -12.5 },
+        { fileName: 'april.pdf', from: '2026-04-01', to: '2026-04-30', difference: null },
+      ],
+    });
+    svc.getImport.mockResolvedValue(imp({ status: 'ready', accounts: [card], preview: { accounts: [outcome()], added: 3, known: 0, from: null, to: null } }));
+    show({ resumeId: 'imp-1' });
+    await screen.findByTestId('found-accounts');
+    fireEvent.click(screen.getByRole('button', { name: 'Review' }));
+    const review = await screen.findByTestId('step-review');
+    expect(review).toHaveTextContent('2 files did not add up');
+    expect(review).toHaveTextContent(/march\.pdf \(.*\): off by .*12\.50/);
+    expect(review).toHaveTextContent(/april\.pdf \(.*\): does not add up/);
+  });
+
   it('says plainly that an investment statement adds nothing', async () => {
     const tfsa = account({ key: 'n:7777:CAD', last4: '7777', kind: 'investment', treatment: 'investment', outcome: 'investment' });
     svc.getImport.mockResolvedValue(imp({ status: 'ready', accounts: [tfsa], preview: null }));
