@@ -5,6 +5,7 @@ import { dataColorVar } from '@/design/dataColors';
 import type { CategoryVisuals } from '@/features/spending/categoryVisualsContext';
 import { displayMerchant, formatMoney } from '@/features/spending/format';
 import type { PeriodTransaction, SpendingMonthly } from '@/features/spending/periodContract';
+import type { SpendingView } from '@/features/spending/spendingView';
 
 interface CategoryDetailProps {
   category: string;
@@ -17,6 +18,8 @@ interface CategoryDetailProps {
   periodLabel: string;
   /** Purchases of the range (every category); the ones of this category say what is inside it. */
   transactions: readonly PeriodTransaction[];
+  /** The same per merchant, from every purchase. null: only `transactions` can tell. */
+  merchants: SpendingView['insideCategory'];
   /** Month-by-month totals. Null: not loaded, or the server does not have them (the bars are left out). */
   monthly: SpendingMonthly | null;
   /** The merchant the list is narrowed to, if any. */
@@ -63,6 +66,7 @@ export function CategoryDetail({
   periodSpend,
   periodLabel,
   transactions,
+  merchants,
   monthly,
   merchantKey,
   onMerchant,
@@ -71,7 +75,10 @@ export function CategoryDetail({
   const [allInside, setAllInside] = useState(false);
   const label = visuals.label(category);
   const color = dataColorVar(visuals.slot(category));
-  const inside = useMemo(() => insideCategory(transactions, category), [transactions, category]);
+  const inside = useMemo(
+    () => merchants?.filter((row) => row.category === category) ?? insideCategory(transactions, category),
+    [merchants, transactions, category],
+  );
   const series = monthly?.categories.find((row) => row.category === category) ?? null;
   // A category with no row in the answer spent nothing in those months.
   const totals = monthly ? (series?.totals ?? monthly.months.map(() => 0)) : null;

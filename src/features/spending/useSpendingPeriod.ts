@@ -10,6 +10,8 @@ const NONE: readonly string[] = [];
 export interface SpendingPeriodState {
   /** Last good answer; kept while another range loads. */
   data: SpendingPeriod | null;
+  /** `data` is for other dates or accounts than the ones asked for. */
+  stale: boolean;
   loading: boolean;
   /** Friendly message of the last failure (not a 404). */
   error: string | null;
@@ -20,7 +22,7 @@ export interface SpendingPeriodState {
 
 /** `GET /spending/period` for the chosen range, in the browser's time zone. */
 export function useSpendingPeriod(selection: PeriodSelection, exclude: readonly string[] = NONE): SpendingPeriodState {
-  const [data, setData] = useState<SpendingPeriod | null>(null);
+  const [answer, setAnswer] = useState<{ key: string; data: SpendingPeriod } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [missing, setMissing] = useState(false);
@@ -28,6 +30,8 @@ export function useSpendingPeriod(selection: PeriodSelection, exclude: readonly 
   const preset = selection.preset;
   const from = selection.preset === 'custom' ? selection.from : '';
   const to = selection.preset === 'custom' ? selection.to : '';
+
+  const key = [preset, from, to, ...exclude].join('|');
 
   const refetch = useCallback(async () => {
     controllerRef.current?.abort();
@@ -38,7 +42,7 @@ export function useSpendingPeriod(selection: PeriodSelection, exclude: readonly 
       const wanted: PeriodSelection = preset === 'custom' ? { preset, from, to } : { preset };
       const next = await spendingPeriodService.getSpendingPeriod(wanted, browserTimeZone(), controller.signal, exclude);
       if (controller.signal.aborted) return;
-      setData(next);
+      setAnswer({ key, data: next });
       setError(null);
       setMissing(false);
     } catch (err: unknown) {
@@ -52,7 +56,7 @@ export function useSpendingPeriod(selection: PeriodSelection, exclude: readonly 
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [preset, from, to, exclude]);
+  }, [preset, from, to, exclude, key]);
 
   useEffect(() => {
     // Yield once so no setState runs synchronously in the effect body (same as useSpendingSummary).
@@ -63,7 +67,7 @@ export function useSpendingPeriod(selection: PeriodSelection, exclude: readonly 
     return () => controllerRef.current?.abort();
   }, [refetch]);
 
-  return { data, loading, error, missing, refetch };
+  return { data: answer?.data ?? null, stale: answer !== null && answer.key !== key, loading, error, missing, refetch };
 }
 
 type Dates = Pick<DateRange, 'from' | 'to'>;

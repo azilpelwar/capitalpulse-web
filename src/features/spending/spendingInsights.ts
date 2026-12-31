@@ -44,12 +44,14 @@ const strList = (facts: Facts, key: string): string[] => {
 
 const CADENCE_ADVERB: Record<string, string> = {
   weekly: 'a week',
+  biweekly: 'every 2 weeks',
   monthly: 'a month',
   quarterly: 'a quarter',
   yearly: 'a year',
 };
 const CADENCE_LABEL: Record<string, string> = {
   weekly: 'Weekly',
+  biweekly: 'Every 2 weeks',
   monthly: 'Monthly',
   quarterly: 'Every 3 months',
   yearly: 'Yearly',

@@ -481,6 +481,15 @@ export default function SpendingPage() {
       : [{ value: 'recurring' as const, label: recurringCount > 0 ? `Recurring · ${recurringCount}` : 'Recurring' }]),
   ];
 
+  // These dates didn't load: the figures at hand are for other ones, and must not stand under the new name.
+  const failed = period.error !== null && period.stale;
+  const notConverted = view
+    ? [
+        ...view.otherCurrencies.map((o) => `${formatMoney(o.spend, o.currency)} ${formatCurrencyCode(o.currency)}`),
+        ...(view.moneyIn?.otherCurrencies ?? []).map((o) => `${formatMoney(o.total, o.currency)} ${formatCurrencyCode(o.currency)} earned`),
+      ]
+    : [];
+
   return (
     <PageShell
       title="Spending"
@@ -582,7 +591,7 @@ export default function SpendingPage() {
               </Alert>
             ) : null}
 
-            {tab === 'overview' ? (
+            {tab === 'overview' && !failed ? (
               <>
                 <OverviewFigures
                   view={view}
@@ -593,6 +602,7 @@ export default function SpendingPage() {
                 />
                 <NeedsAnswer
                   items={questions}
+                  moreItems={Math.max(0, (attention?.total ?? 0) - (attention?.items.length ?? 0))}
                   matches={suggested}
                   brokenSources={sourcesNeedingAttention(summary.sources)}
                   missingStatements={lateStatements(review.data?.missingStatements ?? [])}
@@ -648,7 +658,7 @@ export default function SpendingPage() {
               </>
             ) : null}
 
-            {tab === 'transactions' ? (
+            {tab === 'transactions' && !failed ? (
               <>
                 <TransactionsPanel
                   state={transactions}
@@ -681,6 +691,7 @@ export default function SpendingPage() {
                         periodSpend={view.spend}
                         periodLabel={view.headlineLabel}
                         transactions={view.transactions}
+                        merchants={view.insideCategory}
                         monthly={monthly.data}
                         merchantKey={filters.merchant?.key ?? null}
                         onMerchant={(key, label) => changeFilters({ merchant: key === null ? null : { key, label } })}
@@ -761,12 +772,9 @@ export default function SpendingPage() {
               )
             ) : null}
 
-            {view.otherCurrencies.length > 0 ? (
+            {notConverted.length > 0 && !failed ? (
               <p className="text-xs text-cp-muted" data-testid="other-currencies">
-                Not included above:{' '}
-                {view.otherCurrencies
-                  .map((o) => `${formatMoney(o.spend, o.currency)} ${formatCurrencyCode(o.currency)}`)
-                  .join(', ')}{' '}
+                Not included above: {notConverted.join(', ')}{' '}
                 {view.mode === 'legacy' ? 'this month' : 'in this period'}, because there is no exchange rate for those days.
               </p>
             ) : null}

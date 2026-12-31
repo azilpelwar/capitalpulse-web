@@ -62,6 +62,10 @@ export interface SpendingView {
   transactionsPartial: boolean;
   moneyIn: MoneyInView | null;
   otherCurrencies: { currency: string; spend: number }[];
+  /** Amounts with no exchange rate, in this range or the one before it: the two can't be compared. */
+  ratesMissing: boolean;
+  /** What each category is made of; null when only `transactions` can tell. */
+  insideCategory: NonNullable<SpendingPeriod['insideCategory']> | null;
   converted: NonNullable<SpendingPeriod['converted']>;
   customCategories: CustomCategoryLabel[];
 }
@@ -268,6 +272,8 @@ export function viewFromPeriod(data: SpendingPeriod): SpendingView {
           }
         : null,
     otherCurrencies: data.otherCurrencies.filter((o) => o.spend !== 0).map((o) => ({ currency: o.currency, spend: o.spend })),
+    ratesMissing: data.otherCurrencies.some((o) => o.spend !== 0 || o.moneyIn !== 0 || (o.previousSpend ?? 0) !== 0 || (o.previousMoneyIn ?? 0) !== 0),
+    insideCategory: data.insideCategory ?? null,
     converted: data.converted ?? [],
     customCategories: data.customCategories ?? [],
   };
@@ -312,6 +318,8 @@ export function viewFromSummary(summary: SpendingSummary): SpendingView {
           }
         : null,
     otherCurrencies: summary.otherCurrencies.map((o) => ({ currency: o.currency, spend: o.monthTotal })),
+    ratesMissing: false,
+    insideCategory: null,
     converted: [],
     customCategories: custom,
   };

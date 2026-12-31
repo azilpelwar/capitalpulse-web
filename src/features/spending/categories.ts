@@ -20,6 +20,8 @@ export const CATEGORY_META: Record<SpendingCategory, CategoryMeta> = {
   home: { label: 'Home', short: 'Home' },
   personal: { label: 'Personal care', short: 'Personal' },
   fees: { label: 'Fees & interest', short: 'Fees' },
+  cash: { label: 'Cash withdrawals', short: 'Cash' },
+  people: { label: 'Payments to people', short: 'People' },
   other: { label: 'Other', short: 'Other' },
 };
 

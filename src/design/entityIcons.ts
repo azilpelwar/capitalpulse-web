@@ -44,11 +44,12 @@ const CATEGORY_RULES: readonly IconRule[] = [
   [/fee|interest|tax|charge|penalt/, 'invoice'],
   [/gift|donat|charit/, 'gift'],
   [/income|salary|payroll|paycheque|paycheck|deposit|refund|dividend/, 'income'],
+  [/cash|\batm\b/, 'coins'],
+  [/people|person\b|friends|family/, 'user'],
   [/transfer|payment|e-?transfer|withdraw/, 'exchange'],
   [/invest|saving/, 'piggy'],
   [/personal|care|beauty|salon/, 'user'],
   [/shop|retail|cloth|apparel|merchandise|electronics/, 'bag'],
-  [/cash|atm/, 'coins'],
 ];
 
 function pick(rules: readonly IconRule[], name: string | null | undefined): AppIconName {

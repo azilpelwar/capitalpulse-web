@@ -68,7 +68,7 @@ export function TransactionsPanel({
         total = part.transactions.length === 0 ? 0 : part.total;
         all.push(...part.transactions);
       }
-      downloadTransactionsCsv(all, visuals.label);
+      downloadTransactionsCsv(all, visuals.label, data?.currency ?? '');
     } catch {
       setExportError(true);
     } finally {

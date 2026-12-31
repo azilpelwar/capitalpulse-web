@@ -36,7 +36,7 @@ export function OverviewFigures({ view, review, reviewLoading, someHidden, onOpe
   const money = (n: number) => formatMoney(n, currency, { whole: true });
   const earned = view.moneyIn?.total ?? 0;
   const saved = earned - view.spend;
-  const missing = (review?.missingStatements.length ?? 0) > 0;
+  const missing = (review?.missingStatements ?? []).some((h) => !h.dormant);
   const blocked = noComparison(view, review);
   const who = someHidden ? 'they' : 'you';
   // Until it is known whether statements are missing, a comparison may be wrong.
@@ -49,11 +49,13 @@ export function OverviewFigures({ view, review, reviewLoading, someHidden, onOpe
     ? 'At least this much: statements are missing'
     : blocked === 'statements'
       ? 'Not compared: statements are missing before these dates'
-      : blocked === 'history'
-        ? view.previous?.coverage === 'partial'
-          ? 'Your history is too short for a fair comparison'
-          : 'Nothing earlier to compare with yet'
-        : 'Refunds already taken off';
+      : blocked === 'rates'
+        ? 'Not compared: some amounts have no exchange rate'
+        : blocked === 'history'
+          ? view.previous?.coverage === 'partial'
+            ? 'Your history is too short for a fair comparison'
+            : 'Nothing earlier to compare with yet'
+          : 'Refunds already taken off';
 
   const figures = [
     {

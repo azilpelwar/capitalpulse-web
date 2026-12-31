@@ -7,6 +7,7 @@ import { round2 } from '@/utils/number';
 export function transactionsCsv(
   rows: readonly SpendingTransactionItem[],
   categoryLabel: (category: string) => string,
+  currency: string,
 ): string {
   return Papa.unparse(
     rows.map((tx) => ({
@@ -17,6 +18,8 @@ export function transactionsCsv(
       Direction: tx.direction === 'out' ? 'Out' : 'In',
       'Counts as': COUNTS_AS_LABEL[tx.countsAs],
       Category: tx.countsAs === 'spending' || tx.countsAs === 'refund' ? categoryLabel(tx.category) : '',
+      // Adds up: money out is negative, and an amount with no exchange rate stays out of it.
+      [`Amount in ${currency}`]: tx.currency === currency ? round2(tx.direction === 'out' ? -tx.amount : tx.amount) : '',
       Amount: round2(tx.amount),
       Currency: tx.currency,
       'Original amount': tx.original ? round2(tx.original.amount) : '',
@@ -30,8 +33,9 @@ export function transactionsCsv(
 export function downloadTransactionsCsv(
   rows: readonly SpendingTransactionItem[],
   categoryLabel: (category: string) => string,
+  currency: string,
 ): void {
-  const blob = new Blob([transactionsCsv(rows, categoryLabel)], { type: 'text/csv;charset=utf-8' });
+  const blob = new Blob([transactionsCsv(rows, categoryLabel, currency)], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
