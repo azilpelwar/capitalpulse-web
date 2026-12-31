@@ -1,14 +1,19 @@
 import { useId, useState, type FormEvent } from 'react';
 import type { DateRange, PeriodPreset, PeriodSelection, SpendingPeriod } from '@/features/spending/periodContract';
-import { PRESET_LABELS, daysBetween, formatRange, isIsoDay, localToday } from '@/features/spending/spendingView';
+import { PRESET_LABELS, daysBetween, formatRange, isIsoDay, lastYearSelection, localToday } from '@/features/spending/spendingView';
 
 const MAX_DAYS = 731;
 
-const OPTIONS: { value: PeriodPreset; label: string }[] = [
+/** The API has no preset for it: it is asked for by its dates. */
+const LAST_YEAR = 'last_year';
+type Option = PeriodPreset | typeof LAST_YEAR;
+
+const OPTIONS: { value: Option; label: string }[] = [
   ...(Object.keys(PRESET_LABELS) as (keyof typeof PRESET_LABELS)[]).map((value) => ({
     value,
     label: PRESET_LABELS[value],
   })),
+  { value: LAST_YEAR, label: 'Last year' },
   { value: 'custom', label: 'Custom' },
 ];
 
@@ -43,8 +48,16 @@ export function DateRangeControl({ selection, onChange, period, previous, loadin
   const errorId = useId();
   const today = localToday();
 
-  const pick = (preset: PeriodPreset) => {
+  const lastYear = lastYearSelection(today);
+  const onLastYear = selection.preset === 'custom' && selection.from === lastYear.from && selection.to === lastYear.to;
+
+  const pick = (preset: Option) => {
     setError(null);
+    if (preset === LAST_YEAR) {
+      setEditing(false);
+      onChange(lastYear);
+      return;
+    }
     if (preset !== 'custom') {
       setEditing(false);
       onChange({ preset });
@@ -77,7 +90,7 @@ export function DateRangeControl({ selection, onChange, period, previous, loadin
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
         <div role="group" aria-label="Period" className="flex min-w-0 flex-wrap gap-1.5">
           {OPTIONS.map((option) => {
-            const on = (editing ? 'custom' : selection.preset) === option.value;
+            const on = (editing ? 'custom' : onLastYear ? LAST_YEAR : selection.preset) === option.value;
             return (
               <button
                 key={option.value}

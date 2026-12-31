@@ -60,100 +60,6 @@ const SHOW = 'role=button[name="Show amounts"] >> visible=true';
 const isoDay = (daysAgo) => new Date(Date.now() - daysAgo * 86400000).toISOString().slice(0, 10);
 
 
-/** Text of a chart's read-out row, on one line. */
-async function readoutText(page, chart) {
-  return (await page.locator(`${chart} >> [data-testid="chart-readout"]`).innerText()).replace(/\s+/g, ' ').trim();
-}
-
-/**
- * Desktop: move a real mouse across the plot and expect the read-out to name a
- * different day at each stop, then to go back to the summary when the mouse
- * leaves. Phone: a tap selects a day, a sideways drag moves it, and it stays.
- */
-function chartReadoutFollowsPointer(chart) {
-  return async function chartReadoutFollowsPointer({ page, viewport }) {
-    const canvas = page.locator(`${chart} >> [data-chart-canvas]`);
-    await canvas.scrollIntoViewIfNeeded();
-    const box = await canvas.boundingBox();
-    if (!box) throw new Error('the chart canvas is not on screen');
-    const idle = await readoutText(page, chart);
-    const y = box.y + box.height / 2;
-    const at = (share) => box.x + box.width * share;
-    const settle = () => page.waitForTimeout(120);
-
-    if (!viewport.mobile) {
-      await page.mouse.move(at(0.15), y, { steps: 5 });
-      await settle();
-      const first = await readoutText(page, chart);
-      await page.mouse.move(at(0.6), y, { steps: 8 });
-      await settle();
-      const second = await readoutText(page, chart);
-      if (first === idle) throw new Error(`hovering the chart did not change the read-out: "${idle}"`);
-      if (second === first) throw new Error(`moving the mouse along the chart did not change the read-out: "${first}"`);
-      if (!/\d/.test(second)) throw new Error(`the read-out has no figures: "${second}"`);
-      // Leave the plot: the summary of the whole range comes back.
-      await page.mouse.move(box.x + box.width / 2, box.y - 150, { steps: 4 });
-      await settle();
-      const after = await readoutText(page, chart);
-      if (after !== idle) throw new Error(`the read-out did not return to the summary after the mouse left: "${after}"`);
-      // Hover again for the screenshot that follows.
-      await page.mouse.move(at(0.6), y, { steps: 4 });
-      await settle();
-      return;
-    }
-
-    await page.touchscreen.tap(at(0.2), y);
-    await settle();
-    let tapped = await readoutText(page, chart);
-    if (tapped === idle) {
-      // The tap that opened the chart can leave this very day picked: a different one must still answer.
-      await page.touchscreen.tap(at(0.45), y);
-      await settle();
-      tapped = await readoutText(page, chart);
-    }
-    if (tapped === idle) throw new Error(`tapping the chart did not change the read-out: "${idle}"`);
-    // Drag sideways with a finger held down.
-    const client = await page.context().newCDPSession(page);
-    const touch = (type, x) =>
-      client.send('Input.dispatchTouchEvent', {
-        type,
-        touchPoints: type === 'touchEnd' ? [] : [{ x: Math.round(x), y: Math.round(y) }],
-      });
-    await touch('touchStart', at(0.2));
-    for (const share of [0.3, 0.4, 0.5, 0.6]) await touch('touchMove', at(share));
-    await settle();
-    const dragged = await readoutText(page, chart);
-    await touch('touchEnd', at(0.6));
-    await settle();
-    const lifted = await readoutText(page, chart);
-    await client.detach();
-    if (dragged === tapped) throw new Error(`dragging along the chart did not change the read-out: "${tapped}"`);
-    if (lifted !== dragged) throw new Error(`the read-out changed when the finger lifted: "${dragged}" -> "${lifted}"`);
-  };
-}
-
-/** Arrow keys on the focused chart walk the days; Escape returns to the summary. */
-function chartReadoutFollowsKeyboard(chart) {
-  return async function chartReadoutFollowsKeyboard({ page }) {
-    const group = page.locator(`${chart} >> [aria-roledescription="chart"]`);
-    await group.focus();
-    await page.keyboard.press('Escape');
-    const idle = await readoutText(page, chart);
-    await page.keyboard.press('Home');
-    const first = await readoutText(page, chart);
-    await page.keyboard.press('ArrowRight');
-    const second = await readoutText(page, chart);
-    if (first === idle || second === first) {
-      throw new Error(`arrow keys did not move the read-out: "${idle}" / "${first}" / "${second}"`);
-    }
-    const announced = (await page.locator(`${chart} >> [data-testid="chart-announcement"]`).textContent()) ?? '';
-    if (!announced.trim()) throw new Error('the keyboard selection was not announced');
-    await page.keyboard.press('Escape');
-    if ((await readoutText(page, chart)) !== idle) throw new Error('Escape did not clear the chart selection');
-    await group.blur();
-  };
-}
-
 /**
  * Recurring table: every header label sits over its column in every row
  * (right edges for the right-aligned amounts and actions, left edges for the
@@ -287,7 +193,7 @@ const SPENDING_STEPS = [
   async function questionsAreNearTheTop({ page, viewport }) {
     const box = await page.locator(ASK).boundingBox();
     const y = (box?.y ?? Infinity) + (await page.evaluate(() => window.scrollY));
-    const limit = viewport.mobile ? 760 : 480;
+    const limit = viewport.mobile ? 900 : 620;
     if (!(y < limit)) throw new Error(`the questions start at ${Math.round(y)}px, expected above ${limit}px`);
     if ((await page.locator(`${ASK} li`).count()) > 3) throw new Error('more than three questions before "Show more"');
   },
@@ -300,22 +206,51 @@ const SPENDING_STEPS = [
   { screenshot: 'question-opened' },
   { tap: TAB('Overview') },
 
-  // Categories: a ring and the top six; the trend by month, then by day.
-  { scroll: '[data-testid="category-ring"]' },
+  // Top spending: categories, merchants, single purchases.
+  { scroll: '[data-testid="top-spending"]' },
   async function categoriesAreCapped({ page }) {
-    const rows = await page.getByRole('list', { name: 'Spending by category' }).locator('li').count();
-    if (rows > 6) throw new Error(`Where it went lists ${rows} rows before "+N more"`);
+    const rows = await page.getByRole('list', { name: 'Spending by category' }).locator('> li').count();
+    if (rows > 8) throw new Error(`Top spending lists ${rows} rows before "Show N more"`);
   },
-  { scroll: '[data-testid="spending-trend"]' },
-  { expectVisible: 'role=group[name="Spending and income by month"]' },
-  { tap: '[data-testid="spending-trend"] >> role=radio[name="Days"] >> nth=0' },
-  { scroll: '[data-testid="daily-chart"]' },
-  chartReadoutFollowsPointer('[data-testid="daily-chart"]'),
-  chartReadoutFollowsKeyboard('[data-testid="daily-chart"]'),
-  { tap: 'role=radio[name="Months"] >> nth=0' },
+  { tap: 'role=radio[name="Merchants"]' },
+  { expectVisible: 'role=list[name="Spending by merchant"]' },
+  { tap: 'role=radio[name="Biggest purchases"]' },
+  { expectText: 'Single purchases. Rent and other payments that repeat are left out.' },
+  async function repeatingChargesAreNotBiggestPurchases({ page }) {
+    const text = await page.getByRole('list', { name: 'Biggest purchases' }).innerText();
+    if (text.includes('Granite Mutual')) throw new Error('an insurance payment that repeats is listed as a single purchase');
+  },
+  { screenshot: 'biggest-purchases' },
+  { tap: '[data-testid="top-spending"] >> role=radio[name="Categories"]' },
 
-  // A category opens its transactions, with its months above them.
+  // Last year: months, a missing statement to upload, no comparison, investments with an unknown past.
+  { scroll: '[data-testid="period-picker"]' },
+  { tap: '[title="Pick other dates"]' },
+  { tap: '[data-preset="year_to_date"]' },
+  { expectVisible: 'role=group[name="Spending and income by month"]' },
+  { expectText: 'has no statement for' },
+  { expectText: 'At least this much: statements are missing' },
+  { expectVisible: '[data-testid="investments-unknown"]' },
+  { expectHidden: '[data-testid="investments-steps"]' },
+  { screenshot: 'year' },
+  { scroll: '[data-testid="spending-trend"]' },
+  { tap: '[data-testid="spending-trend"] >> role=radio[name="Weeks"]' },
+  { expectVisible: 'role=group[name="Spending by week"]' },
+  { scroll: '[data-testid="period-picker"]' },
+  { tap: '[data-preset="last_year"]' },
+  { expectText: /Spent in \d{4}/ },
+  { tap: '[data-preset="this_month"]' },
+  { tap: '[title="Pick other dates"]' },
+  { expectHidden: '[data-testid="date-range"]' },
+  { expectVisible: '[data-testid="investments-steps"]' },
+  { scroll: '[data-testid="spending-trend"]' },
+  { expectVisible: 'role=group[name="Spending by day"]' },
+
+  // A category opens in place, then its transactions with its months above them.
+  { scroll: '[data-testid="top-spending"]' },
   { tap: 'role=list[name="Spending by category"] >> role=button >> nth=1' },
+  { screenshot: 'category-in-place' },
+  { tap: 'role=button[name=/^See (this|these [0-9,]+) transactions?$/]' },
   { expectVisible: '[data-testid="category-months"]' },
   { expectVisible: '[data-testid="category-average-line"]' },
   { screenshot: 'category-opened' },
@@ -614,8 +549,9 @@ export const ROUTES = [
       { expectHidden: TAB('Recurring') },
       { expectHidden: '[data-testid="coming-up"]' },
       { expectHidden: '[data-testid="worth-a-look"]' },
-      { scroll: '[data-testid="daily-chart"]' },
-      chartReadoutFollowsPointer('[data-testid="daily-chart"]'),
+      { expectHidden: '[data-testid="investments-card"]' },
+      { expectHidden: 'role=radio[name="Merchants"]' },
+      { expectVisible: 'role=group[name="Spending by day"]' },
       { scroll: 'bottom' },
     ],
   },

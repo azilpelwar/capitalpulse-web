@@ -5,8 +5,7 @@ import type {
   InsightFlag,
   RecurringResponse,
   RecurringSeries,
-  SpendingPeriod,
-} from '@/features/spending/periodContract';
+  SpendingPeriod, SpendingReview } from '@/features/spending/periodContract';
 
 export function makePeriod(overrides: Partial<SpendingPeriod> = {}): SpendingPeriod {
   const daily = Array.from({ length: 14 }, (_, i) => ({
@@ -153,6 +152,41 @@ export function makeRecurring(overrides: Partial<RecurringResponse> = {}): Recur
     savings: { currency: 'CAD', yearly: 135, oneOff: 42.1, plannedCancelYearly: 0, flaggedSeries: 2, otherCurrencies: [] },
     muted: [],
     customCategories: [],
+    ...overrides,
+  };
+}
+
+export function makeReview(overrides: Partial<SpendingReview> = {}): SpendingReview {
+  const purchase = (id: string, date: string, merchant: string, amount: number, category: string) => ({
+    id, date, merchant, merchantKey: merchant.toUpperCase(), amount, category, cardLabel: 'Example Bank ••1111',
+  });
+  return {
+    from: '2026-12-01',
+    to: '2026-12-14',
+    currency: 'CAD',
+    invested: 500,
+    investedCount: 1,
+    largest: [
+      purchase('bt_3b00', '2026-12-05', 'Example Grocer', 80, 'groceries'),
+      purchase('bt_7c1e', '2026-12-10', 'Example Cafe', 42.1, 'dining'),
+      purchase('bt_5a01', '2026-12-12', 'Example Stream', 17.99, 'subscriptions'),
+    ],
+    incomeSources: [{ key: 'EXAMPLE PAYROLL', name: 'Example Payroll', total: 3000, count: 1 }],
+    investments: {
+      currency: 'CAD',
+      start: { date: '2026-12-01', value: 1000 },
+      end: { date: '2026-12-14', value: 1600 },
+      change: 600,
+      bought: 500,
+      sold: 0,
+      income: 5,
+      priceChange: 100,
+      cashChange: 0,
+      unknownSources: [],
+      missingRates: [],
+    },
+    missingStatements: [],
+    compareComplete: true,
     ...overrides,
   };
 }

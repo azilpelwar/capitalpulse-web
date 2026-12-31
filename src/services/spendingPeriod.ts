@@ -11,9 +11,11 @@ import { isApiError } from '@/lib/api/errors';
 import type {
   CancelPlanResponse,
   PeriodSelection,
+  DateRange,
   RecurringResponse,
   SpendingMonthly,
   SpendingPeriod,
+  SpendingReview,
 } from '@/features/spending/periodContract';
 
 /** Accounts left out of the answer. */
@@ -72,6 +74,26 @@ export async function getSpendingMonthly(
   return required(res, 'Failed to load spending by month');
 }
 
+/** What was invested, the largest purchases, how investments moved and missing statements for a range. */
+export async function getSpendingReview(
+  range: Pick<DateRange, 'from' | 'to'>,
+  compare: Pick<DateRange, 'from' | 'to'> | null,
+  signal?: AbortSignal,
+  exclude: Excluded = [],
+): Promise<SpendingReview> {
+  const res = await apiRequest<SpendingReview>('/spending/review', {
+    query: {
+      from: range.from,
+      to: range.to,
+      ...(compare ? { compareFrom: compare.from, compareTo: compare.to } : {}),
+      ...without(exclude),
+    },
+    signal,
+    fallbackMessage: 'Failed to load the review of this period',
+  });
+  return required(res, 'Failed to load the review of this period');
+}
+
 /** Mark or unmark a series "plan to cancel". Nothing is cancelled anywhere; it is a note. */
 export async function setCancelPlan(seriesId: string, planned: boolean, tz: string): Promise<CancelPlanResponse> {
   const res = await apiRequest<CancelPlanResponse>('/spending/recurring/cancel-plan', {
@@ -87,5 +109,6 @@ export const spendingPeriodService = {
   getSpendingPeriod,
   getRecurring,
   getSpendingMonthly,
+  getSpendingReview,
   setCancelPlan,
 };

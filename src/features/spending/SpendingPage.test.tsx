@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { makeEmptySummary, makeSummary } from '@/features/spending/testFixtures';
 
@@ -102,8 +102,8 @@ describe('SpendingPage', () => {
     expect(screen.getByTestId('month-delta')).toHaveTextContent('$235 more than this point last month');
     expect(screen.getByTestId('category-row-groceries')).toBeInTheDocument();
     expect(screen.getByRole('radiogroup', { name: 'Spending sections' })).toBeInTheDocument();
-    // The daily chart has one mark per day of the summary's 30 days (read here from its table for screen readers).
-    expect(screen.getByTestId('daily-chart').querySelectorAll('tbody tr')).toHaveLength(30);
+    // One bar per day of the summary's 30 days.
+    expect(within(screen.getByRole('group', { name: 'Spending by day' })).getAllByRole('button')).toHaveLength(30);
     // Nothing that needs the missing endpoints is offered.
     expect(screen.queryByTestId('period-picker')).not.toBeInTheDocument();
     expect(screen.queryByTestId('savings-finder')).not.toBeInTheDocument();

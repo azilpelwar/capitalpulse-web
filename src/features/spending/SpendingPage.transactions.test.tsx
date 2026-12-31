@@ -126,6 +126,7 @@ describe('SpendingPage: answers, transactions and accounts', () => {
     await waitFor(() => expect(lastQuery()).toMatchObject({ type: 'income', from: '2026-12-01', to: '2026-12-14', page: 1, pageSize: 50 }));
     fireEvent.click(screen.getByRole('radio', { name: 'Overview' }));
     fireEvent.click(within(screen.getByTestId('category-row-dining')).getByRole('button'));
+    fireEvent.click(within(screen.getByTestId('category-row-dining')).getByRole('button', { name: /^See th/ }));
     await waitFor(() => expect(lastQuery()).toMatchObject({ type: 'all', category: 'dining' }));
     expect(screen.getByTestId('category-detail')).toHaveTextContent('Dining');
   });

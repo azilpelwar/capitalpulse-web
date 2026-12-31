@@ -1,6 +1,6 @@
 /**
  * Invented data for the redesign spending endpoints in the DEV preview:
- * `GET /spending/period`, `GET /spending/monthly`, `GET /spending/recurring`, `POST /spending/recurring/cancel-plan`.
+ * `GET /spending/period`, `GET /spending/review`, `GET /spending/monthly`, `GET /spending/recurring`, `POST /spending/recurring/cancel-plan`.
  * Merchants, banks and cards are made up. One pool of purchases covers the
  * last 14 months, so every date range answers with consistent numbers.
  *
@@ -18,6 +18,8 @@ import type {
   RecurringSeries,
   SpendingMonthly,
   SpendingPeriod,
+  SpendingReview,
+  StatementHole,
 } from '@/features/spending/periodContract';
 import { json, type FixtureRequest } from '@/dev/fixtureFetch';
 import { withoutHiddenSeries } from '@/features/spending/spendingInsights';
@@ -156,16 +158,7 @@ export const DEPOSITS: [number, string, number][] = [
   [6, 'Payroll deposit, Brightwater Studio', 3300],
   [11, 'e-Transfer from Sam Rivera', 300],
   [20, 'Payroll deposit, Brightwater Studio', 3300],
-  [34, 'Payroll deposit, Brightwater Studio', 3300],
-  [48, 'Payroll deposit, Brightwater Studio', 3300],
-  [62, 'Payroll deposit, Brightwater Studio', 3300],
-  [76, 'Payroll deposit, Brightwater Studio', 3300],
-  [90, 'Payroll deposit, Brightwater Studio', 3300],
-  [104, 'Payroll deposit, Brightwater Studio', 3300],
-  [118, 'Payroll deposit, Brightwater Studio', 3300],
-  [132, 'Payroll deposit, Brightwater Studio', 3300],
-  [146, 'Payroll deposit, Brightwater Studio', 3300],
-  [160, 'Payroll deposit, Brightwater Studio', 3300],
+  ...Array.from({ length: 28 }, (_, i): [number, string, number] => [34 + i * 14, 'Payroll deposit, Brightwater Studio', 3300]),
 ];
 
 function monthStart(day: string): string {
@@ -325,6 +318,68 @@ export function spendingPeriodFixture({ url, scenario }: FixtureRequest): Spendi
   const to = url.searchParams.get('to');
   const preset = (url.searchParams.get('preset') ?? (from && to ? 'custom' : 'this_month')) as PeriodPreset;
   return buildPeriod(preset, from, to, scenario === 'empty');
+}
+
+/** The one hole in the invented records: a card statement nobody uploaded. */
+const holesIn = (from: string, to: string): StatementHole[] => {
+  const hole = { from: isoDaysAgo(150), to: isoDaysAgo(121) };
+  if (leftOut.includes(CARD_B.id) || hole.from > to || hole.to < from) return [];
+  return [{ accountId: CARD_B.id, label: CARD_B.label, kind: 'gap', from: hole.from > from ? hole.from : from, to: hole.to < to ? hole.to : to }];
+};
+
+/** GET /spending/review: from the same purchases and deposits as the period. */
+export function spendingReviewFixture({ url, scenario }: FixtureRequest): SpendingReview | Response {
+  if (scenario === 'legacy') return notDeployed();
+  setLeftOut(url);
+  const from = url.searchParams.get('from') ?? today();
+  const to = url.searchParams.get('to') ?? today();
+  const range = { from, to, days: dayCount(from, to) };
+  const empty = scenario === 'empty';
+  const rows = empty ? [] : shownPool().filter((tx) => inRange(tx.date, range));
+  const sources = new Map<string, { total: number; count: number }>();
+  for (const [age, name, amount] of empty ? [] : shownDeposits()) {
+    if (!inRange(isoDaysAgo(age), range)) continue;
+    const source = sources.get(name) ?? { total: 0, count: 0 };
+    sources.set(name, { total: source.total + amount, count: source.count + 1 });
+  }
+  const months = range.days / 30.4;
+  const invested = empty || leftOut.includes(CHEQUING_ID) ? 0 : round2(450 * Math.max(1, Math.round(months)));
+  const [bought, sold, prices] = [invested + round2(210 * months), round2(95 * months), round2(620 * months)];
+  const start = 84200 - round2(1400 * months);
+  // A broker without past trades: known only for the last half year.
+  const known = from >= isoDaysAgo(180);
+  const compareFrom = url.searchParams.get('compareFrom');
+  const compareTo = url.searchParams.get('compareTo');
+  return {
+    from,
+    to,
+    currency: 'CAD',
+    invested,
+    investedCount: invested > 0 ? Math.max(1, Math.round(months)) : 0,
+    largest: rows
+      .filter((tx) => tx.amount > 0)
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 40)
+      .map(({ id, date, merchant, merchantKey, amount, category, cardLabel }) => ({ id, date, merchant, merchantKey, amount, category, cardLabel })),
+    incomeSources: [...sources].map(([name, s]) => ({ key: key(name), name, ...s })).sort((a, b) => b.total - a.total),
+    investments: empty
+      ? null
+      : {
+          currency: 'CAD',
+          start: { date: from, value: start },
+          end: { date: to, value: round2(start + bought - sold + prices) },
+          change: round2(bought - sold + prices),
+          bought,
+          sold,
+          income: round2(38 * months),
+          priceChange: known ? prices : null,
+          cashChange: 0,
+          unknownSources: known ? [] : ['Lakeside Brokerage'],
+          missingRates: [],
+        },
+    missingStatements: empty ? [] : holesIn(from, to),
+    compareComplete: empty || !compareFrom || !compareTo || holesIn(compareFrom, compareTo).length === 0,
+  };
 }
 
 /** GET /spending/monthly: a total per month and category, from the same purchases as the period. */

@@ -12,6 +12,7 @@ import {
   makeFlag,
   makePeriod,
   makeRecurring,
+  makeReview,
 } from '@/features/spending/periodTestFixtures';
 import { makeTransactions } from '@/features/spending/transactionTestFixtures';
 import { makeSummary } from '@/features/spending/testFixtures';
@@ -34,12 +35,14 @@ const getSpendingPeriod = vi.fn();
 const getRecurring = vi.fn();
 const setCancelPlan = vi.fn();
 const getSpendingMonthly = vi.fn();
+const getSpendingReview = vi.fn();
 vi.mock('@/services/spendingPeriod', () => ({
   isEndpointMissing: (error: unknown) => (error as { status?: number } | null)?.status === 404,
   spendingPeriodService: {
     getSpendingPeriod: (...a: unknown[]) => getSpendingPeriod(...a),
     getRecurring: (...a: unknown[]) => getRecurring(...a),
     getSpendingMonthly: (...a: unknown[]) => getSpendingMonthly(...a),
+    getSpendingReview: (...a: unknown[]) => getSpendingReview(...a),
     setCancelPlan: (...a: unknown[]) => setCancelPlan(...a),
   },
 }));
@@ -92,11 +95,6 @@ async function openTab(name: RegExp) {
   fireEvent.click(await screen.findByRole('radio', { name }));
 }
 
-/** The trend card shows the days by itself when there are no monthly totals. */
-async function showDayByDay() {
-  return screen.findByTestId('daily-chart');
-}
-
 describe('SpendingPage with the period and recurring endpoints', () => {
   beforeEach(() => {
     chartMock.reset();
@@ -107,6 +105,7 @@ describe('SpendingPage with the period and recurring endpoints', () => {
     getSpendingPeriod.mockResolvedValue(makePeriod());
     getRecurring.mockResolvedValue(makeRecurring());
     getSpendingMonthly.mockRejectedValue(notFound());
+    getSpendingReview.mockResolvedValue(makeReview());
     listTransactions.mockResolvedValue(makeTransactions());
     getAttention.mockResolvedValue({ currency: 'CAD', total: 0, items: [] });
     window.localStorage.clear();
@@ -128,7 +127,7 @@ describe('SpendingPage with the period and recurring endpoints', () => {
     renderPage();
     expect(await screen.findByTestId('month-total')).toHaveTextContent('$162.19');
     expect(screen.getByText('Spent so far in December')).toBeInTheDocument();
-    expect(screen.getByTestId('month-delta')).toHaveTextContent('$94 more than Nov 1 – Nov 14');
+    await waitFor(() => expect(screen.getByTestId('month-delta')).toHaveTextContent('$94 more than Nov 1 – Nov 14'));
     expect(screen.getByTestId('income-total')).toHaveTextContent('$3,000.00');
     expect(screen.getByTestId('left-over')).toHaveTextContent('$2,837.81');
     // Freshness stays.
@@ -145,20 +144,66 @@ describe('SpendingPage with the period and recurring endpoints', () => {
     expect(dining).toHaveTextContent('nothing in November');
     expect(screen.getByTestId('category-row-groceries')).toHaveTextContent('$10 more than November');
     expect(screen.getByTestId('category-row-subscriptions')).toHaveTextContent('same as November');
-    expect(screen.getByTestId('category-ring')).toBeInTheDocument();
+    // One bar per day; the subscription repeats, so it isn't drawn and the page says so.
+    const chart = screen.getByRole('group', { name: 'Spending by day' });
+    expect(within(chart).getAllByRole('button')).toHaveLength(14);
+    expect(screen.getByTestId('trend-note')).toHaveTextContent("payments that repeat ($18) aren't drawn here");
+  });
 
-    // One mark per day, with the previous period beside it, in the chart's table for screen readers.
-    const chart = await showDayByDay();
-    const table = within(chart).getByRole('table', { name: 'Spending by day' });
-    expect(table.querySelectorAll('tbody tr')).toHaveLength(14);
-    expect(table.querySelector('[data-row="2026-12-10"]')).toHaveTextContent('Dec 10, 2026$84.20$0.002 purchases');
-    // Until a bar is pointed at, the read-out carries the whole range.
-    const readout = within(chart).getByTestId('chart-readout');
-    expect(readout).toHaveTextContent('Dec 1 – Dec 14, 2026');
-    expect(readout).toHaveTextContent('December$162.19');
-    expect(readout).toHaveTextContent('November$67.99');
-    expect(readout).toHaveTextContent('$94.20 more');
-    expect(readout).toHaveTextContent('5 purchases');
+  it('shows earned, spent and saved, and where the income went', async () => {
+    renderPage();
+    const split = await screen.findByTestId('income-split');
+    await waitFor(() => expect(split).toHaveTextContent('Invested $500'));
+    expect(split).toHaveTextContent('Kept in your accounts $2,338');
+    expect(screen.getByTestId('left-over')).toHaveTextContent('$2,837.81');
+    expect(screen.getByTestId('saved-note')).toHaveTextContent('95% of what you earned');
+    expect(screen.getByTestId('month-delta')).toHaveTextContent('$94 more than Nov 1 – Nov 14');
+    expect(getSpendingReview).toHaveBeenLastCalledWith(
+      expect.objectContaining({ from: '2026-12-01', to: '2026-12-14' }),
+      { from: '2026-11-01', to: '2026-11-14' },
+      expect.anything(),
+      [],
+    );
+    expect(screen.getByTestId('income-sources')).toHaveTextContent('Example Payroll');
+    expect(screen.getByTestId('investments-steps')).toHaveTextContent('Prices');
+  });
+
+  it('asks for a missing statement, and compares nothing while it is missing', async () => {
+    getSpendingReview.mockResolvedValue(
+      makeReview({
+        missingStatements: [{ accountId: 'ba_2', label: 'Sample Card ••2222', kind: 'gap', from: '2026-12-02', to: '2026-12-09' }],
+      }),
+    );
+    renderPage();
+    const ask = await screen.findByTestId('needs-answer');
+    expect(ask).toHaveTextContent('Sample Card ••2222 has no statement for Dec 2 – Dec 9, 2026');
+    expect(within(ask).getByRole('link', { name: /Upload statements/ })).toHaveAttribute('href', '/connections');
+    expect(screen.getByTestId('month-delta')).toHaveTextContent('At least this much');
+    expect(screen.queryAllByTestId('category-delta')).toHaveLength(0);
+    // The days without a statement are marked on the chart.
+    expect(within(screen.getByRole('group', { name: 'Spending by day' })).getAllByRole('button', { name: /incomplete/ })).toHaveLength(8);
+  });
+
+  it('works without the review: an older backend shows no invested part and no investments', async () => {
+    getSpendingReview.mockRejectedValue(notFound());
+    renderPage();
+    const split = await screen.findByTestId('income-split');
+    expect(split).toHaveTextContent('Not spent');
+    expect(split).not.toHaveTextContent('Invested');
+    expect(screen.queryByTestId('investments-card')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('month-delta')).toHaveTextContent('$94 more'));
+  });
+
+  it('lists merchants and single purchases; those that repeat are not single purchases', async () => {
+    renderPage();
+    const card = await screen.findByTestId('top-spending');
+    fireEvent.click(within(card).getByRole('radio', { name: 'Biggest purchases' }));
+    const list = within(card).getByRole('list', { name: 'Biggest purchases' });
+    await waitFor(() => expect(list).toHaveTextContent('Example Grocer'));
+    expect(list).not.toHaveTextContent('Example Stream');
+    fireEvent.click(within(card).getByRole('radio', { name: 'Merchants' }));
+    fireEvent.click(within(card).getByRole('button', { name: /Example Cafe/ }));
+    await waitFor(() => expect(listTransactions.mock.lastCall?.[0]).toMatchObject({ merchant: 'EXAMPLE CAFE', from: '2026-12-01' }));
   });
 
   it('hides a series marked "Not a subscription" from the list, its totals and the insights, and brings it back', async () => {
@@ -220,7 +265,7 @@ describe('SpendingPage with the period and recurring endpoints', () => {
     expect(getSpendingPeriod).toHaveBeenLastCalledWith({ preset: 'last_month' }, expect.any(String), expect.anything(), []);
     expect(screen.getByTestId('month-total')).toHaveTextContent('$900.00');
     // A previous period the history only partly covers is not shown as a rise.
-    expect(screen.getByTestId('month-delta')).toHaveTextContent('no fair comparison yet');
+    await waitFor(() => expect(screen.getByTestId('month-delta')).toHaveTextContent('too short for a fair comparison'));
   });
 
   it('shows insight cards from the flags; the action filters the list to those charges', async () => {
@@ -284,8 +329,7 @@ describe('SpendingPage with the period and recurring endpoints', () => {
     expect(section).toHaveTextContent('Example Cafe: $•••• charged twice');
     expect(section.textContent).not.toMatch(/\$\s?\d/);
     expect(screen.getByTestId('month-total')).toHaveTextContent('$••••');
-    await showDayByDay();
-    for (const id of ['month-delta', 'income-total', 'left-over', 'category-row-dining', 'category-ring', 'latest', 'coming-up', 'daily-chart']) {
+    for (const id of ['month-delta', 'income-total', 'left-over', 'category-row-dining', 'top-spending', 'spending-trend', 'income-split', 'income-sources', 'investments-card', 'latest', 'coming-up']) {
       expect(screen.getByTestId(id).textContent, id).not.toMatch(/\$\s?\d/);
     }
     await openTab(/Recurring/);

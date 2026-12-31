@@ -48,6 +48,7 @@ import {
   spendingMonthlyFixture,
   spendingPeriodFixture,
   spendingRecurringFixture,
+  spendingReviewFixture,
 } from '@/dev/fixtures/spendingPeriod';
 
 export const FIXTURES: readonly FixtureRoute[] = [
@@ -79,6 +80,7 @@ export const FIXTURES: readonly FixtureRoute[] = [
   get('/spending/capture-tokens', captureTokensFixture),
   get('/spending/capture/review', captureReviewFixture),
   get('/spending/period', spendingPeriodFixture),
+  get('/spending/review', spendingReviewFixture),
   get('/spending/transactions', transactionsFixture),
   put('/spending/transactions', setCountsAsFixture),
   get('/spending/monthly', spendingMonthlyFixture),

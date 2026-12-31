@@ -109,7 +109,64 @@ export interface SpendingPeriod {
   transactionsTruncated: boolean;
   moneyIn: PeriodMoneyInRow[];
   otherCurrencies: { currency: string; spend: number; previousSpend: number | null; moneyIn: number }[];
+  /** What `totals` includes that was converted at its own day's rate. Absent on an older backend. */
+  converted?: { currency: string; spend: number; spendConverted: number; moneyIn: number; moneyInConverted: number }[];
   customCategories: CustomCategoryLabel[];
+}
+
+/** Days of the range that no statement of an account covers. */
+export interface StatementHole {
+  accountId: string;
+  label: string;
+  /** 'gap' between two statements, 'before_first', 'after_last'. */
+  kind: string;
+  from: string;
+  to: string;
+}
+
+export interface InvestmentReview {
+  currency: string;
+  start: { date: string; value: number } | null;
+  end: { date: string; value: number } | null;
+  change: number | null;
+  bought: number;
+  sold: number;
+  /** Dividends and interest. */
+  income: number;
+  /** Prices and exchange rates; null when it can't be told apart from trades. */
+  priceChange: number | null;
+  /** Change of the cash held at brokers. */
+  cashChange: number;
+  /** Holdings whose past trades or prices aren't known. */
+  unknownSources: string[];
+  missingRates: string[];
+}
+
+export interface LargestPurchase {
+  id: string;
+  date: string;
+  merchant: string;
+  merchantKey: string;
+  amount: number;
+  original?: { amount: number; currency: string };
+  category: string;
+  cardLabel: string;
+}
+
+/** `GET /spending/review`: what the Overview shows beside the period. */
+export interface SpendingReview {
+  from: string;
+  to: string;
+  currency: string;
+  invested: number;
+  investedCount: number;
+  /** Largest first. */
+  largest: LargestPurchase[];
+  /** Largest first; adds up to the income of the period. */
+  incomeSources: { key: string; name: string; total: number; count: number }[];
+  investments: InvestmentReview | null;
+  missingStatements: StatementHole[];
+  compareComplete: boolean;
 }
 
 /** 'weekly' | 'monthly' | 'quarterly' | 'yearly' today. */

@@ -22,7 +22,6 @@ import type {
 import { ApiError } from '@/lib/api/errors';
 import { createDataColorScale } from '@/design/dataColors';
 import { useAmountsHidden } from '@/contexts/useAmountsHidden';
-import { CategoryBreakdown } from '@/features/spending/CategoryBreakdown';
 import { CategoryDetail } from '@/features/spending/CategoryDetail';
 import { ComingUp } from '@/features/spending/ComingUp';
 import { Segmented } from '@/design/Segmented';
@@ -49,12 +48,16 @@ import {
   viewFromPeriod,
   viewFromSummary,
 } from '@/features/spending/spendingView';
-import { useRecurring, useSpendingMonthly, useSpendingPeriod } from '@/features/spending/useSpendingPeriod';
+import { useRecurring, useSpendingMonthly, useSpendingPeriod, useSpendingReview } from '@/features/spending/useSpendingPeriod';
 import { AccountFilter, AccountsLeftOut } from '@/features/spending/AccountFilter';
 import { useExcludedAccounts } from '@/features/spending/useExcludedAccounts';
 import { NeedsAnswer } from '@/features/spending/NeedsAnswer';
 import { PeriodPicker } from '@/features/spending/PeriodPicker';
-import { SpendingFigures } from '@/features/spending/SpendingFigures';
+import { IncomeSources } from '@/features/spending/IncomeSources';
+import { InvestmentsCard } from '@/features/spending/InvestmentsCard';
+import { OverviewFigures } from '@/features/spending/OverviewFigures';
+import { lateStatements } from '@/features/spending/overviewMath';
+import { TopSpending } from '@/features/spending/TopSpending';
 import { SpendingTrend } from '@/features/spending/SpendingTrend';
 import type { Attention, CountsAsRequest } from '@/features/spending/transactionContract';
 import { TransactionDetails, type TransactionActions } from '@/features/spending/TransactionDetails';
@@ -387,11 +390,16 @@ export default function SpendingPage() {
     version,
   );
 
+  const previousRange = view?.previous && view.previous.coverage !== 'none' ? view.previous : null;
+  const review = useSpendingReview(tab === 'overview' ? range : null, previousRange, excluded, version);
+
   // Series marked "Not a subscription" (saved with the dismissed insights) leave the list, its totals and the insights.
   const shownRecurring = useMemo(
     () => (recurring.data ? withoutHiddenSeries(recurring.data, preferences.dismissed) : null),
     [recurring.data, preferences.dismissed],
   );
+  /** Merchants whose charges repeat (rent, bills, subscriptions). */
+  const regularKeys = useMemo(() => new Set((shownRecurring?.data.recurring ?? []).map((s) => s.merchantKey)), [shownRecurring]);
   const seriesById = new Map((shownRecurring?.data.recurring ?? []).map((s) => [s.id, s]));
   const ruleInsights = shownRecurring
     ? flagsToInsights(shownRecurring.data.flags, { actions: flagActions, seriesById, categoryLabel: visuals.label })
@@ -576,29 +584,46 @@ export default function SpendingPage() {
 
             {tab === 'overview' ? (
               <>
-                <SpendingFigures view={view} onOpen={(type) => openTransactions({ type })} />
+                <OverviewFigures
+                  view={view}
+                  review={review.data}
+                  reviewLoading={review.loading}
+                  someHidden={excluded.length > 0}
+                  onOpen={(type) => openTransactions({ type })}
+                />
                 <NeedsAnswer
                   items={questions}
                   matches={suggested}
                   brokenSources={sourcesNeedingAttention(summary.sources)}
+                  missingStatements={lateStatements(review.data?.missingStatements ?? [])}
                   onCount={handleCount}
                   onMatch={handleDecideMatch}
                   onOpen={(id) => openTransactions({ only: { ids: [id], label: 'Needs your answer' }, allDates: true }, id)}
                 />
+                <SpendingTrend
+                  key={`${view.daily[0]?.date ?? ''}:${view.daily.length}`}
+                  view={view}
+                  review={review.data}
+                  regularKeys={regularKeys}
+                  categoryLabel={visuals.label}
+                />
                 <div className="grid min-w-0 gap-5 lg:grid-cols-2 lg:items-start">
-                  <SectionCard title="Where it went" note={view.byCategory.length > 0 ? 'Pick one to see its transactions' : undefined}>
-                    <CategoryBreakdown
-                      items={view.byCategory}
-                      currency={view.currency}
-                      visuals={visuals}
-                      compareLabel={view.compareLabel}
-                      selected={null}
-                      onSelect={(category) => openTransactions({ category })}
-                      limit={6}
-                    />
-                  </SectionCard>
+                  <TopSpending
+                    view={view}
+                    review={review.data}
+                    regularKeys={regularKeys}
+                    visuals={visuals}
+                    onCategory={(category) => openTransactions({ category })}
+                    onMerchant={(key, label) => openTransactions({ merchant: { key, label } })}
+                    onPurchase={(id, label) => openTransactions({ only: { ids: [id], label } }, id)}
+                  />
                   <div className="flex min-w-0 flex-col gap-5">
-                    <SpendingTrend view={view} monthly={monthly.data} visuals={visuals} />
+                    {review.data ? (
+                      <IncomeSources review={review.data} onOpen={(key, label) => openTransactions({ type: 'income', merchant: { key, label } })} />
+                    ) : null}
+                    {review.data?.investments ? (
+                      <InvestmentsCard data={review.data.investments} from={review.data.from} someHidden={excluded.length > 0} />
+                    ) : null}
                     {shownRecurring ? (
                       <ComingUp upcoming={shownRecurring.data.upcoming} currency={view.currency} onSeeRecurring={() => setTab('recurring')} />
                     ) : null}

@@ -4,6 +4,8 @@ import { AppIcon } from '@/design/Icons';
 import type { MatchDecision, SpendingMatch, SpendingSource } from '@/features/spending/contract';
 import { countChoices } from '@/features/spending/countsAs';
 import { displayMerchant, formatMoney, formatShortDate } from '@/features/spending/format';
+import type { StatementHole } from '@/features/spending/periodContract';
+import { formatRange } from '@/features/spending/spendingView';
 import type { AttentionItem, CountsAsRequest } from '@/features/spending/transactionContract';
 
 const FIRST = 3;
@@ -44,6 +46,8 @@ interface NeedsAnswerProps {
   matches: readonly SpendingMatch[];
   /** Accounts that stopped updating. */
   brokenSources: readonly SpendingSource[];
+  /** Statements missing in the dates on screen. */
+  missingStatements?: readonly StatementHole[];
   onCount: (request: CountsAsRequest) => Promise<void>;
   onMatch: (match: SpendingMatch, decision: MatchDecision) => Promise<void>;
   onOpen: (transactionId: string) => void;
@@ -53,11 +57,11 @@ interface NeedsAnswerProps {
  * The one place for what needs the user: only things whose answer changes a
  * figure. Gone when there is nothing to ask.
  */
-export function NeedsAnswer({ items, matches, brokenSources, onCount, onMatch, onOpen }: NeedsAnswerProps) {
+export function NeedsAnswer({ items, matches, brokenSources, missingStatements = [], onCount, onMatch, onOpen }: NeedsAnswerProps) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [limit, setLimit] = useState(FIRST);
-  const total = items.length + matches.length + brokenSources.length;
+  const total = items.length + matches.length + brokenSources.length + missingStatements.length;
   if (total === 0) return null;
 
   const save = async (work: () => Promise<void>) => {
@@ -99,6 +103,23 @@ export function NeedsAnswer({ items, matches, brokenSources, onCount, onMatch, o
         </Link>
       ),
     })),
+    ...missingStatements.map((hole) => {
+      const title = `${hole.label} has no statement for ${formatRange(hole.from, hole.to)}`;
+      return {
+        key: `statement|${hole.accountId}|${hole.from}`,
+        title,
+        why: 'Its transactions in those days are missing, so what you spent and earned can be higher.',
+        actions: (
+          <Link
+            to="/connections"
+            aria-label={`Upload statements: ${title}`}
+            className="inline-flex min-h-10 items-center rounded-cp border border-cp-border px-3 text-[13px] font-medium text-cp-text hover:border-cp-accent hover:text-cp-accent"
+          >
+            Upload statements
+          </Link>
+        ),
+      };
+    }),
     ...items.map((item) => {
       const title = titleOf(item);
       return {

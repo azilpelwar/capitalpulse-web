@@ -13,6 +13,8 @@ export interface BarDatum {
   value: number;
   /** Comparison value for the same slot (last month, last year). */
   compare?: number | null;
+  /** Data is missing in this slot: the bar is striped and says so. */
+  partial?: boolean;
 }
 
 interface BarChartProps {
@@ -36,6 +38,9 @@ interface BarChartProps {
   width?: number;
   className?: string;
 }
+
+/** Stripes for a bar whose data is incomplete. */
+const stripes = (color: string) => `repeating-linear-gradient(135deg, ${color} 0 3px, transparent 3px 6px)`;
 
 const COMPARE_COLOR = 'var(--cp-data-other)';
 
@@ -102,6 +107,12 @@ export function BarChart({
               {compareLabel}
             </span>
           )}
+          {seriesLabel && data.some((d) => d.partial) && (
+            <span className="inline-flex items-center gap-1.5">
+              <i aria-hidden="true" className="h-2 w-2 rounded-sm" style={{ background: stripes(color) }} />
+              {seriesLabel}, incomplete
+            </span>
+          )}
         </div>
       )}
 
@@ -138,7 +149,7 @@ export function BarChart({
             ))}
             <div className={`absolute inset-0 flex items-stretch ${data.length > 16 ? 'gap-px' : 'gap-1'}`}>
               {data.map((d) => {
-                const title = d.title ?? d.label;
+                const title = `${d.title ?? d.label}${d.partial ? ' (incomplete)' : ''}`;
                 const parts = [`${title}: ${formatValue(clamp(d.value))}`];
                 if (d.compare != null) {
                   parts.push(`${compareLabel ?? 'Comparison'}: ${formatValue(clamp(d.compare))}`);
@@ -171,7 +182,7 @@ export function BarChart({
                     <span
                       data-series="value"
                       className="min-w-0 flex-1 rounded-t-sm"
-                      style={{ ...barSize(d.value), background: color, maxWidth: hasCompare ? 14 : 28 }}
+                      style={{ ...barSize(d.value), background: d.partial ? stripes(color) : color, maxWidth: hasCompare ? 14 : 28 }}
                     />
                   </button>
                 );
@@ -189,7 +200,7 @@ export function BarChart({
                     : { right: `${((data.length - activeIndex) / data.length) * 100}%`, marginRight: 4 }
                 }
               >
-                <div className="font-medium">{active.title ?? active.label}</div>
+                <div className="font-medium">{active.title ?? active.label}{active.partial ? ' (incomplete)' : ''}</div>
                 <div className="mt-0.5 text-cp-muted">
                   {seriesLabel ? `${seriesLabel}: ` : ''}
                   <span className="text-cp-text">{formatValue(clamp(active.value))}</span>

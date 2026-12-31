@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { browserTimeZone } from '@/features/spending/format';
-import type { PeriodSelection, RecurringResponse, SpendingMonthly, SpendingPeriod } from '@/features/spending/periodContract';
+import type { PeriodSelection, DateRange, RecurringResponse, SpendingMonthly, SpendingPeriod, SpendingReview } from '@/features/spending/periodContract';
 import { isAbortError } from '@/lib/api/errors';
 import { isEndpointMissing, spendingPeriodService } from '@/services/spendingPeriod';
 
@@ -64,6 +64,46 @@ export function useSpendingPeriod(selection: PeriodSelection, exclude: readonly 
   }, [refetch]);
 
   return { data, loading, error, missing, refetch };
+}
+
+type Dates = Pick<DateRange, 'from' | 'to'>;
+
+/**
+ * `GET /spending/review` for the range on screen. `data` is null while it
+ * loads and when it fails or is not deployed: the page then shows its figures
+ * without the parts that need it. `version` goes up when something was saved.
+ */
+export function useSpendingReview(
+  range: Dates | null,
+  compare: Dates | null,
+  exclude: readonly string[] = NONE,
+  version = 0,
+): { data: SpendingReview | null; loading: boolean } {
+  const [answer, setAnswer] = useState<{ key: string; data: SpendingReview | null } | null>(null);
+  const [from, to] = [range?.from ?? '', range?.to ?? ''];
+  const [before, beforeTo] = [compare?.from ?? '', compare?.to ?? ''];
+  const key = [from, to, before, beforeTo, ...exclude].join('|');
+  useEffect(() => {
+    if (!from) return undefined;
+    const controller = new AbortController();
+    void (async () => {
+      let data: SpendingReview | null = null;
+      try {
+        data = await spendingPeriodService.getSpendingReview(
+          { from, to },
+          before ? { from: before, to: beforeTo } : null,
+          controller.signal,
+          exclude,
+        );
+      } catch {
+        // Older backend or a failure: the page does without.
+      }
+      if (!controller.signal.aborted) setAnswer({ key, data });
+    })();
+    return () => controller.abort();
+  }, [key, from, to, before, beforeTo, exclude, version]);
+  const current = answer?.key === key;
+  return { data: current ? answer.data : null, loading: from !== '' && !current };
 }
 
 export interface RecurringState {
