@@ -3,30 +3,29 @@ import { makePeriod } from '@/features/spending/periodTestFixtures';
 import {
   bucketDaily,
   bucketPurchaseCounts,
-  cardTotals,
   categoryDaily,
   daysBetween,
   defaultChartUnit,
   displayCategoryLabel,
   formatDayHeading,
   formatRange,
+  monthSelection,
+  selectedMonth,
+  selectionTitle,
+  shiftMonth,
   viewFromPeriod,
   viewFromSummary,
 } from '@/features/spending/spendingView';
 import { makeSummary } from '@/features/spending/testFixtures';
 
 describe('viewFromPeriod', () => {
-  it('carries the totals, the comparison and per-card spend from the purchases', () => {
+  it('carries the totals, the comparison and the money in', () => {
     const view = viewFromPeriod(makePeriod());
     expect(view.mode).toBe('period');
     expect(view.headlineLabel).toBe('Spent so far in December');
     expect(view.spend).toBe(162.19);
     expect(view.previousSpend).toBe(67.99);
     expect(view.compareLabel).toBe('November');
-    expect(view.byCard).toEqual([
-      { cardId: 'ba_1', label: 'Example Bank ••1111', detail: '', total: 102.19, count: 3 },
-      { cardId: 'ba_2', label: 'Sample Card ••2222', detail: '', total: 60, count: 2 },
-    ]);
     expect(view.moneyIn?.total).toBe(3000);
     expect(view.transactionsPartial).toBe(false);
   });
@@ -43,21 +42,29 @@ describe('viewFromPeriod', () => {
     expect(view.previousDaily).toBeNull();
   });
 
-  it('does not split by card from a cut purchase list', () => {
-    const cut = makePeriod({ transactionsTruncated: true, preset: 'last_90_days' });
-    expect(viewFromPeriod(cut, makeSummary()).byCard).toEqual([]);
-    // "This month" can use the summary's month-to-date split instead.
-    const month = makePeriod({ transactionsTruncated: true });
-    expect(viewFromPeriod(month, makeSummary()).byCard.map((c) => c.label)).toEqual([
-      'Example Visa ••0000',
-      'Sample Mastercard ••1111',
-    ]);
-  });
-
   it('names custom ranges by their dates', () => {
     const view = viewFromPeriod(makePeriod({ preset: 'custom' }));
     expect(view.headlineLabel).toBe('Spent, Dec 1 – Dec 14, 2026');
     expect(view.compareLabel).toBe('Nov 1 – Nov 14');
+  });
+});
+
+describe('months', () => {
+  const today = '2026-12-14';
+
+  it('asks for a month by its preset where there is one, and by its dates otherwise', () => {
+    expect(monthSelection('2026-12', today)).toEqual({ preset: 'this_month' });
+    expect(monthSelection('2026-11', today)).toEqual({ preset: 'last_month' });
+    expect(monthSelection('2028-02', '2028-06-01')).toEqual({ preset: 'custom', from: '2028-02-01', to: '2028-02-29' });
+    expect(shiftMonth('2027-01', -1)).toBe('2026-12');
+  });
+
+  it('reads a selection back as a month, and names every range', () => {
+    for (const month of ['2026-12', '2026-11', '2026-02']) expect(selectedMonth(monthSelection(month, today), today)).toBe(month);
+    expect(selectedMonth({ preset: 'custom', from: '2026-02-01', to: '2026-02-27' }, today)).toBeNull();
+    expect(selectionTitle({ preset: 'last_month' }, today)).toBe('November 2026');
+    expect(selectionTitle({ preset: 'last_90_days' }, today)).toBe('Last 90 days');
+    expect(selectionTitle({ preset: 'custom', from: '2026-02-03', to: '2026-02-05' }, today)).toBe('Feb 3 – Feb 5, 2026');
   });
 });
 
@@ -69,11 +76,9 @@ describe('viewFromSummary', () => {
     expect(view.spend).toBe(1234.56);
     expect(view.previousSpend).toBe(1000);
     expect(view.byCategory[0]).toEqual({ category: 'groceries', total: 500, count: 10, previousTotal: null });
-    expect(view.byMerchant).toEqual([]);
     expect(view.transactions).toHaveLength(6);
     expect(view.transactions[0]?.merchantKey).toBe('EXAMPLE GROCER');
     expect(view.transactionsPartial).toBe(true);
-    expect(view.today).toEqual({ total: 42.5, count: 2 });
     expect(view.otherCurrencies).toEqual([{ currency: 'USD', spend: 45 }]);
   });
 });
@@ -119,10 +124,6 @@ describe('helpers', () => {
     const days = categoryDaily(period.daily, period.transactions, 'groceries');
     expect(days.find((d) => d.date === '2026-12-05')?.total).toBe(60);
     expect(days.filter((d) => d.total !== 0)).toHaveLength(1);
-  });
-
-  it('totals per card, largest first', () => {
-    expect(cardTotals(makePeriod().transactions).map((c) => c.total)).toEqual([102.19, 60]);
   });
 
   it('labels built-in, custom and unknown categories', () => {

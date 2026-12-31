@@ -191,7 +191,7 @@ export interface SpendingSyncResponse {
 export const WIDGET_TOKEN_HEADER = 'X-Widget-Token';
 
 /** Whether money to or from a payee counts as spending or income. */
-export type TreatAs = 'count' | 'leave_out' | 'refund';
+export type TreatAs = 'count' | 'leave_out' | 'refund' | 'investment';
 
 /** Payee name that stands for every payment to a person. */
 export const ALL_PEOPLE = '*';

@@ -227,6 +227,8 @@ export interface SpendingMonthly {
   /** How many finished months the averages cover. 0: every average is null. */
   averagedMonths: number;
   totals: number[];
+  /** Money in per month, same order as `months`. Absent on an older backend. */
+  income?: number[];
   monthlyAverage: number | null;
   categories: {
     category: string;

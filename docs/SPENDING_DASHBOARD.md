@@ -77,15 +77,22 @@ types in `src/features/spending/periodContract.ts`, client in `src/services/spen
   `savings`, and lists it in `hidden` (which feeds "Show again"); the page asks for the response again
   after hiding or restoring. `withoutHiddenSeries` still does the same filtering in the web app, for the
   moment before that response and for a backend without `hidden`.
-- Banks and card issuers show their logo (`Logo`, initial as the fallback) in "By card and account", on
-  the data-sources line and on each purchase row. The logo comes from the connections catalog through
-  `useInstitutionLogos` (`features/connections`), which matches a card label such as `Name ••1234` or a
-  longer legal name to the catalog's name or aliases. Merchant logos only come from a `logoUrl` in the
-  response; no outside logo service is called.
-- "Day by day" and the running total under the headline are `TimeBarChart` (Lightweight Charts): the
-  read-out above each plot follows the mouse, a tap or drag, or the arrow keys. Purchases per bar are
-  counted from the purchase list, so they are left out when the list was cut (`transactionsTruncated`).
-- The purchase rows are still `RecentTransactions` (category editing lives there). `PurchasesFrame`
-  adds search, the category filter and paging around it; day headings and the category marker come
-  from `PurchaseRowParts.tsx` through context, so the row list is unchanged outside the page.
+- Three tabs: **Overview** (figures, "Needs your answer", trend, categories, latest), **Transactions**
+  (every transaction, how it counts, search and filters, the rules) and **Recurring**.
+- `GET /spending/transactions` feeds the list, the latest ones and, with `view=attention`, the questions
+  (types in `transactionContract.ts`, client in `src/services/spendingTransactions.ts`). `PUT` on the same
+  path saves how one transaction, or everything with its name, counts; the page then reloads its figures.
+  The words for each kind and reason are in `countsAs.ts`; an unknown reason gets the general sentence.
+- "Needs your answer" (`NeedsAnswer.tsx`) holds only what changes a figure: unsure transactions,
+  suggested matches and sources that need a reconnect. It is not on the page when there is nothing to ask.
+- A search covers every date. `transactionFilters.ts` turns the filters into the request and reads a link:
+  `/spending?tab=transactions&from=&to=&type=&category=&merchant=`.
+- The account list (`AccountFilter.tsx`) only changes what this page shows. The hidden accounts' ids are kept in this
+  browser (`useExcludedAccounts.ts`) and sent as `exclude` with each request of the page; nothing is saved
+  on the backend. While accounts are hidden the AI wording of the insights is not asked for, because it is kept for
+  the whole picture.
+- Bank logos come from the connections catalog through `useInstitutionLogos` (`features/connections`).
+  Merchant logos only come from a `logoUrl` in the response; no outside logo service is called.
+- The trend shows months or days. Days are `TimeBarChart` (Lightweight Charts): the read-out follows the
+  mouse, a tap or drag, or the arrow keys.
 - Preview: `/dev/app/spending`, `?scenario=legacy` (endpoints answer 404), `?scenario=empty`.

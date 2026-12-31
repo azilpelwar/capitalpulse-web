@@ -4,6 +4,9 @@ import type { PeriodSelection, RecurringResponse, SpendingMonthly, SpendingPerio
 import { isAbortError } from '@/lib/api/errors';
 import { isEndpointMissing, spendingPeriodService } from '@/services/spendingPeriod';
 
+/** No account left out (one value, so the hooks don't ask again on every render). */
+const NONE: readonly string[] = [];
+
 export interface SpendingPeriodState {
   /** Last good answer; kept while another range loads. */
   data: SpendingPeriod | null;
@@ -16,7 +19,7 @@ export interface SpendingPeriodState {
 }
 
 /** `GET /spending/period` for the chosen range, in the browser's time zone. */
-export function useSpendingPeriod(selection: PeriodSelection): SpendingPeriodState {
+export function useSpendingPeriod(selection: PeriodSelection, exclude: readonly string[] = NONE): SpendingPeriodState {
   const [data, setData] = useState<SpendingPeriod | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +36,7 @@ export function useSpendingPeriod(selection: PeriodSelection): SpendingPeriodSta
     setLoading(true);
     try {
       const wanted: PeriodSelection = preset === 'custom' ? { preset, from, to } : { preset };
-      const next = await spendingPeriodService.getSpendingPeriod(wanted, browserTimeZone(), controller.signal);
+      const next = await spendingPeriodService.getSpendingPeriod(wanted, browserTimeZone(), controller.signal, exclude);
       if (controller.signal.aborted) return;
       setData(next);
       setError(null);
@@ -49,7 +52,7 @@ export function useSpendingPeriod(selection: PeriodSelection): SpendingPeriodSta
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [preset, from, to]);
+  }, [preset, from, to, exclude]);
 
   useEffect(() => {
     // Yield once so no setState runs synchronously in the effect body (same as useSpendingSummary).
@@ -75,7 +78,7 @@ export interface RecurringState {
 }
 
 /** `GET /spending/recurring`: recurring series, what is due soon, insight flags, savings. */
-export function useRecurring(): RecurringState {
+export function useRecurring(exclude: readonly string[] = NONE): RecurringState {
   const [data, setData] = useState<RecurringResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -87,7 +90,7 @@ export function useRecurring(): RecurringState {
     const controller = new AbortController();
     controllerRef.current = controller;
     try {
-      const next = await spendingPeriodService.getRecurring(browserTimeZone(), controller.signal);
+      const next = await spendingPeriodService.getRecurring(browserTimeZone(), controller.signal, exclude);
       if (controller.signal.aborted) return;
       setData(next);
       setError(null);
@@ -99,7 +102,7 @@ export function useRecurring(): RecurringState {
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, []);
+  }, [exclude]);
 
   useEffect(() => {
     void (async () => {
@@ -117,24 +120,26 @@ export function useRecurring(): RecurringState {
 }
 
 /**
- * `GET /spending/monthly`, asked for once and only when something needs it
- * (a category is opened). Null while loading, and when the endpoint is not
- * there or fails: the month-by-month part is then simply left out.
+ * `GET /spending/monthly`. Null while loading, and when the endpoint is not
+ * there or fails: the month-by-month parts are then simply left out.
  */
-export function useSpendingMonthly(enabled: boolean): SpendingMonthly | null {
+export function useSpendingMonthly(exclude: readonly string[] = NONE): { data: SpendingMonthly | null; refetch: () => Promise<void> } {
   const [data, setData] = useState<SpendingMonthly | null>(null);
-  const asked = useRef(false);
+  const refetch = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const next = await spendingPeriodService.getSpendingMonthly(browserTimeZone(), 12, signal, exclude);
+      if (!signal?.aborted) setData(next);
+    } catch {
+      // Keep what is on screen.
+    }
+  }, [exclude]);
   useEffect(() => {
-    if (!enabled || asked.current) return;
-    asked.current = true;
     const controller = new AbortController();
-    spendingPeriodService
-      .getSpendingMonthly(browserTimeZone(), 12, controller.signal)
-      .then((next) => {
-        if (!controller.signal.aborted) setData(next);
-      })
-      .catch(() => undefined);
-    // Not aborted on cleanup: the answer is kept for the next time a category is opened.
-  }, [enabled]);
-  return data;
+    void (async () => {
+      await Promise.resolve();
+      await refetch(controller.signal);
+    })();
+    return () => controller.abort();
+  }, [refetch]);
+  return { data, refetch: () => refetch() };
 }
