@@ -49,11 +49,13 @@ export function OverviewFigures({ view, review, reviewLoading, someHidden, onOpe
     ? 'At least this much: statements are missing'
     : blocked === 'statements'
       ? 'Not compared: statements are missing before these dates'
-      : blocked === 'history'
-        ? view.previous?.coverage === 'partial'
-          ? 'Your history is too short for a fair comparison'
-          : 'Nothing earlier to compare with yet'
-        : 'Refunds already taken off';
+      : blocked === 'rates'
+        ? 'Not compared: some amounts have no exchange rate'
+        : blocked === 'history'
+          ? view.previous?.coverage === 'partial'
+            ? 'Your history is too short for a fair comparison'
+            : 'Nothing earlier to compare with yet'
+          : 'Refunds already taken off';
 
   const figures = [
     {

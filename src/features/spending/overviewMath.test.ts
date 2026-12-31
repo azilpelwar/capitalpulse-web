@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTrend, defaultTrendUnit, lateStatements, otherHoles, percent, percents, splitIncome, trendUnits } from '@/features/spending/overviewMath';
+import { buildTrend, defaultTrendUnit, lateStatements, noComparison, otherHoles, percent, percents, splitIncome, trendUnits } from '@/features/spending/overviewMath';
 import type { StatementHole } from '@/features/spending/periodContract';
 import { makePeriod } from '@/features/spending/periodTestFixtures';
 import { lastYearSelection, viewFromPeriod, wholeYear } from '@/features/spending/spendingView';
@@ -63,6 +63,15 @@ describe('overviewMath', () => {
     expect(weeks.bars.every((b) => b.compare === null)).toBe(true);
     expect(weeks.bars.filter((b) => b.whole).length).toBeLessThan(weeks.bars.length);
     expect(weeks.typical?.spent).toBe(70);
+  });
+
+  it.each([
+    ['this range', { spend: 5, previousSpend: 0, moneyIn: 0, previousMoneyIn: 0 }],
+    ['the range before', { spend: 0, previousSpend: 5, moneyIn: 0, previousMoneyIn: 0 }],
+    ['income of the range before', { spend: 0, previousSpend: 0, moneyIn: 0, previousMoneyIn: 5 }],
+  ])('compares nothing when an amount of %s has no exchange rate', (_, amounts) => {
+    expect(noComparison(viewFromPeriod(makePeriod({ otherCurrencies: [] })), null)).toBeNull();
+    expect(noComparison(viewFromPeriod(makePeriod({ otherCurrencies: [{ currency: 'INR', ...amounts }] })), null)).toBe('rates');
   });
 
   it('names a calendar year by its number', () => {

@@ -31,6 +31,7 @@ function renderDetail(props: Partial<Parameters<typeof CategoryDetail>[0]> = {})
       periodSpend={162.19}
       periodLabel="Spent so far in December"
       transactions={makePeriod().transactions}
+      merchants={null}
       monthly={monthly}
       merchantKey={null}
       onMerchant={onMerchant}
@@ -55,6 +56,14 @@ describe('CategoryDetail', () => {
     expect(months[1]).toHaveTextContent('October 2026: $0');
     expect(months[3]).toHaveTextContent('December 2026: $84 so far');
     expect(screen.getByTestId('category-average-line')).toBeInTheDocument();
+  });
+
+  it('says what is inside from every purchase when the server sends it', () => {
+    const row = (category: string, merchant: string, total: number) => ({ category, merchantKey: merchant.toUpperCase(), merchant, total, count: 1 });
+    renderDetail({ transactions: [], merchants: [row('dining', 'Example Bistro', 900), row('bills', 'Example Power', 50)] });
+    const inside = within(screen.getByRole('group', { name: 'Inside Dining' }));
+    expect(inside.getByRole('button', { name: /Example Bistro/ })).toHaveTextContent('$900');
+    expect(inside.queryByText('Example Power')).not.toBeInTheDocument();
   });
 
   it('lists what is inside the category and narrows to a merchant', () => {

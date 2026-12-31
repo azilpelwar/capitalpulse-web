@@ -42,6 +42,8 @@ function titleOf(item: AttentionItem): string {
 interface NeedsAnswerProps {
   /** Transactions whose answer changes a total. */
   items: readonly AttentionItem[];
+  /** Questions there are beyond `items`. */
+  moreItems?: number;
   /** Pairs that fit, but not surely. */
   matches: readonly SpendingMatch[];
   /** Accounts that stopped updating. */
@@ -57,11 +59,11 @@ interface NeedsAnswerProps {
  * The one place for what needs the user: only things whose answer changes a
  * figure. Gone when there is nothing to ask.
  */
-export function NeedsAnswer({ items, matches, brokenSources, missingStatements = [], onCount, onMatch, onOpen }: NeedsAnswerProps) {
+export function NeedsAnswer({ items, moreItems = 0, matches, brokenSources, missingStatements = [], onCount, onMatch, onOpen }: NeedsAnswerProps) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [limit, setLimit] = useState(FIRST);
-  const total = items.length + matches.length + brokenSources.length + missingStatements.length;
+  const total = items.length + moreItems + matches.length + brokenSources.length + missingStatements.length;
   if (total === 0) return null;
 
   const save = async (work: () => Promise<void>) => {

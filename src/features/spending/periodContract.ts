@@ -107,8 +107,11 @@ export interface SpendingPeriod {
   /** Newest first, at most 2000. */
   transactions: PeriodTransaction[];
   transactionsTruncated: boolean;
+  /** What each category is made of, from every purchase of the range. Absent on an older backend. */
+  insideCategory?: { category: string; merchantKey: string; merchant: string; total: number; count: number }[];
   moneyIn: PeriodMoneyInRow[];
-  otherCurrencies: { currency: string; spend: number; previousSpend: number | null; moneyIn: number }[];
+  /** What has no exchange rate, so it is in no total. */
+  otherCurrencies: { currency: string; spend: number; previousSpend: number | null; moneyIn: number; previousMoneyIn?: number | null }[];
   /** What `totals` includes that was converted at its own day's rate. Absent on an older backend. */
   converted?: { currency: string; spend: number; spendConverted: number; moneyIn: number; moneyInConverted: number }[];
   customCategories: CustomCategoryLabel[];

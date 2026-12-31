@@ -20,10 +20,11 @@ export function otherHoles(holes: readonly StatementHole[]): StatementHole[] {
 }
 
 /** Why the period can't be compared with the one before it; null when it can. */
-export function noComparison(view: SpendingView, review: SpendingReview | null): 'history' | 'statements' | null {
+export function noComparison(view: SpendingView, review: SpendingReview | null): 'history' | 'statements' | 'rates' | null {
   if (view.mode === 'legacy') return null;
   if (!view.previous || view.previous.coverage !== 'full' || view.previousSpend === null) return 'history';
   if (review && (review.missingStatements.length > 0 || !review.compareComplete)) return 'statements';
+  if (view.ratesMissing) return 'rates';
   return null;
 }
 

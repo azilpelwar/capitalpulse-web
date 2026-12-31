@@ -17,6 +17,8 @@ export type SpendingCategory =
   | 'home'
   | 'personal'
   | 'fees'
+  | 'cash'
+  | 'people'
   | 'other';
 
 /** A built-in category or a custom category key. */

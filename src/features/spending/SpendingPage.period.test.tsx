@@ -418,6 +418,24 @@ describe('SpendingPage with the period and recurring endpoints', () => {
     await waitFor(() => expect(screen.getByTestId('month-total')).toHaveTextContent('$162.19'));
   });
 
+  it('shows no figures of other dates when the dates picked do not load', async () => {
+    renderPage();
+    await screen.findByTestId('month-total');
+    getSpendingPeriod.mockRejectedValueOnce(new Error('500 stack trace'));
+    fireEvent.click(screen.getByTitle('Pick other dates'));
+    fireEvent.click(screen.getByRole('button', { name: 'Last month' }));
+    expect(await screen.findByText("Couldn't load this period. Try again in a moment.")).toBeInTheDocument();
+    expect(screen.queryByTestId('month-total')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByTestId('month-total')).toBeInTheDocument();
+  });
+
+  it('mentions foreign income that has no exchange rate', async () => {
+    getSpendingPeriod.mockResolvedValue(makePeriod({ otherCurrencies: [{ currency: 'INR', spend: 0, previousSpend: 0, moneyIn: 9000 }] }));
+    renderPage();
+    expect(await screen.findByTestId('other-currencies')).toHaveTextContent(/9,000.*earned/);
+  });
+
   it('uses the dismissed flag id that the duplicate flag carries', () => {
     // Ids go to POST /insights/preferences as they are: letters, digits and _ - . :
     for (const flag of [DUPLICATE_FLAG, PRICE_FLAG, RENEWAL_FLAG]) expect(flag.id).toMatch(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,159}$/);

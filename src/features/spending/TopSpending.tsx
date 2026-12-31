@@ -100,9 +100,11 @@ export function TopSpending({ view, review, regularKeys, visuals, onCategory, on
         ? 'The shops, bills and people you paid the most.'
         : blocked === 'statements'
           ? 'Not compared, because statements are missing.'
-          : blocked === 'history'
-            ? 'Not compared, because your records don’t go back far enough.'
-            : `Compared with ${view.compareLabel}.`;
+          : blocked === 'rates'
+            ? 'Not compared, because some amounts have no exchange rate.'
+            : blocked === 'history'
+              ? 'Not compared, because your records don’t go back far enough.'
+              : `Compared with ${view.compareLabel}.`;
   const shown = by === 'category' && all ? rows : rows.slice(0, LIMIT);
   const largest = Math.max(1, ...rows.map((row) => row.amount));
 
