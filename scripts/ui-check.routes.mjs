@@ -330,6 +330,7 @@ const SPENDING_STEPS = [
     if (count === 0 || count > 50) throw new Error(`the list shows ${count} transactions, expected 1 to 50`);
   },
   { tap: 'role=group[name="Show"] >> role=button[name=/^Transfers/]' },
+  { wait: 500 },
   { expectText: 'Juniper card payment' },
   { expectNoText: 'Greenfield Market' },
   { tap: 'role=group[name="Show"] >> role=button[name=/^All/]' },

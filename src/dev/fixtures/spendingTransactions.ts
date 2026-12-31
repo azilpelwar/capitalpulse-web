@@ -24,7 +24,6 @@ type Extra = Pick<SpendingTransactionItem, 'merchant' | 'description' | 'amount'
   Partial<SpendingTransactionItem> & { age: number };
 
 const EXTRA: Extra[] = [
-  { age: 1, merchant: 'Harbour Health Insurance', description: 'HEALTH/DENTAL CLAIM HARBOUR 100200', amount: 120, direction: 'in', countsAs: 'refund', reason: 'default', category: 'health' },
   { age: 2, merchant: 'NEFT transfer', description: 'NEFT/MB/000111222333/A', amount: 768, original: { amount: 48000, currency: 'INR' }, direction: 'out', countsAs: 'unsure', reason: 'unknown_transfer', namesPayee: false, ...SAVINGS },
   { age: 4, merchant: 'Juniper card payment', description: 'ONLINE BANKING PAYMENT JUNIPER 8821', amount: 1240, direction: 'out', countsAs: 'transfer', reason: 'matched', pairedWith: { id: 'other-half', cardLabel: 'Juniper Card Services ••8821' } },
   { age: 5, merchant: 'Meridian Mutual Fund', description: 'ACH-DR-MERIDIAN MUTUAL FUND', amount: 64, original: { amount: 4000, currency: 'INR' }, direction: 'out', countsAs: 'investment', reason: 'investing', ...SAVINGS },

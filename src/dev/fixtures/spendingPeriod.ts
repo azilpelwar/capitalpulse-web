@@ -133,6 +133,7 @@ function buildPool(): PeriodTransaction[] {
   add(4, 'Foreign currency conversion fee', 'fees', 3.05, CARD_B, { id: 'bt_fx_3' });
   // A refund.
   add(6, 'Pinecone Outfitters', 'shopping', -40, CARD_B, { id: 'bt_refund_1' });
+  add(1, 'Harbour Health Insurance', 'health', -120, { id: 'acc-cheq', label: 'Northgate Bank ••2201' });
 
   return rows.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.id < b.id ? -1 : 1));
 }

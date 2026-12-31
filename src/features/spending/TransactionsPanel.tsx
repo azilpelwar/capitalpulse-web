@@ -78,8 +78,8 @@ export function TransactionsPanel({
 
   return (
     <div id="spending-transactions" className="min-w-0 scroll-mt-20 space-y-4" data-testid="transactions">
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_1fr_1fr]">
-        <label className="relative block min-w-0 sm:col-span-2 lg:col-span-1">
+      <div className="grid min-w-0 grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-[minmax(0,2fr)_1fr_1fr]">
+        <label className="relative block min-w-0 col-span-2 lg:col-span-1">
           <span className="sr-only">Search transactions</span>
           <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-cp-muted">
             <AppIcon name="search" size={15} color="currentColor" />
@@ -107,7 +107,7 @@ export function TransactionsPanel({
         </Select>
       </div>
 
-      <div role="group" aria-label="Show" className="flex min-w-0 flex-wrap gap-1.5">
+      <div role="group" aria-label="Show" className="-mx-4 flex min-w-0 gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
         {TRANSACTION_TYPES.map((type) => {
           const on = filters.type === type;
           return (
@@ -116,7 +116,7 @@ export function TransactionsPanel({
               type="button"
               aria-pressed={on}
               onClick={() => onFilters({ type })}
-              className={`min-h-10 whitespace-nowrap rounded-cp border px-3 text-[13px] font-medium transition-colors ${
+              className={`min-h-10 shrink-0 whitespace-nowrap rounded-cp border px-3 text-[13px] font-medium transition-colors ${
                 on ? 'border-cp-accent bg-cp-accent-soft text-cp-accent' : 'border-cp-border bg-cp-card text-cp-text hover:border-cp-border-strong'
               }`}
             >
