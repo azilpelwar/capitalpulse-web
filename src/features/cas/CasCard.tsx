@@ -51,9 +51,10 @@ function accountName(a: CasAccount): string {
 }
 
 function importLabel(i: CasImport): string {
-  const who = i.issuer ? ISSUER[i.issuer] ?? i.issuer : i.source === 'upload' ? 'Upload' : 'Email';
-  const period = i.periodTo ? ` to ${fmtDate(i.periodTo)}` : '';
-  return `${who}${period}`;
+  if (i.issuer) return `${ISSUER[i.issuer] ?? i.issuer}${i.periodTo ? ` to ${fmtDate(i.periodTo)}` : ''}`;
+  // A statement that never opened has no issuer or period: say who sent it and when, so rows can be told apart.
+  if (i.source === 'upload') return `Upload${i.fileName ? ` · ${i.fileName}` : ''}${i.createdAt ? ` · ${fmtDate(i.createdAt)}` : ''}`;
+  return `Email${i.senderDomain ? ` from ${i.senderDomain}` : ''}${i.receivedAt ? ` · received ${fmtDate(i.receivedAt)}` : ''}`;
 }
 
 /** Connections → Investments: India holdings from CAS statements. */
@@ -109,7 +110,11 @@ export function CasCard({ refreshTrigger = 0, onChanged }: CasCardProps) {
 
   const id = status.identity;
   const covered = status.accounts.filter((a) => a.coveredBy === 'cas');
-  const pending = status.accounts.filter((a) => a.coveredBy === 'pending');
+  // Waiting for an answer, or counted from statements while Kite holds most of the same shares.
+  const pending = status.accounts.filter((a) => a.coveredBy === 'pending' || a.kiteQuestion);
+  const current = status.imports.filter((i) => !i.superseded);
+  const superseded = status.imports.filter((i) => i.superseded);
+  const supersededCount = Math.max(status.supersededStatements ?? 0, superseded.length);
   const holdings = covered.reduce((n, a) => n + a.holdings, 0);
   const attention = status.attention.length > 0 || status.gmail.needsReconnect;
   const mismatched = status.accounts.filter((a) => status.mismatchedAccounts?.includes(a.id));
@@ -176,6 +181,7 @@ export function CasCard({ refreshTrigger = 0, onChanged }: CasCardProps) {
               <p className="font-medium text-cp-text">Is this account already connected through Kite?</p>
               <p className="mt-1 text-xs text-cp-muted">
                 Its shares match your Kite holdings. Pick Kite to avoid counting them twice, or import it from the statement.
+                {pending.some((a) => a.kiteQuestion) ? ' Until you answer, these shares may be counted twice.' : ''}
               </p>
               {pending.map((a) => (
                 <div key={a.id} className="mt-2 flex flex-wrap items-center gap-2">
@@ -214,7 +220,8 @@ export function CasCard({ refreshTrigger = 0, onChanged }: CasCardProps) {
                       {a.coveredBy === 'kite'
                         ? 'From Kite'
                         : `${a.holdings} holding${a.holdings === 1 ? '' : 's'}${a.lastStatementDate ? ` · ${fmtDate(a.lastStatementDate)}` : ''}`}
-                      {a.kind === 'demat' ? (
+                      {/* Leaving an account to Kite takes its shares out of the totals: offered only when Kite holds some of them. */}
+                      {a.kind === 'demat' && (a.coveredBy === 'kite' || (a.kiteOverlap ?? 0) > 0) ? (
                         <button
                           type="button"
                           className="ml-2 text-cp-accent underline underline-offset-2"
@@ -442,11 +449,11 @@ export function CasCard({ refreshTrigger = 0, onChanged }: CasCardProps) {
             </div>
           </div>
 
-          {status.imports.length > 0 ? (
+          {current.length > 0 ? (
             <details>
               <summary className="cursor-pointer text-xs text-cp-muted">Recent statements</summary>
               <ul className="mt-2 space-y-1 text-xs" aria-label="Recent statements">
-                {status.imports.slice(0, 10).map((i) => (
+                {current.slice(0, 10).map((i) => (
                   <li key={i.id} className="flex flex-wrap justify-between gap-2">
                     <span className="text-cp-text">{importLabel(i)}</span>
                     <span className="flex items-center gap-2">
@@ -465,6 +472,34 @@ export function CasCard({ refreshTrigger = 0, onChanged }: CasCardProps) {
                         </button>
                       ) : null}
                     </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+          {supersededCount > 0 ? (
+            <details data-testid="cas-superseded">
+              <summary className="cursor-pointer text-xs text-cp-muted">
+                {supersededCount} older email{supersededCount === 1 ? '' : 's'} couldn't be opened. Nothing to do: a newer
+                statement is imported.
+              </summary>
+              <p className="mt-2 text-xs text-cp-muted">
+                Each CAMS or KFintech request has its own password, so old emails stay locked. They don't change your
+                holdings. Upload one with its password only if you want its old transactions.
+              </p>
+              <ul className="mt-2 space-y-1 text-xs" aria-label="Older emails">
+                {superseded.map((i) => (
+                  <li key={i.id} className="flex flex-wrap justify-between gap-2">
+                    <span className="text-cp-muted">{importLabel(i)}</span>
+                    <button
+                      type="button"
+                      className="text-cp-muted underline underline-offset-2 hover:text-cp-text"
+                      aria-label={`Dismiss ${importLabel(i)}`}
+                      disabled={busy !== null}
+                      onClick={() => void dismiss(i.id)}
+                    >
+                      Dismiss
+                    </button>
                   </li>
                 ))}
               </ul>
