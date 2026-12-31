@@ -12,12 +12,15 @@
  *   account number are kept. The Account Type text is passed on as it is, so
  *   a line of credit or an investment account is not mistaken for a card.
  * - MBNA: Posted Date (MM/DD/YYYY), Payee, Address, Amount. Purchases negative.
+ *   These names are common, so other banks may use them too: a file with any
+ *   other column is not MBNA's, and a bank the user picked or that the file
+ *   names wins over the layout (`sharedLayout`).
  * - PC Financial Mastercard: Description, Type, Card Holder Name, Date
  *   (MM/DD/YYYY), Time, Amount. Direction comes from Type (payments and
  *   credits are money in).
  */
 import type { StatementRow } from './contract';
-import { parseStatementAmount, parseStatementDate } from './statementCsv';
+import { isMoneyCell, parseStatementAmount, parseStatementDate } from './statementCsv';
 
 export type BankProfileId = 'rbc' | 'mbna' | 'pcf';
 
@@ -43,6 +46,8 @@ export interface ProfileGroup {
 export interface BankProfile {
   id: BankProfileId;
   name: string;
+  /** Other banks could use the same columns, so the layout alone doesn't prove the bank. */
+  sharedLayout?: boolean;
   detect: (header: string[]) => boolean;
   convert: (header: string[], data: string[][]) => { groups: ProfileGroup[]; skipped: number };
 }
@@ -126,7 +131,8 @@ const rbc: BankProfile = {
 const mbna: BankProfile = {
   id: 'mbna',
   name: 'MBNA',
-  detect: (h) => hasAll(h, ['posted date', 'payee', 'amount']),
+  sharedLayout: true,
+  detect: (h) => hasAll(h, ['posted date', 'payee', 'amount']) && h.every((c) => ['posted date', 'payee', 'address', 'amount', ''].includes(norm(c))),
   convert(header, data) {
     const iDate = col(header, 'posted date');
     const iPayee = col(header, 'payee');
@@ -223,11 +229,11 @@ export type CsvShape =
 function shapeOfCell(v: string): CsvShape {
   const s = v.trim();
   if (!s) return 'empty';
-  if (/^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}/.test(s)) return 'date-iso';
+  if (/^\d{4}[-/.]\d{1,2}[-/.]\d{1,2}/.test(s) || (/^\d{8}$/.test(s) && parseStatementDate(s, 'YMD'))) return 'date-iso';
   if (/^\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}$/.test(s)) return 'date-slash';
   if (/^(\d{1,2}[\s-][A-Za-z]{3,9}[\s-,]+\d{2,4}|[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+\d{4})$/.test(s)) return 'date-text';
   if (/^(-|\().*\d/.test(s) && parseStatementAmount(s) != null) return 'money-negative';
-  if (/^[$₹€£]?\s?[\d,]*\d\.\d{2}(\s?(CR|DR))?$/i.test(s)) return 'money';
+  if (/[.,]\d{2}\D*$/.test(s) && isMoneyCell(s)) return 'money';
   if (/^\d+$/.test(s)) return 'integer';
   if (s.length <= 6 && /^[A-Za-z0-9-]+$/.test(s)) return 'code';
   return 'text';

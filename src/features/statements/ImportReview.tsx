@@ -29,8 +29,8 @@ export function ImportReview({ imp, kinds, busy, error, onAnswer, onBack, onRetr
   return (
     <div data-testid="step-review">
       <p className="text-sm text-cp-muted">
-        Nothing is saved yet. Check what was found and how each account will be counted. You can change the kind of an account
-        here.
+        Nothing is saved yet. Check what was found and how each account will be counted. You can change the bank, currency
+        and kind of an account here.
       </p>
 
       <ul className="mt-3 space-y-3">
@@ -90,8 +90,8 @@ function AccountCard({
   disabled: boolean;
   onAnswer: (account: ImportAccount, change: AccountAnswer) => void;
 }) {
-  const currency = a.currency ?? 'CAD';
-  const money = (n: number) => formatCurrency(n, currency);
+  const [editing, setEditing] = useState(false);
+  const money = (n: number) => (a.currency ? formatCurrency(n, a.currency) : n.toFixed(2));
   const asks = a.outcome === 'held';
 
   return (
@@ -157,6 +157,18 @@ function AccountCard({
         </>
       ) : null}
 
+      {editing && !asks && !a.skipped ? (
+        <DetailsForm
+          account={a}
+          disabled={disabled}
+          onCancel={() => setEditing(false)}
+          onSave={(change) => {
+            setEditing(false);
+            if (Object.keys(change).length > 0) onAnswer(a, change);
+          }}
+        />
+      ) : null}
+
       {a.gaps.length > 0 && !a.skipped ? (
         <p className="mt-2 text-xs text-cp-text">No statement covers {gapsText(a.gaps)}. You can add the missing files now or later.</p>
       ) : null}
@@ -167,6 +179,16 @@ function AccountCard({
         </p>
       ) : null}
 
+      {!asks && !a.skipped && !editing ? (
+        <button
+          type="button"
+          disabled={disabled}
+          className="mr-4 mt-2 text-xs text-cp-muted underline underline-offset-2 hover:text-cp-text disabled:opacity-60"
+          onClick={() => setEditing(true)}
+        >
+          Change bank or currency
+        </button>
+      ) : null}
       {a.outcome === 'import' || a.outcome === 'held' || a.outcome === 'skipped' ? (
         <button
           type="button"
@@ -178,6 +200,55 @@ function AccountCard({
         </button>
       ) : null}
     </li>
+  );
+}
+
+/** Correct the bank or the currency of an account the files did settle. */
+function DetailsForm({
+  account: a,
+  disabled,
+  onSave,
+  onCancel,
+}: {
+  account: ImportAccount;
+  disabled: boolean;
+  onSave: (change: AccountAnswer) => void;
+  onCancel: () => void;
+}) {
+  const [bankName, setBankName] = useState(a.bankName ?? '');
+  const [currency, setCurrency] = useState(a.currency ?? '');
+  const bank = bankName.trim();
+  const code = currency.trim().toUpperCase();
+  const ready = bank !== '' && /^[A-Z]{3}$/.test(code);
+
+  return (
+    <form
+      className="mt-2 flex flex-wrap items-end gap-3 rounded-cp border border-cp-border bg-cp-canvas p-3"
+      data-testid="account-details"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!ready) return;
+        const change: AccountAnswer = { ...(bank !== a.bankName ? { bankName: bank } : {}), ...(code !== a.currency ? { currency: code } : {}) };
+        // It was matched to an account by the old details, so that match no longer holds.
+        if (a.targetAccountId && Object.keys(change).length > 0) change.targetAccountId = null;
+        onSave(change);
+      }}
+    >
+      <label className="flex flex-col gap-1 text-xs text-cp-muted">
+        Bank or card
+        <input className={field} value={bankName} maxLength={100} disabled={disabled} onChange={(e) => setBankName(e.target.value)} />
+      </label>
+      <label className="flex flex-col gap-1 text-xs text-cp-muted">
+        Currency (3 letters)
+        <input className={`${field} w-24 uppercase`} value={currency} maxLength={3} disabled={disabled} onChange={(e) => setCurrency(e.target.value)} />
+      </label>
+      <Button type="submit" size="sm" disabled={disabled || !ready}>
+        Save
+      </Button>
+      <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
+        Cancel
+      </Button>
+    </form>
   );
 }
 
@@ -253,7 +324,6 @@ function QuestionForm({
               className={`${field} w-24 uppercase`}
               value={currency}
               maxLength={3}
-              placeholder="CAD"
               disabled={disabled}
               onChange={(e) => setCurrency(e.target.value)}
             />

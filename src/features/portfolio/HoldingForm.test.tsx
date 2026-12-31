@@ -4,6 +4,11 @@ import userEvent from '@testing-library/user-event';
 import HoldingForm from '@/features/portfolio/HoldingForm';
 import type { Holding } from '@/types/portfolio';
 
+vi.mock('@/services/institutions', async () => {
+  const { TEST_INSTITUTIONS } = await import('@/features/connections/testCatalog');
+  return { institutionsService: { getInstitutions: vi.fn(async () => TEST_INSTITUTIONS) } };
+});
+
 const holding: Holding = {
   symbol: 'AAPL',
   companyName: 'Apple Inc.',
@@ -51,6 +56,17 @@ describe('HoldingForm', () => {
     expect(screen.getByDisplayValue('core')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Update Holding' })).toBeInTheDocument();
     expect(screen.getByDisplayValue('AAPL')).toBeDisabled();
+  });
+
+  it('keeps and accepts a broker that is on no list', async () => {
+    const onSubmit = vi.fn();
+    render(<HoldingForm isOpen onClose={vi.fn()} onSubmit={onSubmit} mode="edit" initialValues={{ ...holding, broker: 'Fabrikam Invest' }} />);
+    const broker = screen.getByLabelText('Broker');
+    expect(broker).toHaveValue('Fabrikam Invest');
+    await userEvent.clear(broker);
+    await userEvent.type(broker, 'Contoso Brokers');
+    await userEvent.click(screen.getByRole('button', { name: 'Update Holding' }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ broker: 'Contoso Brokers' }));
   });
 
   it('submits normalized holding data in add mode', async () => {

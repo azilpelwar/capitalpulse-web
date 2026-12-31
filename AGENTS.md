@@ -45,7 +45,7 @@ src/
     connections/ Connections page: one Add connection dialog (list from `GET /connections/catalog`, the backend `institutions` table, so adding a bank is a DB row, not a web deploy; catalog.ts maps it: user picks the bank, app picks Plaid / Questrade / Kite / statements+alerts); links bucketed as Investments or Spending
     brokers/    Kite card + Plaid link list used by Connections
     bank/       PARKED, not routed or imported: old Gmail pieces (see its README.md)
-    gmail/      Gmail bank alert emails (second spending source next to Plaid) + statement import (CSV/PDF; bankProfiles.ts reads RBC/MBNA/PC Financial with fixed rules; download steps come from the institutions list)
+    gmail/      Gmail bank alert emails (second spending source next to Plaid) + statement import (CSV/PDF; bankProfiles.ts reads RBC/MBNA/PC Financial with fixed rules; statementCsv.ts finds the table, separator, decimal mark and date order of any other CSV; download steps come from the institutions list)
     iphone/     iPhone Shortcut setup (Apple Pay taps, bank texts) shown in Settings
     questrade/  Questrade personal-token connect panel and Connections card
     cas/        India investments from CAS statements (PAN setup, Kite coverage, CAMS helper, uploads) on Connections
