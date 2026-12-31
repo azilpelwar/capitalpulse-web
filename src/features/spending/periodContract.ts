@@ -125,6 +125,8 @@ export interface StatementHole {
   kind: string;
   from: string;
   to: string;
+  /** The account stopped long before the others: likely no longer used. */
+  dormant?: boolean;
 }
 
 export interface InvestmentReview {

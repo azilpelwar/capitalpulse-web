@@ -10,7 +10,7 @@ const NOT_DUE_DAYS = 35;
 
 /** Statements to ask for: a hole between two, or one that should be there by now. */
 export function lateStatements(holes: readonly StatementHole[]): StatementHole[] {
-  return holes.filter((h) => h.kind === 'gap' || (h.kind === 'after_last' && daysBetween(h.from, h.to) > NOT_DUE_DAYS));
+  return holes.filter((h) => !h.dormant && (h.kind === 'gap' || (h.kind === 'after_last' && daysBetween(h.from, h.to) > NOT_DUE_DAYS)));
 }
 
 /** The rest of the uncovered days: worth saying, nothing to do about them. */
@@ -23,7 +23,7 @@ export function otherHoles(holes: readonly StatementHole[]): StatementHole[] {
 export function noComparison(view: SpendingView, review: SpendingReview | null): 'history' | 'statements' | 'rates' | null {
   if (view.mode === 'legacy') return null;
   if (!view.previous || view.previous.coverage !== 'full' || view.previousSpend === null) return 'history';
-  if (review && (review.missingStatements.length > 0 || !review.compareComplete)) return 'statements';
+  if (review && (review.missingStatements.some((h) => !h.dormant) || !review.compareComplete)) return 'statements';
   if (view.ratesMissing) return 'rates';
   return null;
 }
@@ -89,7 +89,7 @@ export interface Trend {
   bars: TrendBar[];
   /** Payments that repeat, left out of the bars by day and week. */
   regular: number;
-  /** Averages over the whole bars; null without any. */
+  /** Averages over the whole bars; null when they are fewer than half. */
   typical: { spent: number; income: number | null } | null;
 }
 
@@ -126,14 +126,16 @@ export function buildTrend(
   const bars = buckets.map((bucket, i) => {
     const next = buckets[i + 1]?.key;
     const to = next ? new Date(Date.parse(`${next}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10) : end;
-    const partial = holes.some((h) => h.from <= to && h.to >= bucket.key);
+    const partial = holes.some((h) => !h.dormant && h.from <= to && h.to >= bucket.key);
     const full = unit === 'day' || (unit === 'week' ? daysBetween(bucket.key, to) === 7 : bucket.key.endsWith('-01') && to === lastDay(to));
     return { ...bucket, partial, whole: full && !partial };
   });
   const whole = bars.filter((b) => b.whole);
+  // A few whole bars out of many are not typical of them.
+  const enough = whole.length > 0 && whole.length * 2 >= bars.length;
   return {
     bars,
     regular: round2([...regular.values()].reduce((sum, v) => sum + v, 0)),
-    typical: whole.length > 0 ? { spent: mean(whole.map((b) => b.value)), income: byMonth ? mean(whole.map((b) => b.compare ?? 0)) : null } : null,
+    typical: enough ? { spent: mean(whole.map((b) => b.value)), income: byMonth ? mean(whole.map((b) => b.compare ?? 0)) : null } : null,
   };
 }

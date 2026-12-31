@@ -65,6 +65,17 @@ describe('overviewMath', () => {
     expect(weeks.typical?.spent).toBe(70);
   });
 
+  it('counts every complete month although an account is no longer used, and calls nothing typical from a few', () => {
+    const daily = Array.from({ length: 365 }, (_, i) => ({ date: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10), total: 10 }));
+    const view = viewFromPeriod(makePeriod({ period: { from: '2026-01-01', to: '2026-12-31', days: 365 }, daily, previousDaily: null, moneyIn: [] }));
+    const late = hole('after_last', '2026-03-10', '2026-12-31');
+    const unused = buildTrend(view, 'month', new Set(), [{ ...late, dormant: true }], 'en-US');
+    expect(unused.bars.filter((b) => b.whole)).toHaveLength(12);
+    expect(unused.typical?.spent).toBeCloseTo(304.17, 1);
+    expect(buildTrend(view, 'month', new Set(), [late], 'en-US').typical).toBeNull();
+    expect(lateStatements([{ ...late, dormant: true }])).toEqual([]);
+  });
+
   it.each([
     ['this range', { spend: 5, previousSpend: 0, moneyIn: 0, previousMoneyIn: 0 }],
     ['the range before', { spend: 0, previousSpend: 5, moneyIn: 0, previousMoneyIn: 0 }],

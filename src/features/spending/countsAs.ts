@@ -34,6 +34,7 @@ const BY_REASON: Record<string, string> = {
   card_payment: 'This pays a card. The purchases on the card are what count.',
   own_name: 'It carries your own name, so it is taken as a move between your own accounts.',
   investing: 'It names a fund or a broker. Money in your own investments is still yours, so it is not counted.',
+  transfer_in: 'The bank calls it a transfer, so it is not counted as income. If it was pay or a payback, change it here.',
   people_off: 'You chose not to count payments to people.',
   account_kind: 'This moves money on a card or a loan. Nothing was bought.',
   unknown_transfer: 'None of your other accounts has the other half, and there is no name to go by. It is not counted yet.',
