@@ -10,7 +10,7 @@ import {
 
 describe('spending categories', () => {
   it('covers every contract category with a label and a short label', () => {
-    expect(SPENDING_CATEGORIES).toHaveLength(15);
+    expect(SPENDING_CATEGORIES).toHaveLength(19);
     for (const c of SPENDING_CATEGORIES) {
       expect(CATEGORY_META[c].label.length).toBeGreaterThan(0);
       expect(CATEGORY_META[c].short.length).toBeLessThanOrEqual(8);

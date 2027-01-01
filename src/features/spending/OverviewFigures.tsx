@@ -100,7 +100,10 @@ export function OverviewFigures({ view, review, reviewLoading, someHidden, onOpe
   for (const c of view.converted) {
     if (c.spend > 0) notes.push(`${formatMoney(c.spend, c.currency, { whole: true })} spent in ${c.currency} is included, converted at each day's rate (${money(c.spendConverted)}).`);
   }
-  const holes = otherHoles(review?.missingStatements ?? []);
+  const uncovered = otherHoles(review?.missingStatements ?? []);
+  const holes = uncovered.filter((h) => !h.dormant);
+  const unused = [...new Set(uncovered.filter((h) => h.dormant).map((h) => h.label))];
+  if (unused.length > 0) notes.push(`Treated as no longer used, because nothing came in for a long time: ${unused.join(', ')}. Upload a statement if you still use ${unused.length === 1 ? 'it' : 'them'}.`);
 
   return (
     <section aria-label="Earned, spent and saved" className="relative min-w-0 rounded-cp-md border border-cp-border bg-cp-card">

@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppIcon } from '@/design/Icons';
-import type { MatchDecision, SpendingMatch, SpendingSource } from '@/features/spending/contract';
+import type { CustomCategory, MatchDecision, SpendingMatch, SpendingSource } from '@/features/spending/contract';
 import { countChoices } from '@/features/spending/countsAs';
 import { displayMerchant, formatMoney, formatShortDate } from '@/features/spending/format';
 import type { StatementHole } from '@/features/spending/periodContract';
 import { formatRange } from '@/features/spending/spendingView';
-import type { AttentionItem, CountsAsRequest } from '@/features/spending/transactionContract';
+import { CategoryPicker } from '@/features/spending/CategoryPicker';
+import { CATEGORY_META } from '@/features/spending/categories';
+import { cadenceLabel } from '@/features/spending/spendingInsights';
+import type { AttentionItem, CountsAsRequest, UnnamedPayment } from '@/features/spending/transactionContract';
 
 const FIRST = 3;
 const STEP = 10;
@@ -39,9 +42,20 @@ function titleOf(item: AttentionItem): string {
   return `What are the ${item.count} ${what}s ${link} ${name}? ${amountOf(item)} in all`;
 }
 
+/** What a payment of this kind usually is; every other category is in the list. */
+const LIKELY = ['housing', 'vehicle', 'loans'] as const;
+
 interface NeedsAnswerProps {
   /** Transactions whose answer changes a total. */
   items: readonly AttentionItem[];
+  /** Payments that repeat and have no category that says what they are for. */
+  repeating?: readonly UnnamedPayment[];
+  customCategories?: readonly CustomCategory[];
+  /** A category for the whole name, past and later payments. */
+  onName: (payment: UnnamedPayment, category: string) => Promise<void>;
+  onCreateCategory: (label: string) => Promise<CustomCategory>;
+  /** Opens every transaction that is not sure, where many can be answered at once. */
+  onSeeAll: () => void;
   /** Questions there are beyond `items`. */
   moreItems?: number;
   /** Pairs that fit, but not surely. */
@@ -59,20 +73,22 @@ interface NeedsAnswerProps {
  * The one place for what needs the user: only things whose answer changes a
  * figure. Gone when there is nothing to ask.
  */
-export function NeedsAnswer({ items, moreItems = 0, matches, brokenSources, missingStatements = [], onCount, onMatch, onOpen }: NeedsAnswerProps) {
+export function NeedsAnswer({ items, repeating = [], customCategories = [], onName, onCreateCategory, onSeeAll, moreItems = 0, matches, brokenSources, missingStatements = [], onCount, onMatch, onOpen }: NeedsAnswerProps) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [limit, setLimit] = useState(FIRST);
-  const total = items.length + moreItems + matches.length + brokenSources.length + missingStatements.length;
+  const total = repeating.length + items.length + moreItems + matches.length + brokenSources.length + missingStatements.length;
   if (total === 0) return null;
 
-  const save = async (work: () => Promise<void>) => {
+  const save = async (work: () => Promise<void>): Promise<boolean> => {
     setSaving(true);
     setError(null);
     try {
       await work();
+      return true;
     } catch {
       setError("Couldn't save your answer. Try again.");
+      return false;
     } finally {
       setSaving(false);
     }
@@ -119,6 +135,39 @@ export function NeedsAnswer({ items, moreItems = 0, matches, brokenSources, miss
           >
             Upload statements
           </Link>
+        ),
+      };
+    }),
+    ...repeating.map((payment) => {
+      const title = `What is the ${formatMoney(payment.typicalAmount, payment.currency)} to ${displayMerchant(payment.merchant)}?`;
+      return {
+        key: `repeating|${payment.merchantKey}|${payment.transactionId}`,
+        title,
+        why: (
+          <>
+            {cadenceLabel(payment.cadence)}, {payment.count} payments since {formatRange(payment.firstDate, payment.firstDate)},{' '}
+            {formatMoney(payment.total, payment.currency)} in all. Your answer covers past and later ones.{' '}
+            <button type="button" onClick={() => onOpen(payment.transactionId)} className="inline-flex min-h-8 min-w-10 items-center font-medium text-cp-accent hover:underline">
+              See it
+            </button>
+          </>
+        ),
+        actions: (
+          <>
+            {LIKELY.map((key) => button(CATEGORY_META[key].label, title, () => void save(() => onName(payment, key))))}
+            <span className="w-44">
+              <CategoryPicker
+                label={`Another category: ${title}`}
+                placeholder="Another category"
+                value=""
+                custom={customCategories}
+                disabled={saving}
+                onPick={(key) => void save(() => onName(payment, key))}
+                onCreate={(name) => save(async () => onName(payment, (await onCreateCategory(name)).key))}
+              />
+            </span>
+            {button(`Leave in ${(CATEGORY_META as Record<string, { label: string }>)[payment.category]?.label ?? 'Other'}`, title, () => void save(() => onName(payment, payment.category)))}
+          </>
         ),
       };
     }),
@@ -170,7 +219,7 @@ export function NeedsAnswer({ items, moreItems = 0, matches, brokenSources, miss
           <AppIcon name="bell" size={16} color="var(--cp-accent)" />
           Needs your answer ({total})
         </h2>
-        <span className="text-[13px] text-cp-muted">Only things that would change your totals</span>
+        <span className="text-[13px] text-cp-muted">Only things that change your totals or what they are made of</span>
       </div>
       {error ? (
         <p role="alert" className="m-0 mt-2 text-sm text-cp-loss">
@@ -188,15 +237,22 @@ export function NeedsAnswer({ items, moreItems = 0, matches, brokenSources, miss
           </li>
         ))}
       </ul>
-      {hidden > 0 ? (
-        <button
-          type="button"
-          onClick={() => setLimit((n) => n + STEP)}
-          className="inline-flex min-h-10 items-center text-[13px] font-medium text-cp-accent hover:underline"
-        >
-          Show {Math.min(hidden, STEP)} more
-        </button>
-      ) : null}
+      <div className="flex flex-wrap gap-x-5">
+        {hidden > 0 ? (
+          <button
+            type="button"
+            onClick={() => setLimit((n) => n + STEP)}
+            className="inline-flex min-h-10 items-center text-[13px] font-medium text-cp-accent hover:underline"
+          >
+            Show {Math.min(hidden, STEP)} more
+          </button>
+        ) : null}
+        {items.length + moreItems > FIRST ? (
+          <button type="button" onClick={onSeeAll} className="inline-flex min-h-10 items-center text-[13px] font-medium text-cp-accent hover:underline">
+            Answer several at once
+          </button>
+        ) : null}
+      </div>
     </section>
   );
 }

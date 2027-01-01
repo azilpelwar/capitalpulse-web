@@ -81,6 +81,7 @@ export const FIXTURES: readonly FixtureRoute[] = [
   get('/spending/capture/review', captureReviewFixture),
   get('/spending/period', spendingPeriodFixture),
   get('/spending/review', spendingReviewFixture),
+  put('/spending/period', { currency: 'CAD' }),
   get('/spending/transactions', transactionsFixture),
   put('/spending/transactions', setCountsAsFixture),
   get('/spending/monthly', spendingMonthlyFixture),

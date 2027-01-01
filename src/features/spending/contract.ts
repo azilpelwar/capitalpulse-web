@@ -5,12 +5,16 @@
 
 /** Built-in categories. Users can add their own (`CustomCategory`, keys like 'c_car_parking'). */
 export type SpendingCategory =
+  | 'housing'
   | 'groceries'
   | 'dining'
   | 'transport'
+  | 'vehicle'
   | 'shopping'
   | 'bills'
   | 'subscriptions'
+  | 'loans'
+  | 'childcare'
   | 'travel'
   | 'health'
   | 'entertainment'

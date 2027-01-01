@@ -81,3 +81,26 @@ export const hasCategory = (tx: Counted) => tx.countsAs === 'spending' || tx.cou
 export function signedAmount(tx: SpendingTransactionItem): string {
   return formatMoney(tx.amount, tx.currency, { signed: tx.direction === 'in' });
 }
+
+export const TREAT_AS_WORDS: Record<TreatAs, string> = {
+  count: 'Counted',
+  leave_out: 'My own account',
+  refund: 'Refund',
+  investment: 'Investment',
+};
+
+/** Which transactions a change to `picked` reaches; the server decides, this is what shows meanwhile. */
+export function changeCovers(picked: readonly SpendingTransactionItem[], applyTo: 'one' | 'all') {
+  const name = (tx: SpendingTransactionItem) => `${tx.direction}|${tx.merchant}`;
+  const ids = new Set(picked.map((tx) => tx.id));
+  const names = new Set(applyTo === 'all' ? picked.filter((tx) => tx.namesPayee).map(name) : []);
+  return (tx: SpendingTransactionItem) => ids.has(tx.id) || names.has(name(tx));
+}
+
+/** The transaction as it is after a change. */
+export function withChange(tx: SpendingTransactionItem, category: string | undefined, treatAs: TreatAs | undefined): SpendingTransactionItem {
+  if (tx.pairedWith) return tx;
+  const choice = treatAs ? countChoices(tx.direction).find((c) => c.treatAs === treatAs) : undefined;
+  const next = choice ? { ...tx, countsAs: choice.countsAs, reason: 'you' } : tx;
+  return category && hasCategory(next) ? { ...next, category } : next;
+}

@@ -11,20 +11,22 @@ interface TransactionRowProps {
   onOpen: () => void;
   /** Shown before the account, where the list has no day headings. */
   day?: string;
+  /** Set when rows can be picked: a checkbox before the row. */
+  pick?: { checked: boolean; onChange: (checked: boolean) => void; className?: string };
 }
 
 /** One transaction: name, what it counts as, account, amount. Opens its details. */
-export function TransactionRow({ tx, visuals, selected = false, onOpen, day }: TransactionRowProps) {
+export function TransactionRow({ tx, visuals, selected = false, onOpen, day, pick }: TransactionRowProps) {
   const label = hasCategory(tx) ? visuals.label(tx.category) : COUNTS_AS_LABEL[tx.countsAs];
   const detail = [day, tx.countsAs === 'refund' ? `Refund, ${label}` : label, tx.cardLabel, tx.pending ? 'Pending' : null].filter(Boolean).join(' · ');
   const ink = !isCounted(tx) ? 'text-cp-muted' : tx.direction === 'in' ? 'text-cp-gain' : 'text-cp-text';
-  return (
+  const row = (
     <button
       type="button"
       aria-pressed={selected}
       data-testid="transaction-row"
       onClick={onOpen}
-      className={`flex min-h-[56px] w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors ${
+      className={`flex min-h-[56px] w-full min-w-0 items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors ${
         selected ? 'bg-cp-accent-soft' : 'hover:bg-cp-canvas'
       }`}
     >
@@ -40,5 +42,20 @@ export function TransactionRow({ tx, visuals, selected = false, onOpen, day }: T
         ) : null}
       </span>
     </button>
+  );
+  if (!pick) return row;
+  return (
+    <div className="flex min-w-0 items-center" data-testid="pickable-row">
+      <label className={`h-11 w-9 shrink-0 cursor-pointer items-center justify-center ${pick.className ?? 'flex'}`}>
+        <input
+          type="checkbox"
+          checked={pick.checked}
+          onChange={(event) => pick.onChange(event.target.checked)}
+          aria-label={`Pick ${displayMerchant(tx.merchant) || 'No description'}, ${signedAmount(tx)}, ${tx.date}`}
+          className="h-4 w-4 cursor-pointer"
+        />
+      </label>
+      {row}
+    </div>
   );
 }

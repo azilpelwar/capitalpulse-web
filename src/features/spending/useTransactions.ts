@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { TransactionList, TransactionQuery } from '@/features/spending/transactionContract';
+import type { SpendingTransactionItem, TransactionList, TransactionQuery } from '@/features/spending/transactionContract';
 import { isAbortError } from '@/lib/api/errors';
 import { spendingTransactionsService } from '@/services/spendingTransactions';
 
@@ -21,6 +21,8 @@ export interface TransactionsState {
   loading: boolean;
   error: string | null;
   retry: () => void;
+  /** Show a change on the rows at once, before it is saved. Returns how to take it back. */
+  patch: (change: (tx: SpendingTransactionItem) => SpendingTransactionItem) => () => void;
 }
 
 /** One page of transactions. `version` changes when saved answers make the list stale; null query: ask for nothing. */
@@ -54,5 +56,12 @@ export function useTransactions(query: TransactionQuery | null, version: number)
     error: answer.request === request ? answer.error : null,
     loading: key !== null && answer.request !== request,
     retry: () => setAttempt((n) => n + 1),
+    patch: (change) => {
+      const before = answer.data;
+      const set = (data: TransactionList | null) => setAnswer((last) => ({ ...last, data }));
+      if (before) set({ ...before, transactions: before.transactions.map(change) });
+      // Not over an answer that came in since.
+      return () => setAnswer((last) => (last.request === answer.request ? { ...last, data: before } : last));
+    },
   };
 }

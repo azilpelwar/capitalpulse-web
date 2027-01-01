@@ -1,9 +1,8 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { AppIcon } from '@/design/Icons';
 import { Logo } from '@/design/Logo';
 import { Segmented } from '@/design/Segmented';
-import { Select } from '@/design/Select';
-import { CATEGORY_META, NEW_CATEGORY_VALUE, SPENDING_CATEGORIES } from '@/features/spending/categories';
+import { CategoryPicker } from '@/features/spending/CategoryPicker';
 import type { CustomCategory } from '@/features/spending/contract';
 import { countChoices, hasCategory, signedAmount, whyItCounts } from '@/features/spending/countsAs';
 import { displayMerchant, formatMoney } from '@/features/spending/format';
@@ -12,7 +11,7 @@ import type { CountsAsRequest, SpendingTransactionItem } from '@/features/spendi
 
 export interface TransactionActions {
   onCount: (request: CountsAsRequest) => Promise<void>;
-  onCategory: (merchant: string, category: string) => Promise<void>;
+  onCategory: (tx: SpendingTransactionItem, category: string, applyTo: 'one' | 'all') => Promise<void>;
   /** Rejects with a message meant for the user. */
   onCreateCategory: (label: string) => Promise<CustomCategory>;
   /** Undo a match: both halves count on their own again. */
@@ -45,42 +44,41 @@ export function TransactionDetails({ tx, customCategories, institutionLogo, acti
   const [scope, setScope] = useState<'one' | 'all'>(tx.namesPayee ? 'all' : 'one');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [naming, setNaming] = useState(false);
-  const [newLabel, setNewLabel] = useState('');
   const id = useId();
   const name = displayMerchant(tx.merchant) || 'No description';
+  // The keyboard goes where the eye goes: on a wide screen the details are far from the row in the page's order.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus({ preventScroll: true }), []);
 
-  const save = async (work: () => Promise<void>, message = "Couldn't save that. Try again.") => {
+  /** True when it worked. '' as the message: show the one the rejection carries. */
+  const save = async (work: () => Promise<void>, message = "Couldn't save that, so nothing was changed. Try again.") => {
     setSaving(true);
     setError(null);
     try {
       await work();
+      return true;
     } catch (reason) {
       setError(message || (reason instanceof Error ? reason.message : ''));
+      return false;
     } finally {
       setSaving(false);
     }
   };
 
-  const addCategory = (event: FormEvent) => {
-    event.preventDefault();
-    const label = newLabel.trim();
-    if (!label) return;
-    // '' : show the message the rejection carries.
-    void save(async () => {
+  const createCategory = (label: string) =>
+    save(async () => {
       const created = await actions.onCreateCategory(label);
-      setNaming(false);
-      setNewLabel('');
-      await actions.onCategory(tx.merchant, created.key).catch(() => {
+      await actions.onCategory(tx, created.key, scope).catch(() => {
         throw new Error(`Added ${created.label}, but couldn't use it here. Pick it from the list.`);
       });
     }, '');
-  };
 
   return (
     <section aria-label={`Details of ${name}`} data-testid="transaction-details" className="min-w-0">
       <div className="flex items-start justify-between gap-2">
-        <h3 className="m-0 min-w-0 break-words text-base font-medium tracking-tight text-cp-text">{name}</h3>
+        <h3 ref={heading} tabIndex={-1} className="m-0 min-w-0 break-words text-base font-medium tracking-tight text-cp-text focus:outline-none">
+          {name}
+        </h3>
         <button
           type="button"
           onClick={onClose}
@@ -137,24 +135,7 @@ export function TransactionDetails({ tx, customCategories, institutionLogo, acti
           <button type="button" disabled={saving} className={LINK} onClick={() => void save(() => actions.onSeparate(tx.id, tx.pairedWith?.id ?? ''))}>
             These don&apos;t belong together
           </button>
-        ) : tx.namesPayee ? (
-          <div className="mt-2">
-            <p className="m-0 mb-1 text-[13px] text-cp-muted">A change covers</p>
-            <Segmented
-              ariaLabel="A change covers"
-              size="sm"
-              value={scope}
-              onChange={setScope}
-              options={[
-                { value: 'all', label: 'All from this name' },
-                { value: 'one', label: 'Just this one' },
-              ]}
-              className="[&>button]:min-h-10"
-            />
-          </div>
-        ) : (
-          <p className="m-0 mt-1 text-[13px] text-cp-muted">A change covers this one only, because the bank&apos;s text names nobody.</p>
-        )}
+        ) : null}
       </Part>
 
       {hasCategory(tx) ? (
@@ -162,55 +143,37 @@ export function TransactionDetails({ tx, customCategories, institutionLogo, acti
           <label htmlFor={`${id}-category`} className="sr-only">
             Category for {name}
           </label>
-          <Select
+          <CategoryPicker
             id={`${id}-category`}
             value={tx.category}
+            custom={customCategories}
             disabled={saving}
-            wrapperClassName="w-full"
-            className="w-full"
-            onChange={(event) => {
-              const next = event.target.value;
-              if (next === NEW_CATEGORY_VALUE) setNaming(true);
-              else void save(() => actions.onCategory(tx.merchant, next));
-            }}
-          >
-            {SPENDING_CATEGORIES.map((key) => (
-              <option key={key} value={key}>
-                {CATEGORY_META[key].label}
-              </option>
-            ))}
-            {customCategories.length > 0 ? (
-              <optgroup label="Your categories">
-                {customCategories.map((c) => (
-                  <option key={c.key} value={c.key}>
-                    {c.label}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null}
-            <option value={NEW_CATEGORY_VALUE}>+ New category…</option>
-          </Select>
-          {naming ? (
-            <form onSubmit={addCategory} className="mt-2 flex flex-wrap items-center gap-2">
-              <input
-                aria-label="New category name"
-                autoFocus
-                maxLength={40}
-                value={newLabel}
-                onChange={(event) => setNewLabel(event.target.value)}
-                className="h-10 min-w-0 flex-1 rounded-cp border border-cp-border bg-cp-canvas px-3 text-sm text-cp-text focus:border-cp-accent focus:outline-none"
-              />
-              <button type="submit" disabled={saving || !newLabel.trim()} className={LINK}>
-                Add and use
-              </button>
-              <button type="button" onClick={() => setNaming(false)} className={LINK}>
-                Cancel
-              </button>
-            </form>
-          ) : null}
-          <p className="m-0 mt-1.5 text-[13px] text-cp-muted">Applies to every purchase from {name}, now and later.</p>
+            onPick={(key) => void save(() => actions.onCategory(tx, key, scope))}
+            onCreate={createCategory}
+          />
         </Part>
       ) : null}
+
+      {tx.pairedWith ? null : tx.namesPayee ? (
+        <Part title="A change covers">
+          <Segmented
+            ariaLabel="A change covers"
+            size="sm"
+            value={scope}
+            onChange={setScope}
+            options={[
+              { value: 'all', label: 'All from this name' },
+              { value: 'one', label: 'Just this one' },
+            ]}
+            className="[&>button]:min-h-10"
+          />
+          <p className="m-0 mt-1.5 text-[13px] text-cp-muted">
+            {scope === 'all' ? `Everything from ${name}, past and future.` : 'Only this transaction. The others stay as they are.'}
+          </p>
+        </Part>
+      ) : (
+        <p className="m-0 mt-3 text-[13px] text-cp-muted">A change covers this one only, because the bank&apos;s text names nobody.</p>
+      )}
 
       <Part title="Bank's own text">
         <p className="m-0 break-words text-[13px] text-cp-text [overflow-wrap:anywhere]">{tx.description || 'None'}</p>

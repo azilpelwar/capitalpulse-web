@@ -185,8 +185,9 @@ const SPENDING_STEPS = [
   { screenshot: 'custom-range' },
   { tap: 'role=button[name="Apply"]' },
   { expectText: 'Spent, ' },
-  { tap: '[data-preset="this_month"]' },
+  { expectHidden: '[data-testid="date-range"]' },
   { tap: '[title="Pick other dates"]' },
+  { tap: '[data-preset="this_month"]' },
   { expectHidden: '[data-testid="date-range"]' },
 
   // What needs an answer sits right under the figures, three at a time.
@@ -197,6 +198,12 @@ const SPENDING_STEPS = [
     if (!(y < limit)) throw new Error(`the questions start at ${Math.round(y)}px, expected above ${limit}px`);
     if ((await page.locator(`${ASK} li`).count()) > 3) throw new Error('more than three questions before "Show more"');
   },
+  // A payment that repeats is named once, for every payment to that name.
+  { tap: `${ASK} >> role=button[name=/^Rent & mortgage: What is the .* to Jordan Example/]` },
+  { expectText: 'Rent & mortgage: 5 transactions changed.' },
+  { expectNoText: 'to Jordan Example?' },
+  { screenshot: 'payment-named' },
+  { tap: 'role=button[name="Close this message"]' },
   { tap: `${ASK} >> role=button[name=/^Investment: What was the .* on /]` },
   { wait: 600 },
   { expectNoText: 'What was the ₹48,000' },
@@ -223,10 +230,16 @@ const SPENDING_STEPS = [
   { screenshot: 'biggest-purchases' },
   { tap: '[data-testid="top-spending"] >> role=radio[name="Categories"]' },
 
-  // Last year: months, a missing statement to upload, no comparison, investments with an unknown past.
+  // Most of a year: months, a missing statement to upload, no comparison, investments with an unknown past.
   { scroll: '[data-testid="period-picker"]' },
   { tap: '[title="Pick other dates"]' },
-  { tap: '[data-preset="year_to_date"]' },
+  { tap: '[data-preset="custom"]' },
+  // Not "This year": in January that is only a few days.
+  async function pickMostOfAYear({ page }) {
+    await page.locator('input[type="date"]').nth(0).fill(isoDay(330));
+    await page.locator('input[type="date"]').nth(1).fill(isoDay(0));
+  },
+  { tap: 'role=button[name="Apply"]' },
   { expectVisible: 'role=group[name="Spending and income by month"]' },
   { expectText: 'has no statement for' },
   { expectText: 'At least this much: statements are missing' },
@@ -237,10 +250,11 @@ const SPENDING_STEPS = [
   { tap: '[data-testid="spending-trend"] >> role=radio[name="Weeks"]' },
   { expectVisible: 'role=group[name="Spending by week"]' },
   { scroll: '[data-testid="period-picker"]' },
+  { tap: '[title="Pick other dates"]' },
   { tap: '[data-preset="last_year"]' },
   { expectText: /Spent in \d{4}/ },
-  { tap: '[data-preset="this_month"]' },
   { tap: '[title="Pick other dates"]' },
+  { tap: '[data-preset="this_month"]' },
   { expectHidden: '[data-testid="date-range"]' },
   { expectVisible: '[data-testid="investments-steps"]' },
   { scroll: '[data-testid="spending-trend"]' },
@@ -260,6 +274,10 @@ const SPENDING_STEPS = [
   { expectHidden: '[data-testid="category-detail"]' },
 
   // The list: types with counts, a page at a time, search over every date.
+  // 30 days: on the first of a month "This month" holds next to nothing.
+  { tap: '[title="Pick other dates"]' },
+  { tap: '[data-preset="last_30_days"]' },
+  { wait: 500 },
   async function listComesInPages({ page }) {
     const count = await page.locator(`${LIST} ${ROW}`).count();
     if (count === 0 || count > 50) throw new Error(`the list shows ${count} transactions, expected 1 to 50`);
@@ -278,6 +296,35 @@ const SPENDING_STEPS = [
   { tap: 'role=button[name="Next page"]' },
   { expectText: /Showing 51 to \d+ of \d+/ },
   { tap: 'role=button[name="Clear filters"]' },
+
+  // Sorting, and one change for several, with its undo.
+  { tap: 'role=group[name="Show"] >> role=button[name=/^Spending/]' },
+  async ({ page }) => void (await page.locator('role=combobox[name="Sort by"]').selectOption('amount desc')),
+  { wait: 500 },
+  async function largestComesFirst({ page }) {
+    const amounts = (await page.locator(`${LIST} ${ROW} > span:last-child > span:first-child`).allInnerTexts()).map((t) => Number(t.replace(/[^0-9.]/g, '')));
+    if (amounts.some((n, i) => i > 0 && n > amounts[i - 1])) throw new Error('the list is not in order of amount');
+  },
+  { screenshot: 'sorted' },
+  async function phoneAsksForCheckboxes({ page }) {
+    const select = page.getByRole('button', { name: 'Select', exact: true });
+    if (await select.isVisible()) await select.click();
+  },
+  { tap: `${LIST} >> role=checkbox[name=/^Pick /] >> nth=1` },
+  { tap: `${LIST} >> role=checkbox[name=/^Pick /] >> nth=2` },
+  { expectText: '2 picked' },
+  async ({ page }) => void (await page.locator('role=combobox[name="Set category"]').selectOption('travel')),
+  { screenshot: 'picked' },
+  { tap: 'role=button[name="Apply to 2"]' },
+  { wait: 600 },
+  { expectText: 'Travel: 2 transactions changed.' },
+  { screenshot: 'changed' },
+  { tap: '[data-testid="change-note"] >> role=button[name="Undo"]' },
+  { expectText: 'Undone. Everything is as it was before.' },
+  { tap: 'role=button[name="Close this message"]' },
+  { tap: 'role=button[name="Clear filters"]' },
+  async ({ page }) => void (await page.locator('role=combobox[name="Sort by"]').selectOption('date desc')),
+  { wait: 500 },
 
   // Details: how it counts, the category, the bank's own text.
   { fill: ['role=searchbox[name="Search transactions"]', 'harbourfront 42.10'] },

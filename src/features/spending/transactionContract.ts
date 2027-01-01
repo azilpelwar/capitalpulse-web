@@ -3,6 +3,7 @@
  * and why, the ones that need an answer, and saving an answer. Keep in sync
  * with the backend's `docs/UI_REDESIGN_API.md`.
  */
+import type { Cadence } from '@/features/spending/periodContract';
 import type { SpendingSourceKind, TreatAs } from '@/features/spending/contract';
 
 export type CountsAs = 'spending' | 'refund' | 'income' | 'transfer' | 'investment' | 'unsure';
@@ -49,9 +50,17 @@ export interface TransactionList {
   /** Rows with no exchange rate: listed, but not in `totals`. */
   unconverted: number;
   accounts: { id: string; label: string }[];
-  /** Newest first. */
+  /** What totals can be shown in; absent on an older backend. */
+  currencies?: string[];
+  /** Categories in this list, whatever category it is narrowed to. */
+  categories?: string[];
+  /** In the order asked for; newest first by default. */
   transactions: SpendingTransactionItem[];
 }
+
+export const SORTS = ['date', 'amount', 'name', 'category', 'account'] as const;
+export type TransactionSort = (typeof SORTS)[number];
+export type SortDirection = 'asc' | 'desc';
 
 export interface TransactionQuery {
   from?: string;
@@ -63,6 +72,8 @@ export interface TransactionQuery {
   exclude?: readonly string[];
   merchant?: string;
   ids?: readonly string[];
+  sort?: TransactionSort;
+  direction?: SortDirection;
   page?: number;
   pageSize?: number;
 }
@@ -86,10 +97,29 @@ export interface AttentionItem {
   namesPayee: boolean;
 }
 
+/** A payment that repeats, under a category that says nothing about what it is for. */
+export interface UnnamedPayment {
+  /** What an answer (a category for the whole name) is sent for. */
+  transactionId: string;
+  merchantKey: string;
+  merchant: string;
+  cadence: Cadence;
+  typicalAmount: number;
+  currency: string;
+  count: number;
+  total: number;
+  firstDate: string;
+  lastDate: string;
+  cardLabel: string;
+  category: string;
+}
+
 export interface Attention {
   currency: string;
   total: number;
   items: AttentionItem[];
+  /** Absent on an older backend. */
+  repeating?: UnnamedPayment[];
 }
 
 export interface CountsAsRequest {
@@ -97,4 +127,26 @@ export interface CountsAsRequest {
   treatAs: TreatAs;
   /** 'all': everything from the same name, past and future. */
   applyTo: 'one' | 'all';
+}
+
+/** The most transactions one change can pick. */
+export const MAX_BULK = 10_000;
+
+/** One change for many transactions: a category, how they count, or both. */
+export interface BulkRequest {
+  ids: string[];
+  category?: string;
+  treatAs?: TreatAs;
+  /** 'all': also everything else from the same names, past and future. */
+  applyTo: 'one' | 'all';
+}
+
+export interface BulkResult {
+  changed: number;
+  /** Others changed because they carry the same names. */
+  alsoChanged: number;
+  /** Matched with another account, or not spending and so without a category. */
+  skipped: number;
+  /** Sent back as it is to undo the change. */
+  undo: unknown;
 }

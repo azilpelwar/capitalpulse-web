@@ -8,12 +8,16 @@ export interface CategoryMeta {
 }
 
 export const CATEGORY_META: Record<SpendingCategory, CategoryMeta> = {
+  housing: { label: 'Rent & mortgage', short: 'Housing' },
   groceries: { label: 'Groceries', short: 'Grocery' },
   dining: { label: 'Dining', short: 'Dining' },
   transport: { label: 'Transport', short: 'Transit' },
+  vehicle: { label: 'Car loan & lease', short: 'Car' },
   shopping: { label: 'Shopping', short: 'Shopping' },
   bills: { label: 'Bills & utilities', short: 'Bills' },
   subscriptions: { label: 'Subscriptions', short: 'Subs' },
+  loans: { label: 'Loans', short: 'Loans' },
+  childcare: { label: 'Childcare & school', short: 'Kids' },
   travel: { label: 'Travel', short: 'Travel' },
   health: { label: 'Health', short: 'Health' },
   entertainment: { label: 'Entertainment', short: 'Fun' },

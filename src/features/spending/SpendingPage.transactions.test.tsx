@@ -1,15 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter, useLocation } from 'react-router-dom';
 import { makePeriod } from '@/features/spending/periodTestFixtures';
-import { makeSummary } from '@/features/spending/testFixtures';
+import { makeEmptySummary, makeSummary } from '@/features/spending/testFixtures';
 import { makeTransaction, makeTransactions } from '@/features/spending/transactionTestFixtures';
 
 vi.mock('lightweight-charts', async () => (await import('@/test/lightweightChartsMock')).lightweightChartsModule());
 
 const spending = vi.hoisted(() => ({
   getSpendingSummary: vi.fn(),
-  setMerchantCategory: vi.fn(),
   createCategory: vi.fn(),
   setPayeeTreatment: vi.fn(),
   listLeftOut: vi.fn(),
@@ -22,13 +21,14 @@ const periods = vi.hoisted(() => ({
   getSpendingPeriod: vi.fn(),
   getRecurring: vi.fn(),
   getSpendingMonthly: vi.fn(),
+  setCurrency: vi.fn(),
 }));
 vi.mock('@/services/spendingPeriod', () => ({
   isEndpointMissing: (error: unknown) => (error as { status?: number } | null)?.status === 404,
   spendingPeriodService: periods,
 }));
 
-const list = vi.hoisted(() => ({ listTransactions: vi.fn(), getAttention: vi.fn(), setCountsAs: vi.fn() }));
+const list = vi.hoisted(() => ({ listTransactions: vi.fn(), listEvery: vi.fn(), getAttention: vi.fn(), setCountsAs: vi.fn(), changeMany: vi.fn(), undoMany: vi.fn() }));
 vi.mock('@/services/spendingTransactions', () => ({ spendingTransactionsService: list }));
 
 import SpendingPage from '@/features/spending/SpendingPage';
@@ -76,6 +76,8 @@ describe('SpendingPage: answers, transactions and accounts', () => {
     list.listTransactions.mockResolvedValue(makeTransactions());
     list.getAttention.mockResolvedValue({ currency: 'CAD', total: 0, items: [] });
     list.setCountsAs.mockResolvedValue({ appliedTo: 'one' });
+    list.changeMany.mockResolvedValue({ changed: 1, alsoChanged: 0, skipped: 0, undo: { rows: ['before'] } });
+    list.undoMany.mockResolvedValue({ restored: 1 });
   });
 
   it('shows no question card when nothing needs an answer', async () => {
@@ -136,7 +138,96 @@ describe('SpendingPage: answers, transactions and accounts', () => {
     fireEvent.change(await screen.findByRole('searchbox', { name: 'Search transactions' }), { target: { value: 'cafe' } });
     await waitFor(() => expect(lastQuery()).toMatchObject({ q: 'cafe' }));
     expect(lastQuery()).not.toHaveProperty('from');
-    expect(screen.getByLabelText('Dates')).toHaveValue('all');
+    // One date control for the page: it says so, and a pick there applies to the list again.
+    expect(screen.getByTestId('period-title')).toHaveTextContent('All dates');
+    fireEvent.click(screen.getByTestId('period-title'));
+    fireEvent.click(screen.getByRole('button', { name: 'This month' }));
+    await waitFor(() => expect(lastQuery()).toMatchObject({ q: 'cafe', from: '2026-12-01' }));
+  });
+
+  it('goes back to the dates on screen when the search is cleared, and keeps them when filters are', async () => {
+    renderPage('/spending?tab=transactions&type=income');
+    const box = await screen.findByRole('searchbox', { name: 'Search transactions' });
+    fireEvent.change(box, { target: { value: 'cafe' } });
+    await waitFor(() => expect(lastQuery()).toMatchObject({ q: 'cafe' }));
+    fireEvent.change(box, { target: { value: '' } });
+    await waitFor(() => expect(lastQuery()).toMatchObject({ from: '2026-12-01', type: 'income' }));
+    fireEvent.click(screen.getByTestId('period-title'));
+    fireEvent.click(screen.getByRole('button', { name: 'All dates' }));
+    expect(screen.queryByTestId('date-range')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(lastQuery()).toMatchObject({ type: 'all' }));
+    expect(lastQuery()).not.toHaveProperty('from');
+  });
+
+  it('keeps what is on screen in the address, and follows a link to this page', async () => {
+    const Address = () => {
+      const { search } = useLocation();
+      return (
+        <>
+          <output data-testid="address">{search}</output>
+          <Link to="/spending?tab=transactions&category=dining">elsewhere</Link>
+        </>
+      );
+    };
+    render(
+      <MemoryRouter initialEntries={['/spending?keep=1']}>
+        <SpendingPage />
+        <Address />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByTestId('income-total'));
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Search transactions' }), { target: { value: 'pay' } });
+    await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent('?keep=1&tab=transactions&dates=search&type=income&q=pay'));
+    fireEvent.click(screen.getByRole('link', { name: 'elsewhere' }));
+    await waitFor(() => expect(lastQuery()).toMatchObject({ category: 'dining', type: 'all', from: '2026-12-01' }));
+    expect(screen.getByRole('searchbox', { name: 'Search transactions' })).toHaveValue('');
+  });
+
+  it('closes the details with Escape and goes back to the row', async () => {
+    renderPage('/spending?tab=transactions');
+    const details = await openDetails(/Example Cafe/);
+    expect(details.getByRole('heading', { name: /Example Cafe/i })).toHaveFocus();
+    fireEvent.keyDown(details.getByRole('heading', { name: /Example Cafe/i }), { key: 'Escape' });
+    expect(screen.queryByTestId('transaction-details')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Example Cafe/ })).toHaveFocus();
+  });
+
+  it('asks once what a repeating payment is for, applies it to the whole name, and can undo it', async () => {
+    const rent = {
+      transactionId: 'r1', merchantKey: 'EXAMPLE PERSON', merchant: 'Example Person', cadence: 'monthly', typicalAmount: 1800, currency: 'CAD',
+      count: 6, total: 10800, firstDate: '2026-07-02', lastDate: '2026-12-01', cardLabel: 'Sample Bank ••3333', category: 'people',
+    };
+    list.getAttention.mockResolvedValue({ currency: 'CAD', total: 0, items: [], repeating: [rent] });
+    list.changeMany.mockImplementation(async () => {
+      list.getAttention.mockResolvedValue({ currency: 'CAD', total: 0, items: [], repeating: [] });
+      return { changed: 1, alsoChanged: 5, skipped: 0, undo: { rows: [] } };
+    });
+    renderPage();
+    const card = within(await screen.findByTestId('needs-answer'));
+    expect(card.getByText('What is the $1,800.00 to Example Person?')).toBeInTheDocument();
+    expect(card.getByRole('button', { name: /^Leave in Payments to people/ })).toBeInTheDocument();
+    fireEvent.click(card.getByRole('button', { name: /^Rent & mortgage/ }));
+    await waitFor(() => expect(list.changeMany).toHaveBeenCalledWith({ ids: ['r1'], category: 'housing', applyTo: 'all' }));
+    expect(await screen.findByTestId('change-note')).toHaveTextContent('Rent & mortgage: 6 transactions changed.');
+    expect(screen.queryByTestId('needs-answer')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(list.undoMany).toHaveBeenCalled());
+  });
+
+  it('shows totals in another currency of the accounts', async () => {
+    list.listTransactions.mockResolvedValue({ ...makeTransactions(), currencies: ['CAD', 'INR'] });
+    renderPage('/spending?tab=transactions');
+    fireEvent.change(await screen.findByLabelText('Show totals in'), { target: { value: 'INR' } });
+    await waitFor(() => expect(periods.setCurrency).toHaveBeenCalledWith('INR'));
+    await waitFor(() => expect(periods.getSpendingPeriod).toHaveBeenCalledTimes(2));
+  });
+
+  it('shows the page for somebody with old statements only', async () => {
+    spending.getSpendingSummary.mockResolvedValue(makeEmptySummary());
+    renderPage();
+    expect(await screen.findByTestId('spending-toolbar')).toBeInTheDocument();
+    expect(screen.queryByTestId('spending-empty')).not.toBeInTheDocument();
   });
 
   it('reads the range, type, category and merchant from a link, and ignores nonsense', async () => {
@@ -179,12 +270,11 @@ describe('SpendingPage: answers, transactions and accounts', () => {
   });
 
   it('changes a category, adds a new one, and says when the name is taken', async () => {
-    spending.setMerchantCategory.mockResolvedValue({ updated: 1 });
     renderPage('/spending?tab=transactions');
     const details = await openDetails(/Example Cafe/);
     const select = details.getByLabelText('Category for Example Cafe');
     fireEvent.change(select, { target: { value: 'groceries' } });
-    await waitFor(() => expect(spending.setMerchantCategory).toHaveBeenCalledWith('Example Cafe', 'groceries'));
+    await waitFor(() => expect(list.changeMany).toHaveBeenCalledWith({ ids: ['tx1'], category: 'groceries', applyTo: 'all' }));
     await waitFor(() => expect(select).toBeEnabled());
 
     spending.createCategory.mockRejectedValueOnce(new ApiError('x', { status: 409 })).mockResolvedValueOnce({ key: 'c_tea', label: 'Tea' });
@@ -193,7 +283,7 @@ describe('SpendingPage: answers, transactions and accounts', () => {
     fireEvent.click(details.getByRole('button', { name: 'Add and use' }));
     expect(await details.findByRole('alert')).toHaveTextContent('"Tea" already exists.');
     fireEvent.click(details.getByRole('button', { name: 'Add and use' }));
-    await waitFor(() => expect(spending.setMerchantCategory).toHaveBeenLastCalledWith('Example Cafe', 'c_tea'));
+    await waitFor(() => expect(list.changeMany).toHaveBeenLastCalledWith({ ids: ['tx1'], category: 'c_tea', applyTo: 'all' }));
   });
 
   it('hides unchecked accounts from the whole page, says so, and remembers it', async () => {
@@ -235,5 +325,102 @@ describe('SpendingPage: answers, transactions and accounts', () => {
     renderPage('/spending?tab=transactions');
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Count payments to people as spending' }));
     await waitFor(() => expect(spending.setPayeeTreatment).toHaveBeenCalledWith('*', 'debit', 'leave_out'));
+  });
+
+  const three = () => [
+    makeTransaction({ id: 'a', merchant: 'Example Cafe', amount: 10, category: 'other' }),
+    makeTransaction({ id: 'b', merchant: 'Sample Shop', amount: 20, category: 'other' }),
+    makeTransaction({ id: 'c', merchant: 'Demo Pay', amount: 30, direction: 'in', countsAs: 'income' }),
+  ];
+  const box = (name: RegExp) => screen.findByRole('checkbox', { name });
+
+  it('shows a category at once and keeps the details open, although the row leaves the filter', async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    list.changeMany.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    list.listTransactions.mockResolvedValue(makeTransactions(three()));
+    renderPage('/spending?tab=transactions&category=other');
+    const details = await openDetails(/Example Cafe/);
+    fireEvent.click(details.getByRole('radio', { name: 'Just this one' }));
+    fireEvent.change(details.getByLabelText('Category for Example Cafe'), { target: { value: 'groceries' } });
+    // Before the answer: the row already says so.
+    expect(await screen.findByRole('button', { name: /Example Cafe.*Groceries/ })).toBeInTheDocument();
+    expect(list.changeMany).toHaveBeenCalledWith({ ids: ['a'], category: 'groceries', applyTo: 'one' });
+    list.listTransactions.mockResolvedValue(makeTransactions(three().slice(1)));
+    finish({ changed: 1, alsoChanged: 0, skipped: 0, undo: { rows: [] } });
+    expect(await screen.findByTestId('change-note')).toHaveTextContent('Groceries: 1 transaction changed.');
+    await waitFor(() => expect(screen.getByTestId('transactions-note')).toHaveTextContent('2 transactions'));
+    expect(screen.getAllByTestId('transaction-row')[0]).toHaveTextContent('Example Cafe');
+    expect(screen.getByTestId('transaction-details')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close details' }));
+    expect(screen.getAllByTestId('transaction-row')).toHaveLength(2);
+  });
+
+  it('puts the row back and says so when a category cannot be saved', async () => {
+    list.changeMany.mockRejectedValue(new Error('500 <html>'));
+    renderPage('/spending?tab=transactions');
+    const details = await openDetails(/Example Cafe/);
+    fireEvent.change(details.getByLabelText('Category for Example Cafe'), { target: { value: 'groceries' } });
+    expect(await details.findByRole('alert')).toHaveTextContent("Couldn't save that, so nothing was changed. Try again.");
+    expect(details.getByLabelText('Category for Example Cafe')).toHaveValue('dining');
+    expect(screen.queryByTestId('change-note')).not.toBeInTheDocument();
+  });
+
+  it('sorts, and shows the day on each row when the list is not in date order', async () => {
+    renderPage('/spending?tab=transactions');
+    await screen.findByTestId('day-heading');
+    expect(lastQuery()).not.toHaveProperty('sort');
+    fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'amount desc' } });
+    await waitFor(() => expect(lastQuery()).toMatchObject({ sort: 'amount', direction: 'desc', page: 1 }));
+    expect(screen.queryByTestId('day-heading')).not.toBeInTheDocument();
+    expect(screen.getByTestId('transaction-row')).toHaveTextContent('Dec 10');
+  });
+
+  it('changes everything picked in one go, and undoes it', async () => {
+    list.listTransactions.mockResolvedValue(makeTransactions(three()));
+    list.changeMany.mockResolvedValue({ changed: 2, alsoChanged: 0, skipped: 1, undo: { rows: ['before'] } });
+    renderPage('/spending?tab=transactions');
+    fireEvent.click(await box(/^Pick Example Cafe/));
+    expect(within(screen.getByTestId('bulk-bar')).getByRole('option', { name: 'Spending' })).toBeInTheDocument();
+    fireEvent.click(await box(/^Select all/));
+    const bar = within(screen.getByTestId('bulk-bar'));
+    expect(screen.getByTestId('bulk-bar')).toHaveTextContent('3 picked');
+    // In and out together: a refund can't be right for both.
+    expect(bar.queryByRole('option', { name: 'Refund' })).not.toBeInTheDocument();
+    expect(bar.getByRole('button', { name: 'Apply to 3' })).toBeDisabled();
+    fireEvent.change(bar.getByLabelText('Set category'), { target: { value: 'home' } });
+    fireEvent.click(bar.getByRole('button', { name: 'Apply to 3' }));
+    await waitFor(() => expect(list.changeMany).toHaveBeenCalledWith({ ids: ['a', 'b', 'c'], category: 'home', applyTo: 'one' }));
+    expect(await screen.findByTestId('change-note')).toHaveTextContent('Home: 2 transactions changed. 1 left as it was');
+    expect(screen.queryByTestId('bulk-bar')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(list.undoMany).toHaveBeenCalledWith({ rows: ['before'] }));
+    expect(await screen.findByText(/^Undone/)).toBeInTheDocument();
+  });
+
+  it('picks every match beyond the page, and lets go of them when the list changes', async () => {
+    list.listTransactions.mockResolvedValue(makeTransactions(three(), { total: 5, pageSize: 3 }));
+    list.listEvery.mockResolvedValue([...three(), makeTransaction({ id: 'd' }), makeTransaction({ id: 'e' })]);
+    renderPage('/spending?tab=transactions');
+    fireEvent.click(await box(/^Select this page/));
+    fireEvent.click(screen.getByRole('button', { name: 'Select all 5 in this list' }));
+    await waitFor(() => expect(screen.getByTestId('bulk-bar')).toHaveTextContent('5 picked'));
+    fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'name asc' } });
+    expect(screen.getByTestId('bulk-bar')).toHaveTextContent('5 picked');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Show' })).getByRole('button', { name: /^Income/ }));
+    expect(screen.queryByTestId('bulk-bar')).not.toBeInTheDocument();
+  });
+
+  it('keeps what was picked when saving fails', async () => {
+    list.listTransactions.mockResolvedValue(makeTransactions(three()));
+    list.changeMany.mockRejectedValue(new Error('nope'));
+    renderPage('/spending?tab=transactions');
+    fireEvent.click(await box(/^Pick Sample Shop/));
+    const bar = within(screen.getByTestId('bulk-bar'));
+    fireEvent.change(bar.getByLabelText('Count as'), { target: { value: 'investment' } });
+    fireEvent.click(bar.getByRole('checkbox', { name: /same names/ }));
+    fireEvent.click(bar.getByRole('button', { name: 'Apply to 1' }));
+    expect(await bar.findByRole('alert')).toHaveTextContent("Couldn't save that, so nothing was changed.");
+    expect(list.changeMany).toHaveBeenCalledWith({ ids: ['b'], treatAs: 'investment', applyTo: 'all' });
+    expect(await box(/^Pick Sample Shop/)).toBeChecked();
   });
 });

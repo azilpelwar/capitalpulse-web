@@ -24,6 +24,8 @@ interface DateRangeControlProps {
   period: DateRange | null;
   previous: SpendingPeriod['previous'];
   loading?: boolean;
+  /** Adds "All dates", where a list can show them. */
+  allDates?: { on: boolean; onPick: () => void };
 }
 
 function validate(from: string, to: string): string | null {
@@ -34,11 +36,11 @@ function validate(from: string, to: string): string | null {
 }
 
 /**
- * Date range: presets (buttons that wrap on a phone) plus a custom range with two native date fields (the
+ * Date range: presets plus a custom range with two native date fields (the
  * phone's own date picker). The page compares every range with the period
  * just before it; the dates of both are spelled out under the control.
  */
-export function DateRangeControl({ selection, onChange, period, previous, loading = false }: DateRangeControlProps) {
+export function DateRangeControl({ selection, onChange, period, previous, loading = false, allDates }: DateRangeControlProps) {
   const [editing, setEditing] = useState(false);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -78,19 +80,39 @@ export function DateRangeControl({ selection, onChange, period, previous, loadin
     onChange({ preset: 'custom', from, to });
   };
 
+  const everything = (allDates?.on ?? false) && !editing;
+  const optionClass = (on: boolean) =>
+    `min-h-10 whitespace-nowrap rounded-cp border px-3 text-[13px] font-medium transition-colors duration-150 ${
+      on ? 'border-transparent bg-cp-accent-soft text-cp-accent' : 'border-cp-border bg-transparent text-cp-muted hover:text-cp-text'
+    }`;
   const fieldClass =
-    'min-h-10 w-full min-w-0 rounded-cp border border-cp-border bg-cp-canvas px-3 text-sm text-cp-text focus:border-cp-accent focus:outline-none';
+    'min-h-10 w-full min-w-0 rounded-cp border border-cp-border bg-cp-canvas px-2 text-sm text-cp-text focus:border-cp-accent focus:outline-none';
 
   return (
     <section
       aria-label="Date range"
-      className="min-w-0 rounded-cp-md border border-cp-border bg-cp-card px-3 py-3 sm:px-4"
+      className="max-h-[70vh] min-w-0 overflow-y-auto rounded-cp-md border border-cp-border bg-cp-card p-3 shadow-lg"
       data-testid="date-range"
     >
-      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
-        <div role="group" aria-label="Period" className="flex min-w-0 flex-wrap gap-1.5">
+      <div>
+        <div role="group" aria-label="Period" className="grid grid-cols-2 gap-1.5">
+          {allDates ? (
+            <button
+              type="button"
+              aria-pressed={everything}
+              data-preset="all"
+              onClick={() => {
+                setEditing(false);
+                setError(null);
+                allDates.onPick();
+              }}
+              className={optionClass(everything)}
+            >
+              All dates
+            </button>
+          ) : null}
           {OPTIONS.map((option) => {
-            const on = (editing ? 'custom' : onLastYear ? LAST_YEAR : selection.preset) === option.value;
+            const on = !everything && (editing ? 'custom' : onLastYear ? LAST_YEAR : selection.preset) === option.value;
             return (
               <button
                 key={option.value}
@@ -98,19 +120,15 @@ export function DateRangeControl({ selection, onChange, period, previous, loadin
                 aria-pressed={on}
                 data-preset={option.value}
                 onClick={() => pick(option.value)}
-                className={`min-h-10 whitespace-nowrap rounded-cp border px-3 text-[13px] font-medium transition-colors duration-150 ${
-                  on
-                    ? 'border-transparent bg-cp-accent-soft text-cp-accent'
-                    : 'border-cp-border bg-transparent text-cp-muted hover:text-cp-text'
-                }`}
+                className={`${optionClass(on)} ${option.value === 'custom' && !allDates ? 'col-span-2' : ''}`}
               >
                 {option.label}
               </button>
             );
           })}
         </div>
-        <p className="m-0 min-w-0 text-[13px] text-cp-muted" aria-live="polite" data-testid="date-range-summary">
-          {period ? (
+        <p className="m-0 mt-2 min-w-0 text-xs text-cp-muted empty:hidden" aria-live="polite" data-testid="date-range-summary">
+          {period && !everything ? (
             <>
               <span className="text-cp-text">{formatRange(period.from, period.to)}</span>
               {previous && previous.coverage !== 'none' ? (
@@ -123,8 +141,8 @@ export function DateRangeControl({ selection, onChange, period, previous, loadin
       </div>
 
       {editing ? (
-        <form noValidate onSubmit={apply} className="mt-3 flex flex-wrap items-end gap-3" aria-label="Custom date range">
-          <div className="min-w-[8.5rem] flex-1 sm:flex-none">
+        <form noValidate onSubmit={apply} className="mt-3 grid grid-cols-2 items-end gap-2" aria-label="Custom date range">
+          <div className="min-w-0">
             <label htmlFor={fromId} className="mb-1 block text-xs font-medium text-cp-muted">
               From
             </label>
@@ -138,7 +156,7 @@ export function DateRangeControl({ selection, onChange, period, previous, loadin
               className={fieldClass}
             />
           </div>
-          <div className="min-w-[8.5rem] flex-1 sm:flex-none">
+          <div className="min-w-0">
             <label htmlFor={toId} className="mb-1 block text-xs font-medium text-cp-muted">
               To
             </label>
@@ -153,7 +171,7 @@ export function DateRangeControl({ selection, onChange, period, previous, loadin
               className={fieldClass}
             />
           </div>
-          <div className="flex gap-2">
+          <div className="col-span-2 flex gap-2">
             <button
               type="submit"
               className="min-h-10 rounded-cp bg-cp-accent px-4 text-sm font-medium text-white hover:opacity-90"
@@ -172,7 +190,7 @@ export function DateRangeControl({ selection, onChange, period, previous, loadin
             </button>
           </div>
           {error ? (
-            <p id={errorId} role="alert" className="m-0 w-full text-[13px] text-cp-loss">
+            <p id={errorId} role="alert" className="col-span-2 m-0 text-[13px] text-cp-loss">
               {error}
             </p>
           ) : null}
