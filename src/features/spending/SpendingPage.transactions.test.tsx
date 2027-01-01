@@ -28,7 +28,7 @@ vi.mock('@/services/spendingPeriod', () => ({
   spendingPeriodService: periods,
 }));
 
-const list = vi.hoisted(() => ({ listTransactions: vi.fn(), listEvery: vi.fn(), getAttention: vi.fn(), setCountsAs: vi.fn(), changeMany: vi.fn(), undoMany: vi.fn() }));
+const list = vi.hoisted(() => ({ listTransactions: vi.fn(), listEvery: vi.fn(), getAttention: vi.fn(), changeMany: vi.fn(), undoMany: vi.fn() }));
 vi.mock('@/services/spendingTransactions', () => ({ spendingTransactionsService: list }));
 
 import SpendingPage from '@/features/spending/SpendingPage';
@@ -75,7 +75,6 @@ describe('SpendingPage: answers, transactions and accounts', () => {
     periods.getSpendingMonthly.mockRejectedValue(notFound());
     list.listTransactions.mockResolvedValue(makeTransactions());
     list.getAttention.mockResolvedValue({ currency: 'CAD', total: 0, items: [] });
-    list.setCountsAs.mockResolvedValue({ appliedTo: 'one' });
     list.changeMany.mockResolvedValue({ changed: 1, alsoChanged: 0, skipped: 0, undo: { rows: ['before'] } });
     list.undoMany.mockResolvedValue({ restored: 1 });
   });
@@ -94,9 +93,22 @@ describe('SpendingPage: answers, transactions and accounts', () => {
     expect(card).toHaveTextContent('What was the ₹48,000.00 ($768.00) payment on Dec 12?');
     list.getAttention.mockResolvedValue({ currency: 'CAD', total: 0, items: [] });
     fireEvent.click(within(card).getByRole('button', { name: /^Investment/ }));
-    await waitFor(() => expect(list.setCountsAs).toHaveBeenCalledWith({ transactionId: 'q1', treatAs: 'investment', applyTo: 'one' }));
+    await waitFor(() => expect(list.changeMany).toHaveBeenCalledWith({ ids: ['q1'], treatAs: 'investment', applyTo: 'one' }));
     await waitFor(() => expect(screen.queryByTestId('needs-answer')).not.toBeInTheDocument());
     expect(periods.getSpendingPeriod).toHaveBeenCalledTimes(2);
+    // An answer can be taken back.
+    expect(screen.getByTestId('change-note')).toHaveTextContent('1 transaction changed.');
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(list.undoMany).toHaveBeenCalledWith({ rows: ['before'] }));
+  });
+
+  it('says so when an answer changed nothing', async () => {
+    list.getAttention.mockResolvedValue({ currency: 'CAD', total: 1, items: [question] });
+    list.changeMany.mockResolvedValue({ changed: 0, alsoChanged: 0, skipped: 1, undo: { rows: [] } });
+    renderPage();
+    const card = within(await screen.findByTestId('needs-answer'));
+    fireEvent.click(card.getByRole('button', { name: /^Investment/ }));
+    expect(await card.findByRole('alert')).toHaveTextContent("Couldn't save your answer");
   });
 
   it('asks about a possible match once, as the match, and says when saving failed', async () => {
@@ -248,11 +260,11 @@ describe('SpendingPage: answers, transactions and accounts', () => {
     expect(details.getByText('EXAMPLE CAFE #0001 SAMPLE CITY')).toBeInTheDocument();
     expect(details.getByRole('button', { name: 'Spending' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(details.getByRole('button', { name: 'My own account' }));
-    await waitFor(() => expect(list.setCountsAs).toHaveBeenLastCalledWith({ transactionId: 'tx1', treatAs: 'leave_out', applyTo: 'all' }));
+    await waitFor(() => expect(list.changeMany).toHaveBeenLastCalledWith({ ids: ['tx1'], treatAs: 'leave_out', applyTo: 'all' }));
     await waitFor(() => expect(details.getByRole('button', { name: 'Investment' })).toBeEnabled());
     fireEvent.click(details.getByRole('radio', { name: 'Just this one' }));
     fireEvent.click(details.getByRole('button', { name: 'Investment' }));
-    await waitFor(() => expect(list.setCountsAs).toHaveBeenLastCalledWith({ transactionId: 'tx1', treatAs: 'investment', applyTo: 'one' }));
+    await waitFor(() => expect(list.changeMany).toHaveBeenLastCalledWith({ ids: ['tx1'], treatAs: 'investment', applyTo: 'one' }));
   });
 
   it('offers to undo a match instead of a choice on a matched transaction', async () => {
@@ -301,7 +313,7 @@ describe('SpendingPage: answers, transactions and accounts', () => {
     expect(list.getAttention.mock.lastCall?.[0]).toEqual(['ba_2']);
     // The last one can't be unchecked, and nothing is saved about any transaction.
     expect(accounts.getByRole('checkbox', { name: /Example Bank/ })).toBeDisabled();
-    expect(list.setCountsAs).not.toHaveBeenCalled();
+    expect(list.changeMany).not.toHaveBeenCalled();
     expect(spending.setPayeeTreatment).not.toHaveBeenCalled();
 
     page.unmount();

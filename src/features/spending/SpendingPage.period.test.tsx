@@ -49,12 +49,10 @@ vi.mock('@/services/spendingPeriod', () => ({
 
 const listTransactions = vi.fn();
 const getAttention = vi.fn();
-const setCountsAs = vi.fn();
 vi.mock('@/services/spendingTransactions', () => ({
   spendingTransactionsService: {
     listTransactions: (...a: unknown[]) => listTransactions(...a),
     getAttention: (...a: unknown[]) => getAttention(...a),
-    setCountsAs: (...a: unknown[]) => setCountsAs(...a),
   },
 }));
 

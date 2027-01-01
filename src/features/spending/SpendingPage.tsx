@@ -358,13 +358,18 @@ export default function SpendingPage() {
   const handleCategoryChange = (tx: SpendingTransactionItem, category: CategoryKey, applyTo: 'one' | 'all') =>
     handleChangeMany([tx], { category, applyTo });
 
-  const handleCount = async (request: CountsAsRequest) => {
-    const tx = transactions.data?.transactions.find((t) => t.id === request.transactionId);
-    const reached = changeCovers(tx ? [tx] : [], request.applyTo);
-    await change(
-      (t) => (reached(t) ? withChange(t, undefined, request.treatAs) : t),
-      () => spendingTransactionsService.setCountsAs(request),
+  const handleCount = async ({ transactionId, treatAs, applyTo }: CountsAsRequest) => {
+    const tx = transactions.data?.transactions.find((t) => t.id === transactionId);
+    const reached = changeCovers(tx ? [tx] : [], applyTo);
+    const result = await change(
+      (t) => (reached(t) ? withChange(t, undefined, treatAs) : t),
+      async () => {
+        const saved = await spendingTransactionsService.changeMany({ ids: [transactionId], treatAs, applyTo });
+        if (saved.changed === 0) throw new Error('Nothing was changed');
+        return saved;
+      },
     );
+    noteChange(result, { treatAs });
   };
 
   const handleSeparate = async (id: string, otherId: string) => {

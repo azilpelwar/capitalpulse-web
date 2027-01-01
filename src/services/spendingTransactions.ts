@@ -3,7 +3,6 @@ import type {
   Attention,
   BulkRequest,
   BulkResult,
-  CountsAsRequest,
   SpendingTransactionItem,
   TransactionList,
   TransactionQuery,
@@ -33,14 +32,6 @@ export async function getAttention(exclude: readonly string[] = [], signal?: Abo
   return required(await apiRequest<Attention>(PATH, { query: { view: 'attention', ...(exclude.length > 0 ? { exclude: exclude.join(',') } : {}) }, signal, fallbackMessage }), fallbackMessage);
 }
 
-export async function setCountsAs(request: CountsAsRequest): Promise<{ appliedTo: 'one' | 'all' }> {
-  const fallbackMessage = 'Failed to save your answer';
-  return required(
-    await apiRequest<{ appliedTo: 'one' | 'all' }>(PATH, { method: 'PUT', body: request, fallbackMessage }),
-    fallbackMessage,
-  );
-}
-
 export async function changeMany(request: BulkRequest): Promise<BulkResult> {
   const fallbackMessage = 'Failed to save the change';
   return required(await apiRequest<BulkResult>(PATH, { method: 'PUT', body: request, fallbackMessage }), fallbackMessage);
@@ -63,4 +54,4 @@ export async function listEvery(query: TransactionQuery): Promise<SpendingTransa
   return [...all.values()];
 }
 
-export const spendingTransactionsService = { listTransactions, listEvery, getAttention, setCountsAs, changeMany, undoMany };
+export const spendingTransactionsService = { listTransactions, listEvery, getAttention, changeMany, undoMany };

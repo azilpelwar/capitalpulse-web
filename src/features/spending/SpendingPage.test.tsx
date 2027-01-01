@@ -39,7 +39,7 @@ vi.mock('@/services/spending', () => ({
 
 vi.mock('@/services/spendingTransactions', () => {
   const notDeployed = () => Promise.reject(Object.assign(new Error('Not found'), { status: 404 }));
-  return { spendingTransactionsService: { listTransactions: notDeployed, getAttention: notDeployed, setCountsAs: notDeployed } };
+  return { spendingTransactionsService: { listTransactions: notDeployed, getAttention: notDeployed } };
 });
 
 vi.mock('react-plaid-link', () => ({
