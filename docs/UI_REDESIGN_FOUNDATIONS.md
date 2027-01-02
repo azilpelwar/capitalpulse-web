@@ -47,7 +47,7 @@ const { items, other } = foldSeries(series); // first 8 keep a colour, the rest 
 | Component | Import | Key props |
 |---|---|---|
 | `Logo` | `@/design/Logo` | `src?`, `name`, `size?: 'xs' \| 'sm' \| 'md' \| 'lg'` (18 / 24 / 32 / 36px), `outlined?` |
-| `SectorIcon`, `CategoryIcon` | `@/design/EntityIcon` | `name`, `slot?: DataSlot`, `size?: 'sm' \| 'md' \| 'lg'` |
+| `SectorIcon`, `CategoryIcon` | `@/design/EntityIcon` | `name`, `slot?: DataSlot`, `size?: 'sm' \| 'md' \| 'lg' \| 'text'`; `CategoryIcon` also `icon?` |
 | `Flag` | `@/design/Flag` | `tone?: 'neutral' \| 'gain' \| 'loss' \| 'accent'`, `dot?` |
 | `Segmented` | `@/design/Segmented` | `options`, `value`, `onChange`, `ariaLabel`, `size?: 'sm' \| 'md'`, `fullWidth?` |
 | `InsightCard` | `@/design/InsightCard` | `title`, `sentence`, `icon?`, `action?`, `askAi?`, `onDismiss?`, `onMute?` |
@@ -85,10 +85,10 @@ import { SectorIcon, CategoryIcon } from '@/design/EntityIcon';
   <SectorIcon name={sector.name} slot={scale.slot(sector.name)} />
   {sector.name}
 </span>
-<CategoryIcon name={categoryLabel(row.category)} slot={scale.slot(row.category)} size="lg" />
+<CategoryIcon name={categoryLabel(row.category)} icon={categoryIcon(row.category)} slot={scale.slot(row.category)} size="lg" />
 ```
 
-The icon is picked by keyword on the name (`src/design/entityIcons.ts`: technology, financial / bank, energy, consumer, health, industrial, utilities, real estate, materials, communication, funds / ETF, cash; groceries, dining, transport, housing, subscriptions, shopping, travel, health, income, transfer, ...). Anything else gets the neutral "other" icon. To cover a new word, add a rule there; to add an icon, add it to `ICON_MAP` in `src/design/Icons.tsx` (Line Awesome only). The marker is decorative, so the name must be printed beside it.
+`SectorIcon` picks its icon by keyword on the name (`src/design/entityIcons.ts`); anything else gets the neutral icon. Built-in spending categories have one fixed icon each, `CATEGORY_META[key].icon`, and no two share one: pass it as `icon` (`visuals.icon(key)` on the Spending page). Without `icon`, which is the case for a category the user added, the words of its name decide, and a name no rule knows shows its first letter. For a transaction use `TransactionIcon`, which also covers the ones without a category (income, transfer, investment, not sure). To cover a new word, add a rule; to add an icon, add it to `ICON_MAP` in `src/design/Icons.tsx` (Line Awesome only). The marker is decorative, so the name must be printed beside it.
 
 ### Flag
 

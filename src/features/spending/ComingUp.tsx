@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { CategoryIcon } from '@/design/EntityIcon';
+import type { CategoryVisuals } from '@/features/spending/categoryVisualsContext';
 import { displayMerchant, formatMoney, formatShortDate } from '@/features/spending/format';
 import type { UpcomingCharge } from '@/features/spending/periodContract';
 import { daysAway } from '@/features/spending/spendingInsights';
@@ -8,13 +10,14 @@ interface ComingUpProps {
   upcoming: readonly UpcomingCharge[];
   /** The page's currency: only charges in it are added up. */
   currency: string;
+  visuals: CategoryVisuals;
   /** Opens the Recurring tab. */
   onSeeRecurring: () => void;
   limit?: number;
 }
 
 /** The next recurring charges, in the side rail: a few, the rest behind "+N more". */
-export function ComingUp({ upcoming, currency, onSeeRecurring, limit = 3 }: ComingUpProps) {
+export function ComingUp({ upcoming, currency, visuals, onSeeRecurring, limit = 3 }: ComingUpProps) {
   const [expanded, setExpanded] = useState(false);
   const total = upcoming.filter((charge) => charge.currency === currency).reduce((sum, charge) => sum + charge.amount, 0);
   const hidden = Math.max(0, upcoming.length - limit);
@@ -35,7 +38,8 @@ export function ComingUp({ upcoming, currency, onSeeRecurring, limit = 3 }: Comi
         <ul className="m-0 mt-1.5 list-none divide-y divide-cp-border p-0">
           {shown.map((charge) => (
             <li key={`${charge.seriesId}-${charge.expectedDate}`} className="flex items-center justify-between gap-3 py-2 text-[13px]">
-              <span className="min-w-0">
+              <CategoryIcon name={visuals.label(charge.category)} icon={visuals.icon(charge.category)} slot={visuals.slot(charge.category)} size="lg" />
+              <span className="min-w-0 flex-1">
                 <span className="block truncate text-cp-text">{displayMerchant(charge.merchant)}</span>
                 <span className="block text-xs text-cp-muted">
                   {formatShortDate(charge.expectedDate)} · {daysAway(charge.daysUntil)}

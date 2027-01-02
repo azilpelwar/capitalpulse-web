@@ -7,12 +7,17 @@
 import { json, type FixtureRequest } from '@/dev/fixtureFetch';
 import { isoDaysAgo } from '@/dev/fixtures/dates';
 import { CHEQUING_ID, DEPOSITS, getPool } from '@/dev/fixtures/spendingPeriod';
+import { categoryLabel } from '@/features/spending/categories';
+import { changeCovers, hasCategory, withChange } from '@/features/spending/countsAs';
 import type {
   Attention,
+  BulkRequest,
+  BulkResult,
   CountsAs,
   CountsAsRequest,
   SpendingTransactionItem,
   TransactionList,
+  TransactionSort,
   TransactionType,
 } from '@/features/spending/transactionContract';
 import { TRANSACTION_TYPES } from '@/features/spending/transactionContract';
@@ -32,6 +37,16 @@ const EXTRA: Extra[] = [
   { age: 35, merchant: 'Meridian Mutual Fund', description: 'ACH-DR-MERIDIAN MUTUAL FUND', amount: 64.4, original: { amount: 4000, currency: 'INR' }, direction: 'out', countsAs: 'investment', reason: 'investing', ...SAVINGS },
   { age: 38, merchant: 'Lakeshore Card', description: 'BILL PMT LAKESHORE CARD', amount: 288.1, direction: 'out', countsAs: 'unsure', reason: 'unknown_card' },
 ];
+
+/** Rent sent by hand and a lease that prints a code: nothing says what they are. */
+const REPEATING = ['Jordan Example', 'QXLMV'];
+for (const [i, name] of REPEATING.entries()) {
+  for (let month = 0; month < 5; month += 1) {
+    EXTRA.push({ age: 3 + i * 4 + month * 30, merchant: name, description: i === 0 ? 'E-TRANSFER SENT JORDAN EXAMPLE K7Q2ZD' : 'QXLMV 000412', amount: i === 0 ? 1650 : 389.2, direction: 'out', countsAs: 'spending', reason: 'default' });
+  }
+}
+/** Kept in the category they have: an answer too. */
+let answered: ReadonlySet<string> = new Set();
 
 const COUNTED: Record<CountsAsRequest['treatAs'], (direction: 'out' | 'in') => CountsAs> = {
   count: (direction) => (direction === 'out' ? 'spending' : 'income'),
@@ -101,7 +116,17 @@ function attention(exclude: string[]): Attention {
       namesPayee: first.namesPayee,
     };
   });
-  return { currency: 'CAD', total: items.length, items: items.sort((a, b) => b.amount - a.amount) };
+  const repeating = REPEATING.flatMap((name) => {
+    const paid = all().filter((tx) => tx.merchant === name && tx.category === 'other' && !answered.has(name) && !exclude.includes(tx.cardId));
+    const last = paid[0];
+    if (!last) return [];
+    return [{
+      transactionId: last.id, merchantKey: name.toUpperCase(), merchant: name, cadence: 'monthly', typicalAmount: last.amount, currency: 'CAD',
+      count: paid.length, total: paid.reduce((sum, tx) => sum + tx.amount, 0), firstDate: (paid[paid.length - 1] ?? last).date, lastDate: last.date,
+      cardLabel: last.cardLabel, category: last.category,
+    }];
+  });
+  return { currency: 'CAD', total: items.length, repeating, items: items.sort((a, b) => b.amount - a.amount) };
 }
 
 /** GET /spending/transactions */
@@ -129,6 +154,16 @@ export function transactionsFixture({ url, scenario }: FixtureRequest): Transact
   const sum = (kind: CountsAs) => shown.reduce((total, tx) => total + (tx.countsAs === kind ? tx.amount : 0), 0);
   const page = Number(get('page') || 1);
   const pageSize = Number(get('pageSize') || 50);
+  const sort = (get('sort') || 'date') as TransactionSort;
+  if (sort !== 'date' || get('direction') === 'asc') {
+    const sign = get('direction') === 'desc' ? -1 : 1;
+    const value = (tx: SpendingTransactionItem) =>
+      ({ date: tx.date, amount: tx.amount, name: tx.merchant, category: hasCategory(tx) ? categoryLabel(tx.category) : `~${tx.countsAs}`, account: tx.cardLabel })[sort];
+    shown.sort((a, b) => {
+      const [x, y] = [value(a), value(b)];
+      return sign * (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y)));
+    });
+  }
   return {
     currency: 'CAD',
     page,
@@ -137,13 +172,30 @@ export function transactionsFixture({ url, scenario }: FixtureRequest): Transact
     counts: Object.fromEntries(TRANSACTION_TYPES.map((type) => [type, inType(type).length])) as Record<TransactionType, number>,
     totals: { spending: sum('spending') - sum('refund'), income: sum('income') },
     unconverted: 0,
+    currencies: ['CAD', 'INR'],
+    categories: [...new Set((scenario === 'empty' ? [] : all()).filter(hasCategory).map((tx) => tx.category))],
     accounts: [...new Map(all().map((tx) => [tx.cardId, { id: tx.cardId, label: tx.cardLabel }])).values()],
     transactions: shown.slice((page - 1) * pageSize, page * pageSize),
   };
 }
 
 /** PUT /spending/transactions */
-export function setCountsAsFixture({ body }: FixtureRequest): { appliedTo: 'one' | 'all' } | Response {
+export function setCountsAsFixture({ body }: FixtureRequest): { appliedTo: 'one' | 'all' } | BulkResult | { restored: number } | Response {
+  if ('undo' in (body as object)) {
+    rows = (body as { undo: SpendingTransactionItem[] }).undo;
+    answered = new Set();
+    return { restored: 1 };
+  }
+  if ('ids' in (body as object)) {
+    const { ids, category, treatAs, applyTo } = body as BulkRequest;
+    const before = all();
+    if (category && applyTo === 'all') answered = new Set([...answered, ...before.filter((tx) => ids.includes(tx.id)).map((tx) => tx.merchant)]);
+    const reached = changeCovers(before.filter((tx) => ids.includes(tx.id)), applyTo);
+    rows = before.map((tx) => (reached(tx) ? withChange(tx, category, treatAs) : tx));
+    const touched = before.filter((tx) => reached(tx) && !tx.pairedWith && (treatAs || hasCategory(tx)));
+    const changed = touched.filter((tx) => ids.includes(tx.id)).length;
+    return { changed, alsoChanged: touched.length - changed, skipped: ids.length - changed, undo: before };
+  }
   const { transactionId, treatAs, applyTo } = body as CountsAsRequest;
   const target = all().find((tx) => tx.id === transactionId);
   if (!target) return json({ error: { code: 'NOT_FOUND', message: 'Not found' } }, 404);

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
 import { AppIcon } from '@/design/Icons';
 import { Logo } from '@/design/Logo';
+import { useDropdown } from '@/features/spending/useDropdown';
 
 interface Account {
   id: string;
@@ -16,19 +16,8 @@ interface AccountFilterProps {
 
 /** A checkbox per account; the whole page follows it. At least one stays checked. */
 export function AccountFilter({ accounts, excluded, onChange, institutionLogo }: AccountFilterProps) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const { open, toggle, root, trigger, onKeyDown } = useDropdown();
   const shown = accounts.filter((a) => !excluded.includes(a.id));
-
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [open]);
 
   if (accounts.length < 2) return null;
   const some = shown.length < accounts.length;
@@ -36,20 +25,16 @@ export function AccountFilter({ accounts, excluded, onChange, institutionLogo }:
   return (
     <div
       ref={root}
-      className="relative min-w-0"
+      className="relative shrink-0"
       data-testid="account-filter"
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || !open) return;
-        setOpen(false);
-        trigger.current?.focus();
-      }}
+      onKeyDown={onKeyDown}
     >
       <button
         ref={trigger}
         type="button"
         aria-expanded={open}
-        onClick={() => setOpen((now) => !now)}
-        className={`inline-flex min-h-[42px] items-center gap-1.5 whitespace-nowrap rounded-cp border bg-cp-card px-2 text-[13px] font-medium sm:px-3 sm:text-sm transition-colors ${
+        onClick={toggle}
+        className={`inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-cp border bg-cp-card px-3 text-[13px] font-medium transition-colors ${
           some ? 'border-cp-accent text-cp-accent' : 'border-cp-border text-cp-text hover:text-cp-accent'
         }`}
       >
@@ -98,22 +83,19 @@ export function AccountFilter({ accounts, excluded, onChange, institutionLogo }:
   );
 }
 
-/** Says which accounts the page's figures are without. */
+/** Says which accounts the page's figures are without. One line, however many there are. */
 export function AccountsLeftOut({ accounts, excluded, onIncludeAll }: { accounts: readonly Account[]; excluded: readonly string[]; onIncludeAll: () => void }) {
   const names = accounts.filter((a) => excluded.includes(a.id)).map((a) => a.label);
   if (names.length === 0) return null;
+  const list = names.join(', ');
   return (
-    <div
-      role="status"
-      data-testid="accounts-left-out"
-      className="flex flex-wrap items-center justify-between gap-x-4 rounded-cp border border-cp-accent bg-cp-accent-soft px-4 py-1 text-sm text-cp-text"
-    >
-      <span className="min-w-0 py-1.5">
-        Hidden on this page: <span className="font-medium">{names.join(', ')}</span>
+    <p role="status" data-testid="accounts-left-out" className="m-0 flex min-w-0 items-center gap-2 text-[13px] text-cp-muted">
+      <span className="min-w-0 truncate" title={list}>
+        Hidden on this page: <span className="text-cp-text">{list}</span>
       </span>
-      <button type="button" onClick={onIncludeAll} className="min-h-10 font-medium text-cp-accent hover:underline">
-        Show all accounts
+      <button type="button" aria-label="Show all accounts" onClick={onIncludeAll} className="min-h-10 shrink-0 font-medium text-cp-accent hover:underline md:min-h-8">
+        Show all
       </button>
-    </div>
+    </p>
   );
 }

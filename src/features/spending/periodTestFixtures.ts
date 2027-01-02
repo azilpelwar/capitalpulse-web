@@ -1,3 +1,6 @@
+import { categoryIcon } from '@/features/spending/categories';
+import type { CategoryVisuals } from '@/features/spending/categoryVisualsContext';
+import { displayCategoryLabel } from '@/features/spending/spendingView';
 /**
  * Obviously fake fixtures for the period / recurring tests. No real merchants, cards or amounts.
  */
@@ -6,6 +9,13 @@ import type {
   RecurringResponse,
   RecurringSeries,
   SpendingPeriod, SpendingReview } from '@/features/spending/periodContract';
+
+/** Colour, label and icon for tests that don't look at them. */
+export const testVisuals: CategoryVisuals = {
+  slot: () => 1,
+  label: (key) => displayCategoryLabel(key),
+  icon: categoryIcon,
+};
 
 export function makePeriod(overrides: Partial<SpendingPeriod> = {}): SpendingPeriod {
   const daily = Array.from({ length: 14 }, (_, i) => ({

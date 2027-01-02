@@ -105,7 +105,13 @@ export async function setCancelPlan(seriesId: string, planned: boolean, tz: stri
   return required(res, 'Failed to save the cancel plan');
 }
 
+/** The currency every total is shown in, here and wherever else spending is read. */
+export async function setCurrency(currency: string): Promise<void> {
+  await apiRequest('/spending/period', { method: 'PUT', body: { currency }, fallbackMessage: 'Failed to save the currency' });
+}
+
 export const spendingPeriodService = {
+  setCurrency,
   getSpendingPeriod,
   getRecurring,
   getSpendingMonthly,

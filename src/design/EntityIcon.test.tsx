@@ -33,19 +33,27 @@ describe('sectorIconName', () => {
 
 describe('categoryIconName', () => {
   it.each([
-    ['groceries', 'basket'],
-    ['Dining', 'dining'],
-    ['transport', 'car'],
-    ['Housing', 'home'],
-    ['subscriptions', 'repeat'],
-    ['Shopping', 'bag'],
-    ['travel', 'plane'],
-    ['health', 'health'],
+    ['Groceries', 'basket'],
+    ['Pets', 'paw'],
+    ['Dog food', 'paw'],
+    ['Coffee', 'coffee'],
+    ['Date night dinner', 'dining'],
+    ['Car repairs', 'car'],
+    ['Home renovation', 'tools'],
+    ['Parents', 'family'],
+    ['Rent', 'home'],
+    ['Sports', 'dumbbell'],
+    ['Transport', 'bus'],
+    ['Carpets', 'couch'],
+    ['Hobbies', 'palette'],
+    ['Kids activities', 'child'],
+    ['Gym membership', 'dumbbell'],
+    ['Life insurance', 'shield'],
+    ['Birthday gifts', 'gift'],
+    ['Donations', 'donate'],
     ['Income', 'income'],
-    ['Transfer', 'exchange'],
-    ['Bills & utilities', 'utilities'],
-    ['Fees & interest', 'invoice'],
-  ])('maps %s by keyword', (name, icon) => {
+    ['Other', 'tag'],
+  ])('maps %s by its words', (name, icon) => {
     expect(categoryIconName(name)).toBe(icon);
   });
 
@@ -65,8 +73,14 @@ describe('SectorIcon / CategoryIcon', () => {
     expect(well.getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('uses the neutral colour and icon when nothing is known', () => {
+  it('shows the first letter of a category no rule knows', () => {
     const { container } = render(<CategoryIcon name="zorbing" />);
+    expect(container).toHaveTextContent(/^Z$/);
+    expect(container.querySelector('svg')).toBeNull();
+  });
+
+  it('uses the neutral colour and icon when there is no name', () => {
+    const { container } = render(<CategoryIcon name="" />);
     const well = container.firstElementChild as HTMLElement;
     expect(well.getAttribute('data-slot')).toBe('other');
     expect(well.getAttribute('data-icon')).toBe(OTHER_ENTITY_ICON);

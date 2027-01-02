@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTrend, defaultTrendUnit, lateStatements, otherHoles, percent, percents, splitIncome, trendUnits } from '@/features/spending/overviewMath';
+import { buildTrend, defaultTrendUnit, lateStatements, noComparison, otherHoles, percent, percents, splitIncome, trendUnits } from '@/features/spending/overviewMath';
 import type { StatementHole } from '@/features/spending/periodContract';
 import { makePeriod } from '@/features/spending/periodTestFixtures';
 import { lastYearSelection, viewFromPeriod, wholeYear } from '@/features/spending/spendingView';
@@ -63,6 +63,26 @@ describe('overviewMath', () => {
     expect(weeks.bars.every((b) => b.compare === null)).toBe(true);
     expect(weeks.bars.filter((b) => b.whole).length).toBeLessThan(weeks.bars.length);
     expect(weeks.typical?.spent).toBe(70);
+  });
+
+  it('counts every complete month although an account is no longer used, and calls nothing typical from a few', () => {
+    const daily = Array.from({ length: 365 }, (_, i) => ({ date: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10), total: 10 }));
+    const view = viewFromPeriod(makePeriod({ period: { from: '2026-01-01', to: '2026-12-31', days: 365 }, daily, previousDaily: null, moneyIn: [] }));
+    const late = hole('after_last', '2026-03-10', '2026-12-31');
+    const unused = buildTrend(view, 'month', new Set(), [{ ...late, dormant: true }], 'en-US');
+    expect(unused.bars.filter((b) => b.whole)).toHaveLength(12);
+    expect(unused.typical?.spent).toBeCloseTo(304.17, 1);
+    expect(buildTrend(view, 'month', new Set(), [late], 'en-US').typical).toBeNull();
+    expect(lateStatements([{ ...late, dormant: true }])).toEqual([]);
+  });
+
+  it.each([
+    ['this range', { spend: 5, previousSpend: 0, moneyIn: 0, previousMoneyIn: 0 }],
+    ['the range before', { spend: 0, previousSpend: 5, moneyIn: 0, previousMoneyIn: 0 }],
+    ['income of the range before', { spend: 0, previousSpend: 0, moneyIn: 0, previousMoneyIn: 5 }],
+  ])('compares nothing when an amount of %s has no exchange rate', (_, amounts) => {
+    expect(noComparison(viewFromPeriod(makePeriod({ otherCurrencies: [] })), null)).toBeNull();
+    expect(noComparison(viewFromPeriod(makePeriod({ otherCurrencies: [{ currency: 'INR', ...amounts }] })), null)).toBe('rates');
   });
 
   it('names a calendar year by its number', () => {

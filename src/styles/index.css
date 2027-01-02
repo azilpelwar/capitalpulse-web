@@ -185,6 +185,19 @@
   }
 }
 
+/* Tailwind Forms draws these white whatever the theme. Checked, it fills them with their colour. */
+@layer base {
+  [type='checkbox'],
+  [type='radio'] {
+    background-color: var(--cp-canvas);
+    border-color: var(--cp-border-strong);
+    color: var(--cp-accent);
+  }
+  [type='checkbox'] {
+    border-radius: 4px;
+  }
+}
+
 /* Beat Tailwind Forms' white inputs inside Clerk widgets. */
 .cl-formFieldInput,
 .cl-input,

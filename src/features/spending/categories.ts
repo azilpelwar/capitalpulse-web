@@ -1,3 +1,4 @@
+import type { AppIconName } from '@/design/Icons';
 import type { CustomCategory, SpendingCategory } from '@/features/spending/contract';
 
 export interface CategoryMeta {
@@ -5,22 +6,30 @@ export interface CategoryMeta {
   label: string;
   /** Short label (≤ 8 chars) for compact and kiosk layouts. */
   short: string;
+  /** No two share one, so the icon alone tells them apart. */
+  icon: AppIconName;
 }
 
 export const CATEGORY_META: Record<SpendingCategory, CategoryMeta> = {
-  groceries: { label: 'Groceries', short: 'Grocery' },
-  dining: { label: 'Dining', short: 'Dining' },
-  transport: { label: 'Transport', short: 'Transit' },
-  shopping: { label: 'Shopping', short: 'Shopping' },
-  bills: { label: 'Bills & utilities', short: 'Bills' },
-  subscriptions: { label: 'Subscriptions', short: 'Subs' },
-  travel: { label: 'Travel', short: 'Travel' },
-  health: { label: 'Health', short: 'Health' },
-  entertainment: { label: 'Entertainment', short: 'Fun' },
-  home: { label: 'Home', short: 'Home' },
-  personal: { label: 'Personal care', short: 'Personal' },
-  fees: { label: 'Fees & interest', short: 'Fees' },
-  other: { label: 'Other', short: 'Other' },
+  housing: { label: 'Rent & mortgage', short: 'Housing', icon: 'home' },
+  groceries: { label: 'Groceries', short: 'Grocery', icon: 'basket' },
+  dining: { label: 'Dining', short: 'Dining', icon: 'dining' },
+  transport: { label: 'Transport', short: 'Transit', icon: 'car' },
+  vehicle: { label: 'Car loan & lease', short: 'Car', icon: 'key' },
+  shopping: { label: 'Shopping', short: 'Shopping', icon: 'bag' },
+  bills: { label: 'Bills & utilities', short: 'Bills', icon: 'utilities' },
+  subscriptions: { label: 'Subscriptions', short: 'Subs', icon: 'repeat' },
+  loans: { label: 'Loans', short: 'Loans', icon: 'loan' },
+  childcare: { label: 'Childcare & school', short: 'Kids', icon: 'child' },
+  travel: { label: 'Travel', short: 'Travel', icon: 'plane' },
+  health: { label: 'Health', short: 'Health', icon: 'health' },
+  entertainment: { label: 'Entertainment', short: 'Fun', icon: 'film' },
+  home: { label: 'Home', short: 'Home', icon: 'couch' },
+  personal: { label: 'Personal care', short: 'Personal', icon: 'spa' },
+  fees: { label: 'Fees & interest', short: 'Fees', icon: 'invoice' },
+  cash: { label: 'Cash withdrawals', short: 'Cash', icon: 'coins' },
+  people: { label: 'Payments to people', short: 'People', icon: 'user' },
+  other: { label: 'Other', short: 'Other', icon: 'tag' },
 };
 
 /** Stable order for the category dropdown. */
@@ -42,6 +51,12 @@ export function categoryLabel(category: SpendingCategory | string, custom: reado
   if (isSpendingCategory(category)) return CATEGORY_META[category].label;
   const own = custom.find((c) => c.key === category);
   return own ? own.label : CATEGORY_META.other.label;
+}
+
+/** The icon of a built-in category. null for any other: its name decides (see CategoryIcon). */
+export function categoryIcon(category: string | null | undefined): AppIconName | null {
+  const key = category || 'other';
+  return isSpendingCategory(key) ? CATEGORY_META[key].icon : null;
 }
 
 /** Compact label: built-ins have a short form; custom labels are cut to 8 characters. */

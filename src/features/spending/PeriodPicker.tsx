@@ -1,6 +1,6 @@
-import { useState } from 'react';
 import { AppIcon } from '@/design/Icons';
 import { DateRangeControl } from '@/features/spending/DateRangeControl';
+import { useDropdown } from '@/features/spending/useDropdown';
 import type { DateRange, PeriodSelection, SpendingPeriod } from '@/features/spending/periodContract';
 import { localToday, monthSelection, selectedMonth, selectionTitle, shiftMonth } from '@/features/spending/spendingView';
 
@@ -10,38 +10,47 @@ interface PeriodPickerProps {
   period: DateRange | null;
   previous: SpendingPeriod['previous'];
   loading?: boolean;
+  /** Where every date can be shown (the transaction list). */
+  allDates?: { on: boolean; onPick: () => void };
 }
 
 /** One month at a time with arrows; any other range is behind the month's name. */
-export function PeriodPicker({ selection, onChange, period, previous, loading = false }: PeriodPickerProps) {
-  const [open, setOpen] = useState(false);
+export function PeriodPicker({ selection, onChange, period, previous, loading = false, allDates }: PeriodPickerProps) {
+  const { open, toggle, close, root, trigger, onKeyDown } = useDropdown();
   const today = localToday();
   const current = today.slice(0, 7);
   const month = selectedMonth(selection, today);
   // From another range the arrows step off its ends.
   const before = shiftMonth(month ?? period?.from.slice(0, 7) ?? current, -1);
   const after = month ? shiftMonth(month, 1) : (period?.to.slice(0, 7) ?? current);
-  const arrow =
-    'inline-flex h-10 w-10 items-center justify-center rounded-cp text-cp-muted transition-colors hover:text-cp-text disabled:cursor-not-allowed disabled:opacity-40';
+  const everything = allDates?.on ?? false;
+  // A phone has no room for two full dates and the arrows.
+  const arrow = `${month ? 'inline-flex' : 'hidden sm:inline-flex'} ${
+    'h-full w-9 shrink-0 items-center justify-center rounded-cp text-cp-muted transition-colors hover:text-cp-text disabled:cursor-not-allowed disabled:opacity-40'
+  }`;
 
   return (
-    <div className="min-w-0 space-y-3" data-testid="period-picker">
-      <div className="inline-flex max-w-full items-center rounded-cp border border-cp-border bg-cp-card">
+    <div ref={root} onKeyDown={onKeyDown} className="relative min-w-0" data-testid="period-picker">
+      <div className="flex h-10 max-w-full items-center rounded-cp border border-cp-border bg-cp-card">
+        {everything ? null : (
         <button type="button" aria-label="Previous month" className={arrow} onClick={() => onChange(monthSelection(before, today))}>
           <AppIcon name="chevronDown" size={14} color="currentColor" className="rotate-90" />
         </button>
+        )}
         <button
+          ref={trigger}
           type="button"
           aria-expanded={open}
           title="Pick other dates"
-          onClick={() => setOpen((now) => !now)}
-          className="inline-flex min-h-10 min-w-0 items-center gap-1.5 px-1 text-sm font-medium text-cp-text hover:text-cp-accent"
+          onClick={toggle}
+          className={`inline-flex h-full min-w-0 flex-1 items-center justify-center gap-1.5 text-[13px] font-medium text-cp-text hover:text-cp-accent ${everything ? 'px-3' : month ? 'px-1' : 'px-3 sm:px-1'}`}
         >
           <span className="truncate" data-testid="period-title">
-            {selectionTitle(selection, today)}
+            {everything ? 'All dates' : selectionTitle(selection, today)}
           </span>
           <AppIcon name="chevronDown" size={12} color="currentColor" className={open ? 'rotate-180' : ''} />
         </button>
+        {everything ? null : (
         <button
           type="button"
           aria-label="Next month"
@@ -51,9 +60,30 @@ export function PeriodPicker({ selection, onChange, period, previous, loading = 
         >
           <AppIcon name="chevronDown" size={14} color="currentColor" className="-rotate-90" />
         </button>
+        )}
       </div>
       {open ? (
-        <DateRangeControl selection={selection} onChange={onChange} period={period} previous={previous} loading={loading} />
+        <div className="absolute right-0 top-full z-30 mt-2 w-80 max-w-[calc(100vw-2rem)]">
+          <DateRangeControl
+            selection={selection}
+            onChange={(next) => {
+              close();
+              onChange(next);
+            }}
+            period={period}
+            previous={previous}
+            loading={loading}
+            allDates={
+              allDates && {
+                on: allDates.on,
+                onPick: () => {
+                  close();
+                  allDates.onPick();
+                },
+              }
+            }
+          />
+        </div>
       ) : null}
     </div>
   );

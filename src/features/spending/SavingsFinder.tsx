@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { CategoryIcon } from '@/design/EntityIcon';
 import { Flag } from '@/design/Flag';
 import { Logo } from '@/design/Logo';
+import type { CategoryVisuals } from '@/features/spending/categoryVisualsContext';
 import { displayMerchant, formatMoney, formatShortDate } from '@/features/spending/format';
 import type { InsightFlag, RecurringResponse, RecurringSeries } from '@/features/spending/periodContract';
 import { cadenceLabel, daysAway, flagShortLabel, savingsLines } from '@/features/spending/spendingInsights';
@@ -9,6 +11,7 @@ import { formatCurrencyCode } from '@/utils/labels';
 
 interface SavingsFinderProps {
   data: RecurringResponse;
+  visuals: CategoryVisuals;
   /** Series whose review is open (the page opens one when an insight points at it). */
   openSeriesId: string | null;
   onToggleSeries: (seriesId: string | null) => void;
@@ -49,6 +52,7 @@ function flagTone(kind: string): 'accent' | 'loss' {
 
 function SeriesRow({
   series,
+  visuals,
   flags,
   mainCurrency,
   open,
@@ -58,6 +62,7 @@ function SeriesRow({
   onHideSeries,
 }: {
   series: RecurringSeries;
+  visuals: CategoryVisuals;
   flags: InsightFlag[];
   mainCurrency: string;
   open: boolean;
@@ -99,6 +104,10 @@ function SeriesRow({
           <div className="min-w-0">
             <div className="line-clamp-2 break-words text-sm font-medium text-cp-text" title={series.merchant}>
               {displayMerchant(series.merchant)}
+            </div>
+            <div className="flex min-w-0 items-center gap-1.5 text-xs text-cp-text">
+              <CategoryIcon name={visuals.label(series.category)} icon={visuals.icon(series.category)} slot={visuals.slot(series.category)} size="sm" />
+              <span className="truncate">{visuals.label(series.category)}</span>
             </div>
             <div className="truncate text-xs text-cp-muted">
               {cadenceLabel(series.cadence)}
@@ -230,7 +239,7 @@ function SeriesRow({
 }
 
 /** Next 14 days, one bar per day, with the charges listed underneath (nothing is hover-only). */
-function Upcoming({ data }: { data: RecurringResponse }) {
+function Upcoming({ data, visuals }: { data: RecurringResponse; visuals: CategoryVisuals }) {
   const today = localToday();
   const main = data.upcoming.filter((u) => u.currency === data.currency);
   const total = main.reduce((sum, u) => sum + u.amount, 0);
@@ -265,7 +274,8 @@ function Upcoming({ data }: { data: RecurringResponse }) {
           <ul className="m-0 mt-2 list-none divide-y divide-cp-border p-0" aria-label="Charges in the next 14 days">
             {data.upcoming.map((u) => (
               <li key={`${u.seriesId}-${u.expectedDate}`} className="flex items-center justify-between gap-3 py-1.5 text-[13px]">
-                <span className="min-w-0">
+                <CategoryIcon name={visuals.label(u.category)} icon={visuals.icon(u.category)} slot={visuals.slot(u.category)} size="lg" />
+                <span className="min-w-0 flex-1">
                   <span className="block truncate text-cp-text">{displayMerchant(u.merchant)}</span>
                   <span className="block text-xs text-cp-muted">
                     {formatShortDate(u.expectedDate)} · {daysAway(u.daysUntil)}
@@ -289,6 +299,7 @@ function Upcoming({ data }: { data: RecurringResponse }) {
  */
 export function SavingsFinder({
   data,
+  visuals,
   openSeriesId,
   onToggleSeries,
   onCancelPlan,
@@ -418,6 +429,7 @@ export function SavingsFinder({
                   <SeriesRow
                     key={series.id}
                     series={series}
+                    visuals={visuals}
                     flags={flagsBySeries.get(series.id) ?? []}
                     mainCurrency={currency}
                     open={openSeriesId === series.id}
@@ -469,7 +481,7 @@ export function SavingsFinder({
                 </p>
               ) : null}
             </div>
-            <Upcoming data={data} />
+            <Upcoming data={data} visuals={visuals} />
             <p className="m-0 text-xs text-cp-muted">
               Mark one &quot;Plan to cancel&quot; and we watch for it. Nothing is cancelled for you: if it charges again
               you get a flag here.

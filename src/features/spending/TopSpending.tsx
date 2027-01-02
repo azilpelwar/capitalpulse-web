@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { BarChart } from '@/design/charts';
 import { dataColorVar } from '@/design/dataColors';
+import { CategoryIcon } from '@/design/EntityIcon';
 import { Segmented } from '@/design/Segmented';
 import type { CategoryVisuals } from '@/features/spending/categoryVisualsContext';
 import { displayMerchant, formatMoney } from '@/features/spending/format';
@@ -11,6 +12,7 @@ import { bucketDaily, categoryDaily, formatRange, monthTitle, type SpendingView 
 
 type By = 'category' | 'merchant' | 'purchase';
 const LIMIT = 8;
+const STEP = 20;
 
 interface TopSpendingProps {
   view: SpendingView;
@@ -37,7 +39,7 @@ interface Row {
 export function TopSpending({ view, review, regularKeys, visuals, onCategory, onMerchant, onPurchase }: TopSpendingProps) {
   const [by, setBy] = useState<By>('category');
   const [openKey, setOpenKey] = useState<string | null>(null);
-  const [all, setAll] = useState(false);
+  const [limit, setLimit] = useState(LIMIT);
   const { currency } = view;
   const blocked = view.mode === 'legacy' ? 'history' : noComparison(view, review);
 
@@ -100,10 +102,13 @@ export function TopSpending({ view, review, regularKeys, visuals, onCategory, on
         ? 'The shops, bills and people you paid the most.'
         : blocked === 'statements'
           ? 'Not compared, because statements are missing.'
-          : blocked === 'history'
-            ? 'Not compared, because your records don’t go back far enough.'
-            : `Compared with ${view.compareLabel}.`;
-  const shown = by === 'category' && all ? rows : rows.slice(0, LIMIT);
+          : blocked === 'rates'
+            ? 'Not compared, because some amounts have no exchange rate.'
+            : blocked === 'history'
+              ? 'Not compared, because your records don’t go back far enough.'
+              : `Compared with ${view.compareLabel}.`;
+  const shown = rows.slice(0, limit);
+  const more = rows.length - shown.length;
   const largest = Math.max(1, ...rows.map((row) => row.amount));
 
   return (
@@ -114,6 +119,7 @@ export function TopSpending({ view, review, regularKeys, visuals, onCategory, on
         value={by}
         onChange={(next) => {
           setBy(next);
+          setLimit(LIMIT);
           setOpenKey(null);
         }}
         options={[
@@ -138,21 +144,24 @@ export function TopSpending({ view, review, regularKeys, visuals, onCategory, on
                 type="button"
                 {...(by === 'category' ? { 'aria-expanded': open } : { title: 'See the transactions' })}
                 onClick={row.open}
-                className="block w-full rounded-lg px-1 py-2.5 text-left transition-colors hover:bg-cp-canvas"
+                className="flex w-full items-center gap-3 rounded-lg px-1 py-2.5 text-left transition-colors hover:bg-cp-canvas"
               >
-                <span className="flex items-baseline justify-between gap-3 text-sm font-medium text-cp-text">
-                  <span className="min-w-0 truncate">{row.label}</span>
-                  <span className="shrink-0 tabular-nums">{formatMoney(row.amount, currency, { whole: by === 'category' })}</span>
-                </span>
-                <span aria-hidden="true" className="my-1.5 block h-2 rounded bg-cp-canvas">
-                  <span
-                    className="block h-full rounded"
-                    style={{ width: `${Math.max(0, (row.amount / largest) * 100)}%`, background: dataColorVar(visuals.slot(row.category)) }}
-                  />
-                </span>
-                <span className="flex flex-wrap justify-between gap-x-3 text-xs text-cp-muted">
-                  <span className="min-w-0 break-words">{row.detail}</span>
-                  {row.change ? <span data-testid={by === 'category' ? 'category-delta' : undefined}>{row.change}</span> : null}
+                <CategoryIcon name={visuals.label(row.category)} icon={visuals.icon(row.category)} slot={visuals.slot(row.category)} size="lg" />
+                <span className="block min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-3 text-sm font-medium text-cp-text">
+                    <span className="min-w-0 truncate">{row.label}</span>
+                    <span className="shrink-0 tabular-nums">{formatMoney(row.amount, currency, { whole: by === 'category' })}</span>
+                  </span>
+                  <span aria-hidden="true" className="my-1.5 block h-2 rounded bg-cp-canvas">
+                    <span
+                      className="block h-full rounded"
+                      style={{ width: `${Math.max(0, (row.amount / largest) * 100)}%`, background: dataColorVar(visuals.slot(row.category)) }}
+                    />
+                  </span>
+                  <span className="flex flex-wrap justify-between gap-x-3 text-xs text-cp-muted">
+                    <span className="min-w-0 break-words">{row.detail}</span>
+                    {row.change ? <span data-testid={by === 'category' ? 'category-delta' : undefined}>{row.change}</span> : null}
+                  </span>
                 </span>
               </button>
               {open ? <CategoryOverTime view={view} category={row.key} visuals={visuals} onSee={() => onCategory(row.key)} /> : null}
@@ -160,14 +169,14 @@ export function TopSpending({ view, review, regularKeys, visuals, onCategory, on
           );
         })}
       </ul>
-      {by === 'category' && rows.length > LIMIT ? (
+      {rows.length > LIMIT ? (
         <button
           type="button"
-          aria-expanded={all}
-          onClick={() => setAll((on) => !on)}
+          aria-expanded={more === 0}
+          onClick={() => setLimit(more > 0 ? limit + STEP : LIMIT)}
           className="mt-1 inline-flex min-h-10 items-center text-[13px] font-medium text-cp-accent hover:underline"
         >
-          {all ? 'Show fewer' : `Show ${rows.length - LIMIT} more`}
+          {more > 0 ? `Show ${Math.min(more, STEP)} more` : 'Show fewer'}
         </button>
       ) : null}
     </SectionCard>

@@ -49,12 +49,10 @@ vi.mock('@/services/spendingPeriod', () => ({
 
 const listTransactions = vi.fn();
 const getAttention = vi.fn();
-const setCountsAs = vi.fn();
 vi.mock('@/services/spendingTransactions', () => ({
   spendingTransactionsService: {
     listTransactions: (...a: unknown[]) => listTransactions(...a),
     getAttention: (...a: unknown[]) => getAttention(...a),
-    setCountsAs: (...a: unknown[]) => setCountsAs(...a),
   },
 }));
 
@@ -416,6 +414,24 @@ describe('SpendingPage with the period and recurring endpoints', () => {
     expect(screen.getByTestId('period-picker')).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole('button', { name: 'Try again' })[0]!);
     await waitFor(() => expect(screen.getByTestId('month-total')).toHaveTextContent('$162.19'));
+  });
+
+  it('shows no figures of other dates when the dates picked do not load', async () => {
+    renderPage();
+    await screen.findByTestId('month-total');
+    getSpendingPeriod.mockRejectedValueOnce(new Error('500 stack trace'));
+    fireEvent.click(screen.getByTitle('Pick other dates'));
+    fireEvent.click(screen.getByRole('button', { name: 'Last month' }));
+    expect(await screen.findByText("Couldn't load this period. Try again in a moment.")).toBeInTheDocument();
+    expect(screen.queryByTestId('month-total')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByTestId('month-total')).toBeInTheDocument();
+  });
+
+  it('mentions foreign income that has no exchange rate', async () => {
+    getSpendingPeriod.mockResolvedValue(makePeriod({ otherCurrencies: [{ currency: 'INR', spend: 0, previousSpend: 0, moneyIn: 9000 }] }));
+    renderPage();
+    expect(await screen.findByTestId('other-currencies')).toHaveTextContent(/9,000.*earned/);
   });
 
   it('uses the dismissed flag id that the duplicate flag carries', () => {

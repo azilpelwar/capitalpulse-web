@@ -36,7 +36,7 @@ export function OverviewFigures({ view, review, reviewLoading, someHidden, onOpe
   const money = (n: number) => formatMoney(n, currency, { whole: true });
   const earned = view.moneyIn?.total ?? 0;
   const saved = earned - view.spend;
-  const missing = (review?.missingStatements.length ?? 0) > 0;
+  const missing = (review?.missingStatements ?? []).some((h) => !h.dormant);
   const blocked = noComparison(view, review);
   const who = someHidden ? 'they' : 'you';
   // Until it is known whether statements are missing, a comparison may be wrong.
@@ -49,11 +49,13 @@ export function OverviewFigures({ view, review, reviewLoading, someHidden, onOpe
     ? 'At least this much: statements are missing'
     : blocked === 'statements'
       ? 'Not compared: statements are missing before these dates'
-      : blocked === 'history'
-        ? view.previous?.coverage === 'partial'
-          ? 'Your history is too short for a fair comparison'
-          : 'Nothing earlier to compare with yet'
-        : 'Refunds already taken off';
+      : blocked === 'rates'
+        ? 'Not compared: some amounts have no exchange rate'
+        : blocked === 'history'
+          ? view.previous?.coverage === 'partial'
+            ? 'Your history is too short for a fair comparison'
+            : 'Nothing earlier to compare with yet'
+          : 'Refunds already taken off';
 
   const figures = [
     {
@@ -98,7 +100,10 @@ export function OverviewFigures({ view, review, reviewLoading, someHidden, onOpe
   for (const c of view.converted) {
     if (c.spend > 0) notes.push(`${formatMoney(c.spend, c.currency, { whole: true })} spent in ${c.currency} is included, converted at each day's rate (${money(c.spendConverted)}).`);
   }
-  const holes = otherHoles(review?.missingStatements ?? []);
+  const uncovered = otherHoles(review?.missingStatements ?? []);
+  const holes = uncovered.filter((h) => !h.dormant);
+  const unused = [...new Set(uncovered.filter((h) => h.dormant).map((h) => h.label))];
+  if (unused.length > 0) notes.push(`Treated as no longer used, because nothing came in for a long time: ${unused.join(', ')}. Upload a statement if you still use ${unused.length === 1 ? 'it' : 'them'}.`);
 
   return (
     <section aria-label="Earned, spent and saved" className="relative min-w-0 rounded-cp-md border border-cp-border bg-cp-card">

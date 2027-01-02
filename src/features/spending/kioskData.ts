@@ -1,11 +1,14 @@
 /** What the kiosk derives from a summary. Pure, so it can be tested without the page. */
 import type { SpendingCategoryTotal, SpendingDay, SpendingSummary } from '@/features/spending/contract';
 import { createDataColorScale, type DataSlot } from '@/design/dataColors';
-import { categoryLabel } from '@/features/spending/categories';
+import type { AppIconName } from '@/design/Icons';
+import { categoryIcon, categoryLabel } from '@/features/spending/categories';
 
 export interface KioskCategoryRow {
   key: string;
   label: string;
+  /** null: the user's own category, whose name decides. */
+  icon: AppIconName | null;
   slot: DataSlot;
   total: number;
   /** Whole percent of all spend this month; 0 for a category that is a net refund. */
@@ -35,13 +38,14 @@ export function categoryRows(summary: SpendingSummary, limit: number): KioskCate
   const rows: KioskCategoryRow[] = shown.map((c) => ({
     key: c.category,
     label: categoryLabel(c.category, customCategories),
+    icon: categoryIcon(c.category),
     slot: slot(c.category),
     total: c.total,
     share: share(c.total),
   }));
   if (rest.length > 0) {
     const total = rest.reduce((sum, c) => sum + c.total, 0);
-    rows.push({ key: REST_KEY, label: `${rest.length} more categories`, slot: 'other', total, share: share(total) });
+    rows.push({ key: REST_KEY, label: `${rest.length} more categories`, icon: 'more', slot: 'other', total, share: share(total) });
   }
   return rows;
 }

@@ -68,6 +68,13 @@ export function formatAgo(iso: string | null | undefined, now: number): string {
   return `${Math.floor(hours / 24)} days ago`;
 }
 
+/** "today", "yesterday", "3 days ago" for a calendar day; `today` is YYYY-MM-DD too. */
+export function formatDayAgo(day: string, today: string): string {
+  const days = Math.round((Date.parse(today) - Date.parse(day.slice(0, 10))) / 86_400_000);
+  if (Number.isNaN(days)) return day;
+  return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`;
+}
+
 /** Short date for a YYYY-MM-DD or ISO string, e.g. "Dec 14". */
 export function formatShortDate(value: string, locale?: string): string {
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(value);

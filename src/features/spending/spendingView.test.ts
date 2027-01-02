@@ -131,7 +131,7 @@ describe('helpers', () => {
     expect(displayCategoryLabel('c_pet_care', [{ key: 'c_pet_care', label: 'Pets' }])).toBe('Pets');
     // A key this build has never seen is shown in plain words, not as "Other".
     expect(displayCategoryLabel('c_car_parking')).toBe('Car parking');
-    expect(displayCategoryLabel('childcare')).toBe('Childcare');
+    expect(displayCategoryLabel('pet_care')).toBe('Pet care');
     expect(displayCategoryLabel(null)).toBe('Other');
   });
 
