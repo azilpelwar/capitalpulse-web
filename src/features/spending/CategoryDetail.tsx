@@ -96,7 +96,7 @@ export function CategoryDetail({
     >
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 items-center gap-2.5">
-          <CategoryIcon name={label} slot={visuals.slot(category)} size="lg" />
+          <CategoryIcon name={label} icon={visuals.icon(category)} slot={visuals.slot(category)} size="lg" />
           <h3 className="m-0 truncate text-base font-medium tracking-tight text-cp-text">{label}</h3>
         </div>
         <button

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ComingUp } from '@/features/spending/ComingUp';
+import { testVisuals } from '@/features/spending/periodTestFixtures';
 import type { UpcomingCharge } from '@/features/spending/periodContract';
 
 const charge = (index: number, overrides: Partial<UpcomingCharge> = {}): UpcomingCharge => ({
@@ -21,6 +22,7 @@ describe('ComingUp', () => {
     const onSeeRecurring = vi.fn();
     render(
       <ComingUp
+        visuals={testVisuals}
         upcoming={[charge(0), charge(1), charge(2), charge(3), charge(4, { currency: 'USD', amount: 99 })]}
         currency="CAD"
         onSeeRecurring={onSeeRecurring}
@@ -36,7 +38,7 @@ describe('ComingUp', () => {
   });
 
   it('says when nothing is expected', () => {
-    render(<ComingUp upcoming={[]} currency="CAD" onSeeRecurring={() => undefined} />);
+    render(<ComingUp visuals={testVisuals} upcoming={[]} currency="CAD" onSeeRecurring={() => undefined} />);
     expect(screen.getByTestId('coming-up')).toHaveTextContent('No recurring charge is expected.');
     expect(screen.queryByRole('button', { name: /more/ })).not.toBeInTheDocument();
   });

@@ -28,28 +28,72 @@ const SECTOR_RULES: readonly IconRule[] = [
   [/equit|stock|share/, 'holdings'],
 ];
 
+/**
+ * For names people type themselves. Every word is matched from its start, so
+ * "Parents" is not "rent" and "Carpets" is not "pets".
+ */
 const CATEGORY_RULES: readonly IconRule[] = [
-  [/grocer|supermarket/, 'basket'],
-  [/dining|restaurant|food|coffee|cafe|bar\b|takeout|delivery/, 'dining'],
-  [/fuel|gas\s*station|petrol/, 'fuel'],
-  [/transport|transit|car\b|auto|taxi|ride|parking|commut/, 'car'],
-  [/travel|flight|airline|hotel|vacation|holiday|lodging/, 'plane'],
-  [/subscri|streaming|membership|recurring/, 'repeat'],
-  [/rent|mortgage|housing|home|furniture|household/, 'home'],
-  [/bill|utilit|phone|internet|electric|hydro/, 'utilities'],
-  [/health|medical|pharmac|dental|doctor|fitness|gym|wellness/, 'health'],
-  [/entertain|movie|music|game|fun|leisure|event/, 'film'],
-  [/educat|tuition|school|course|book/, 'education'],
-  [/insur/, 'shield'],
-  [/fee|interest|tax|charge|penalt/, 'invoice'],
-  [/gift|donat|charit/, 'gift'],
-  [/income|salary|payroll|paycheque|paycheck|deposit|refund|dividend/, 'income'],
-  [/cash|\batm\b/, 'coins'],
-  [/people|person\b|friends|family/, 'user'],
-  [/transfer|payment|e-?transfer|withdraw/, 'exchange'],
-  [/invest|saving/, 'piggy'],
-  [/personal|care|beauty|salon/, 'user'],
-  [/shop|retail|cloth|apparel|merchandise|electronics/, 'bag'],
+  [/\b(pets?|dogs?|cats?|vet|vets|veterinar\w*|puppy|kitten|aquarium)\b/, 'paw'],
+  [/\b(baby|babies|diapers?|infant|newborn)\b/, 'baby'],
+  [/\b(child\w*|kids?|daycare|nanny|babysit\w*|toys?|son|daughter)\b/, 'child'],
+  [/\b(educat\w*|tuition|schools?|college|university|courses?|class(es)?|lessons?|training|exams?|student)\b/, 'education'],
+  [/\b(wedding|marriage|engagement|jewel\w*)\b/, 'ring'],
+  [/\b(gifts?|presents?)\b/, 'gift'],
+  [/\b(birthdays?|party|parties|celebrat\w*|festivals?|diwali|christmas|xmas|eid)\b/, 'cake'],
+  [/\b(donat\w*|charit\w*|ngo|fundrais\w*)\b/, 'donate'],
+  [/\b(church|temple|mosque|synagogue|gurdwara|pooja|puja|religio\w*|tithe|worship|prayers?)\b/, 'worship'],
+  [/\b(grocer\w*|supermarkets?|vegetables?|fruits?|milk|meat|butcher|costco)\b/, 'basket'],
+  [/\b(coffee|cafes?|tea|bubble tea)\b/, 'coffee'],
+  [/\b(alcohol|beer|wine|liquor|bars?|pubs?|drinks?|nightlife|clubbing)\b/, 'drinks'],
+  [/\b(dining|dinner|lunch|lunches|breakfast|brunch|restaurants?|food|takeout|take-?away|snacks?|eating|meals?|pizza|canteen)\b/, 'dining'],
+  [/\b(parking|tolls?)\b/, 'parking'],
+  [/\b(fuel|gas station|gasoline|gas(?! bill)|petrol|diesel|ev charging|charging)\b/, 'fuel'],
+  [/\b(bike|bikes|bicycles?|cycling|scooter)\b/, 'bicycle'],
+  [/\b(transit|transport\w*|bus|buses|train|trains|metro|subway|commut\w*|presto)\b/, 'bus'],
+  [/\b(cars?|auto|automobile|vehicles?|taxis?|cabs?|rides?|rideshare|uber|lyft|mechanic|motorcycle)\b/, 'car'],
+  [/\b(moving|movers|shipping|courier|postage|deliver\w*|freight)\b/, 'truck'],
+  [/\b(hotels?|lodging|airbnb|hostel|accommodation)\b/, 'bed'],
+  [/\b(vacations?|holidays?|beach|resort|getaway)\b/, 'beach'],
+  [/\b(travel\w*|trips?|flights?|airlines?|airfare|visas?|passport|immigration)\b/, 'plane'],
+  [/\b(insur\w*|warranty|protection)\b/, 'shield'],
+  [/\b(renovat\w*|repairs?|maintenance|tools?|hardware|diy|plumb\w*|handyman)\b/, 'tools'],
+  [/\b(garden\w*|plants?|lawn|flowers?|landscap\w*|farm\w*)\b/, 'seedling'],
+  [/\b(furni\w*|household|decor\w*|appliances?|kitchen|cleaning|carpets?)\b/, 'couch'],
+  [/\b(rent|rental|mortgage|housing|house|home|condo|strata|property|apartment)\b/, 'home'],
+  [/\b(phones?|mobile|cell)\b/, 'phone'],
+  [/\b(internet|wi-?fi|broadband)\b/, 'wifi'],
+  [/\b(bills?|utilit\w*|electric\w*|hydro|water|power|heating)\b/, 'utilities'],
+  [/\b(gym|fitness|sports?|yoga|workout|hockey|soccer|football|cricket|tennis|golf|swimming|ski|skiing)\b/, 'dumbbell'],
+  [/\b(dent\w*|orthodont\w*|teeth)\b/, 'tooth'],
+  [/\b(pharmac\w*|medicines?|medication|prescriptions?|vitamins?|supplements?)\b/, 'pills'],
+  [/\b(health\w*|medical|doctors?|hospital|clinic|wellness|therap\w*|optical|eye care)\b/, 'health'],
+  [/\b(beauty|salon|spa|hair\w*|barber|cosmetics?|makeup|skin ?care|personal care|grooming|nails?|massage)\b/, 'spa'],
+  [/\b(gam(es?|ing)|video games?|xbox|playstation|nintendo)\b/, 'gamepad'],
+  [/\b(gambl\w*|casino|lotter\w*|lotto|betting|poker)\b/, 'dice'],
+  [/\b(music|instruments?|guitar|piano|spotify)\b/, 'music'],
+  [/\b(concerts?|tickets?|events?|shows?|theat(er|re)|museums?)\b/, 'ticket'],
+  [/\b(entertain\w*|movies?|films?|cinema|fun|leisure|tv)\b/, 'film'],
+  [/\b(books?|reading|magazines?|newspapers?|stationery)\b/, 'book'],
+  [/\b(hobb\w*|arts?|crafts?|paint\w*)\b/, 'palette'],
+  [/\b(photo\w*|cameras?)\b/, 'camera'],
+  [/\b(smok\w*|tobacco|cigarettes?|vap(e|es|ing)|cannabis)\b/, 'smoking'],
+  [/\b(electronics?|computers?|laptops?|software|apps?|tech\w*|gadgets?)\b/, 'laptop'],
+  [/\b(cloth\w*|apparel|shoes?|fashion|laundry|dry clean\w*)\b/, 'tshirt'],
+  [/\b(legal|lawyers?|court|fines?|notary)\b/, 'gavel'],
+  [/\b(tax|taxes|hst|gst|interest)\b/, 'percent'],
+  [/\b(fees?|charges?|penalt\w*)\b/, 'invoice'],
+  [/\b(loans?|debts?|lend\w*|borrow\w*|emi|line of credit)\b/, 'loan'],
+  [/\b(invest\w*|stocks?|funds?|shares|rrsp|tfsa|fhsa|resp)\b/, 'holdings'],
+  [/\b(savings?|emergency)\b/, 'piggy'],
+  [/\b(income|salary|payroll|paycheques?|paychecks?|deposits?|refunds?|dividends?|bonus)\b/, 'income'],
+  [/\b(business|work|office|freelance|job|client)\b/, 'briefcase'],
+  [/\b(cash|atm)\b/, 'coins'],
+  [/\b(famil\w*|parents?|friends?|people|mom|dad|relatives?|group)\b/, 'family'],
+  [/\b(person|personal|allowance|me|myself)\b/, 'user'],
+  [/\b(transfers?|payments?|e-?transfers?|withdraw\w*|remit\w*)\b/, 'exchange'],
+  [/\b(subscri\w*|streaming|memberships?|recurring)\b/, 'repeat'],
+  [/^(other|others|misc\w*|general|uncategori[sz]ed)$/, 'tag'],
+  [/\b(shop\w*|retail|merchandise|amazon|online orders?)\b/, 'bag'],
 ];
 
 function pick(rules: readonly IconRule[], name: string | null | undefined): AppIconName {
@@ -66,7 +110,10 @@ export function sectorIconName(sector: string | null | undefined): AppIconName {
   return pick(SECTOR_RULES, sector);
 }
 
-/** Icon for a spending category name or id ("groceries", "Bills & utilities", "Income"). */
+/**
+ * Icon for a category by its NAME: for the ones users add. Built-in categories
+ * have a fixed icon each (CATEGORY_META in features/spending/categories.ts).
+ */
 export function categoryIconName(category: string | null | undefined): AppIconName {
   return pick(CATEGORY_RULES, category);
 }

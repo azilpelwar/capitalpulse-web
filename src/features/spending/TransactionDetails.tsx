@@ -3,9 +3,11 @@ import { AppIcon } from '@/design/Icons';
 import { Logo } from '@/design/Logo';
 import { Segmented } from '@/design/Segmented';
 import { CategoryPicker } from '@/features/spending/CategoryPicker';
+import type { CategoryVisuals } from '@/features/spending/categoryVisualsContext';
 import type { CustomCategory } from '@/features/spending/contract';
 import { countChoices, hasCategory, signedAmount, whyItCounts } from '@/features/spending/countsAs';
 import { displayMerchant, formatMoney } from '@/features/spending/format';
+import { TransactionIcon } from '@/features/spending/TransactionIcon';
 import { formatDayHeading } from '@/features/spending/spendingView';
 import type { CountsAsRequest, SpendingTransactionItem } from '@/features/spending/transactionContract';
 
@@ -23,6 +25,7 @@ export interface TransactionActions {
 interface TransactionDetailsProps {
   tx: SpendingTransactionItem;
   customCategories: readonly CustomCategory[];
+  visuals: CategoryVisuals;
   institutionLogo: (label: string) => string | null | undefined;
   actions: TransactionActions;
   onClose: () => void;
@@ -40,7 +43,7 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** Everything about one transaction: how it counts and why, its category, and the bank's own text. */
-export function TransactionDetails({ tx, customCategories, institutionLogo, actions, onClose }: TransactionDetailsProps) {
+export function TransactionDetails({ tx, customCategories, visuals, institutionLogo, actions, onClose }: TransactionDetailsProps) {
   const [scope, setScope] = useState<'one' | 'all'>(tx.namesPayee ? 'all' : 'one');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -75,8 +78,9 @@ export function TransactionDetails({ tx, customCategories, institutionLogo, acti
 
   return (
     <section aria-label={`Details of ${name}`} data-testid="transaction-details" className="min-w-0">
-      <div className="flex items-start justify-between gap-2">
-        <h3 ref={heading} tabIndex={-1} className="m-0 min-w-0 break-words text-base font-medium tracking-tight text-cp-text focus:outline-none">
+      <div className="flex items-start gap-3">
+        <TransactionIcon tx={tx} visuals={visuals} />
+        <h3 ref={heading} tabIndex={-1} className="m-0 min-w-0 flex-1 pt-1 break-words text-base font-medium tracking-tight text-cp-text focus:outline-none">
           {name}
         </h3>
         <button
@@ -88,7 +92,7 @@ export function TransactionDetails({ tx, customCategories, institutionLogo, acti
           <AppIcon name="close" size={16} color="currentColor" />
         </button>
       </div>
-      <p className="m-0 text-2xl font-medium tracking-tight text-cp-text tabular-nums">{signedAmount(tx)}</p>
+      <p className="m-0 mt-2 text-2xl font-medium tracking-tight text-cp-text tabular-nums">{signedAmount(tx)}</p>
       {tx.original ? (
         <p className="m-0 text-[13px] text-cp-muted">
           {formatMoney(tx.original.amount, tx.original.currency)}, converted at that day&apos;s rate

@@ -1,7 +1,7 @@
-import { CategoryIcon } from '@/design/EntityIcon';
 import type { CategoryVisuals } from '@/features/spending/categoryVisualsContext';
-import { COUNTS_AS_LABEL, hasCategory, isCounted, signedAmount } from '@/features/spending/countsAs';
+import { isCounted, kindLabel, signedAmount } from '@/features/spending/countsAs';
 import { displayMerchant, formatMoney } from '@/features/spending/format';
+import { TransactionIcon } from '@/features/spending/TransactionIcon';
 import type { SpendingTransactionItem } from '@/features/spending/transactionContract';
 
 interface TransactionRowProps {
@@ -17,8 +17,8 @@ interface TransactionRowProps {
 
 /** One transaction: name, what it counts as, account, amount. Opens its details. */
 export function TransactionRow({ tx, visuals, selected = false, onOpen, day, pick }: TransactionRowProps) {
-  const label = hasCategory(tx) ? visuals.label(tx.category) : COUNTS_AS_LABEL[tx.countsAs];
-  const detail = [day, tx.countsAs === 'refund' ? `Refund, ${label}` : label, tx.cardLabel, tx.pending ? 'Pending' : null].filter(Boolean).join(' · ');
+  const label = kindLabel(tx, visuals);
+  const detail = [day, tx.cardLabel, tx.pending ? 'Pending' : null].filter(Boolean).join(' · ');
   const ink = !isCounted(tx) ? 'text-cp-muted' : tx.direction === 'in' ? 'text-cp-gain' : 'text-cp-text';
   const row = (
     <button
@@ -30,10 +30,12 @@ export function TransactionRow({ tx, visuals, selected = false, onOpen, day, pic
         selected ? 'bg-cp-accent-soft' : 'hover:bg-cp-canvas'
       }`}
     >
-      <CategoryIcon name={label} slot={hasCategory(tx) ? visuals.slot(tx.category) : 'other'} size="lg" />
+      <TransactionIcon tx={tx} visuals={visuals} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm text-cp-text">{displayMerchant(tx.merchant) || 'No description'}</span>
-        <span className="block truncate text-xs text-cp-muted">{detail}</span>
+        <span className="block truncate text-xs text-cp-muted">
+          <span className="text-cp-text">{tx.countsAs === 'refund' ? `Refund, ${label}` : label}</span> · {detail}
+        </span>
       </span>
       <span className="shrink-0 text-right tabular-nums">
         <span className={`block text-sm font-medium ${ink}`}>{signedAmount(tx)}</span>

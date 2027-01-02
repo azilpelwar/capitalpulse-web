@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { setAmountsHidden } from '@/design/amountVisibility';
-import { CLOUD_ID, STREAM_ID, makeRecurring, makeSeries } from '@/features/spending/periodTestFixtures';
+import { CLOUD_ID, STREAM_ID, makeRecurring, makeSeries, testVisuals } from '@/features/spending/periodTestFixtures';
 import type { RecurringResponse, RecurringSeries } from '@/features/spending/periodContract';
 import { SavingsFinder } from '@/features/spending/SavingsFinder';
 
@@ -18,6 +18,7 @@ function Harness({
   const [open, setOpen] = useState<string | null>(null);
   return (
     <SavingsFinder
+      visuals={testVisuals}
       data={data}
       openSeriesId={open}
       onToggleSeries={setOpen}
@@ -161,6 +162,7 @@ describe('SavingsFinder', () => {
     const [stream, cloud] = all.recurring as [RecurringSeries, RecurringSeries];
     const { rerender } = render(
       <SavingsFinder
+        visuals={testVisuals}
         data={all}
         openSeriesId={CLOUD_ID}
         onToggleSeries={vi.fn()}
@@ -176,6 +178,7 @@ describe('SavingsFinder', () => {
 
     rerender(
       <SavingsFinder
+        visuals={testVisuals}
         data={{ ...all, recurring: [stream], upcoming: [] }}
         hiddenSeries={[cloud]}
         openSeriesId={null}
@@ -198,6 +201,7 @@ describe('SavingsFinder', () => {
     const all = makeRecurring();
     render(
       <SavingsFinder
+        visuals={testVisuals}
         data={{ ...all, recurring: [], upcoming: [], flags: [] }}
         hiddenSeries={all.recurring}
         openSeriesId={null}

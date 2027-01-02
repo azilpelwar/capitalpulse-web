@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { BarChart } from '@/design/charts';
 import { dataColorVar } from '@/design/dataColors';
+import { CategoryIcon } from '@/design/EntityIcon';
 import { Segmented } from '@/design/Segmented';
 import type { CategoryVisuals } from '@/features/spending/categoryVisualsContext';
 import { displayMerchant, formatMoney } from '@/features/spending/format';
@@ -143,21 +144,24 @@ export function TopSpending({ view, review, regularKeys, visuals, onCategory, on
                 type="button"
                 {...(by === 'category' ? { 'aria-expanded': open } : { title: 'See the transactions' })}
                 onClick={row.open}
-                className="block w-full rounded-lg px-1 py-2.5 text-left transition-colors hover:bg-cp-canvas"
+                className="flex w-full items-center gap-3 rounded-lg px-1 py-2.5 text-left transition-colors hover:bg-cp-canvas"
               >
-                <span className="flex items-baseline justify-between gap-3 text-sm font-medium text-cp-text">
-                  <span className="min-w-0 truncate">{row.label}</span>
-                  <span className="shrink-0 tabular-nums">{formatMoney(row.amount, currency, { whole: by === 'category' })}</span>
-                </span>
-                <span aria-hidden="true" className="my-1.5 block h-2 rounded bg-cp-canvas">
-                  <span
-                    className="block h-full rounded"
-                    style={{ width: `${Math.max(0, (row.amount / largest) * 100)}%`, background: dataColorVar(visuals.slot(row.category)) }}
-                  />
-                </span>
-                <span className="flex flex-wrap justify-between gap-x-3 text-xs text-cp-muted">
-                  <span className="min-w-0 break-words">{row.detail}</span>
-                  {row.change ? <span data-testid={by === 'category' ? 'category-delta' : undefined}>{row.change}</span> : null}
+                <CategoryIcon name={visuals.label(row.category)} icon={visuals.icon(row.category)} slot={visuals.slot(row.category)} size="lg" />
+                <span className="block min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-3 text-sm font-medium text-cp-text">
+                    <span className="min-w-0 truncate">{row.label}</span>
+                    <span className="shrink-0 tabular-nums">{formatMoney(row.amount, currency, { whole: by === 'category' })}</span>
+                  </span>
+                  <span aria-hidden="true" className="my-1.5 block h-2 rounded bg-cp-canvas">
+                    <span
+                      className="block h-full rounded"
+                      style={{ width: `${Math.max(0, (row.amount / largest) * 100)}%`, background: dataColorVar(visuals.slot(row.category)) }}
+                    />
+                  </span>
+                  <span className="flex flex-wrap justify-between gap-x-3 text-xs text-cp-muted">
+                    <span className="min-w-0 break-words">{row.detail}</span>
+                    {row.change ? <span data-testid={by === 'category' ? 'category-delta' : undefined}>{row.change}</span> : null}
+                  </span>
                 </span>
               </button>
               {open ? <CategoryOverTime view={view} category={row.key} visuals={visuals} onSee={() => onCategory(row.key)} /> : null}

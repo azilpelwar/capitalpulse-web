@@ -43,6 +43,7 @@ import { useInsightPreferences } from '@/hooks/useInsightPreferences';
 import { buildSpendingFactPack } from '@/features/spending/spendingFactPack';
 import { mergeSmartInsights } from '@/features/insights/smartInsights';
 import { useSmartInsights } from '@/features/insights/useSmartInsights';
+import { categoryIcon } from '@/features/spending/categories';
 import {
   displayCategoryLabel,
   localToday,
@@ -487,6 +488,7 @@ export default function SpendingPage() {
     return {
       slot: (key) => scale.slot(key),
       label: (key) => displayCategoryLabel(key, custom),
+      icon: categoryIcon,
     };
   }, [categoryOrder, customCategories, viewCustom, recurringCustom]);
 
@@ -797,7 +799,7 @@ export default function SpendingPage() {
                       <InvestmentsCard data={review.data.investments} from={review.data.from} someHidden={excluded.length > 0} />
                     ) : null}
                     {shownRecurring ? (
-                      <ComingUp upcoming={shownRecurring.data.upcoming} currency={view.currency} onSeeRecurring={() => setTab('recurring')} />
+                      <ComingUp visuals={visuals} upcoming={shownRecurring.data.upcoming} currency={view.currency} onSeeRecurring={() => setTab('recurring')} />
                     ) : null}
                   </div>
                 </div>
@@ -840,6 +842,7 @@ export default function SpendingPage() {
                     <TransactionDetails
                       key={tx.id}
                       tx={tx}
+                        visuals={visuals}
                       customCategories={customCategories}
                       institutionLogo={institutionLogo}
                       actions={detailActions}
@@ -922,6 +925,7 @@ export default function SpendingPage() {
             {tab === 'recurring' ? (
               shownRecurring ? (
                 <SavingsFinder
+                  visuals={visuals}
                   data={shownRecurring.data}
                   hiddenSeries={shownRecurring.hidden}
                   onHideSeries={(series) => {

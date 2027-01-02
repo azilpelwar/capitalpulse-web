@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react';
-import { AppIcon } from '@/design/Icons';
+import { CategoryIcon } from '@/design/EntityIcon';
+import type { AppIconName } from '@/design/Icons';
 import { dataColorVar, dataTintVar, type DataSlot } from '@/design/dataColors';
-import { categoryIconName } from '@/design/entityIcons';
 import type { SpendingDay, SpendingSummary, SpendingTransaction } from '@/features/spending/contract';
-import { categoryLabel } from '@/features/spending/categories';
+import { categoryIcon, categoryLabel } from '@/features/spending/categories';
 import {
   displayMerchant,
   formatAgo,
@@ -40,18 +40,9 @@ function Heading({ children, note }: { children: ReactNode; note?: ReactNode }) 
   );
 }
 
-/** Category icon in a well tinted with its data colour. */
-function Marker({ name, slot }: { name: string; slot: DataSlot }) {
-  return (
-    <span
-      aria-hidden="true"
-      data-slot={slot}
-      className="inline-flex h-[1.9em] w-[1.9em] shrink-0 items-center justify-center rounded-[0.5em] [&>svg]:h-[1.1em] [&>svg]:w-[1.1em]"
-      style={{ background: dataTintVar(slot), color: dataColorVar(slot) }}
-    >
-      <AppIcon name={categoryIconName(name)} size={20} color="currentColor" />
-    </span>
-  );
+/** Category icon, sized with the text. */
+function Marker({ name, icon, slot }: { name: string; icon: AppIconName | null; slot: DataSlot }) {
+  return <CategoryIcon name={name} icon={icon} slot={slot} size="text" />;
 }
 
 /** "▲ $120 more than last month"; nothing when there is no earlier period. */
@@ -151,7 +142,7 @@ function CategoryList({ rows, currency }: { rows: readonly KioskCategoryRow[]; c
     <ul className="m-0 flex min-w-0 flex-1 list-none flex-col gap-[0.25em] p-0" aria-label="Spending by category">
       {rows.map((row) => (
         <li key={row.key} data-testid={`category-row-${row.key}`} className="flex min-w-0 items-center gap-[0.6em]">
-          <Marker name={row.label} slot={row.slot} />
+          <Marker name={row.label} icon={row.icon} slot={row.slot} />
           <span className="min-w-0 flex-1 truncate">{row.label}</span>
           <span className="font-medium tabular-nums">{formatMoney(row.total, currency, { whole: true })}</span>
           <span className="w-[2.9em] text-right text-[0.85em] text-cp-muted tabular-nums">{row.share}%</span>
@@ -226,7 +217,7 @@ function PurchaseRow({
   const label = categoryLabel(tx.category, summary.customCategories);
   return (
     <li className="flex min-w-0 items-center gap-[0.7em] py-[0.35em]">
-      <Marker name={label} slot={slot} />
+      <Marker name={label} icon={categoryIcon(tx.category)} slot={slot} />
       <span className="min-w-0 flex-1">
         <span className="block truncate leading-tight">{displayMerchant(tx.merchant)}</span>
         <span className="block truncate text-[0.8em] leading-snug text-cp-muted">

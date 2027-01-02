@@ -1,5 +1,7 @@
 /** Words for how a transaction counts, why, and what it can be changed to. */
+import type { AppIconName } from '@/design/Icons';
 import type { TreatAs } from '@/features/spending/contract';
+import type { CategoryVisuals } from '@/features/spending/categoryVisualsContext';
 import { formatMoney } from '@/features/spending/format';
 import type { CountsAs, SpendingTransactionItem, TransactionType } from '@/features/spending/transactionContract';
 
@@ -10,6 +12,14 @@ export const COUNTS_AS_LABEL: Record<CountsAs, string> = {
   transfer: 'Transfer',
   investment: 'Investment',
   unsure: 'Not sure',
+};
+
+/** What stands in for a category where a transaction has none. None is also a category's icon. */
+export const COUNTS_AS_ICON: Record<Exclude<CountsAs, 'spending' | 'refund'>, AppIconName> = {
+  income: 'income',
+  transfer: 'exchange',
+  investment: 'holdings',
+  unsure: 'question',
 };
 
 export const TYPE_LABEL: Record<TransactionType, string> = {
@@ -77,6 +87,11 @@ type Counted = Pick<SpendingTransactionItem, 'countsAs'>;
 /** In the spending or the income total. */
 export const isCounted = (tx: Counted) => tx.countsAs === 'spending' || tx.countsAs === 'refund' || tx.countsAs === 'income';
 export const hasCategory = (tx: Counted) => tx.countsAs === 'spending' || tx.countsAs === 'refund';
+
+/** The category of a transaction, or what it counts as when it has none. */
+export function kindLabel(tx: Pick<SpendingTransactionItem, 'countsAs' | 'category'>, visuals: CategoryVisuals): string {
+  return hasCategory(tx) ? visuals.label(tx.category) : COUNTS_AS_LABEL[tx.countsAs];
+}
 
 export function signedAmount(tx: SpendingTransactionItem): string {
   return formatMoney(tx.amount, tx.currency, { signed: tx.direction === 'in' });
